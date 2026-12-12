@@ -226,6 +226,19 @@ do not, so start the container yourself when you use the editor.
 
 See [Checks in CONTRIBUTING.md](../CONTRIBUTING.md#checks).
 
+## Debugging prompts
+
+Three scripts rebuild what TARS sent to the model from a session export
+(`GET /api/sessions/export/<session_id>`). Run them from the repo root with
+`PYTHONPATH=src`:
+
+- `scripts/dump_session_prompt_from_export.py` prints the instructions and
+  input for each iteration.
+- `scripts/check_prompt_prefix_stability.py` reports where the full prompt
+  first changes between consecutive iterations, which breaks prompt caching.
+- `scripts/check_replay_prefix_stability.py` does the same for the replayed
+  tool calls only.
+
 ## Where local state lives
 
 Paths are relative to the backend's working directory: the directory you run
