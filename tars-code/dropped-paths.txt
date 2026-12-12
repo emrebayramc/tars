@@ -12,6 +12,7 @@ AGENTS.md
 build/azure-pipelines/alpine
 build/azure-pipelines/cli
 build/azure-pipelines/common/checkout.yml
+build/azure-pipelines/common/extract-telemetry.ts
 build/azure-pipelines/common/install-builtin-extensions.yml
 build/azure-pipelines/common/publish-artifact.yml
 build/azure-pipelines/common/sanity-tests.yml
