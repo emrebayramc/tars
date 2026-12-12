@@ -1,0 +1,79 @@
+diff --git a/build/gulpfile.vscode.ts b/build/gulpfile.vscode.ts
+index 2e75e5d..4c884ca 100644
+--- a/build/gulpfile.vscode.ts
++++ b/build/gulpfile.vscode.ts
+@@ -35,12 +35,11 @@ import type { EmbeddedProductInfo } from './lib/embeddedType.ts';
+ import { useEsbuildTranspile } from './buildConfig.ts';
+ import { promisify } from 'util';
+ import globCallback from 'glob';
+-import rceditCallback from 'rcedit';
++import rcedit from 'rcedit';
+ import * as cp from 'child_process';
+ 
+ 
+ const glob = promisify(globCallback);
+-const rcedit = promisify(rceditCallback);
+ const root = path.dirname(import.meta.dirname);
+ const commit = getVersion(root);
+ const useVersionedUpdate = process.platform === 'win32' && (product as typeof product & { win32VersionedUpdate?: boolean })?.win32VersionedUpdate;
+diff --git a/build/npm/gyp/custom-headers/v8config.patch b/build/npm/gyp/custom-headers/v8config.patch
+new file mode 100644
+index 0000000..a4f16ea
+--- /dev/null
++++ b/build/npm/gyp/custom-headers/v8config.patch
+@@ -0,0 +1,15 @@
++--- v8config.h
+++++ v8config.h
++@@ -610,7 +610,11 @@
++ 
++ // A macro (V8_DEPRECATED) to mark classes or functions as deprecated.
++ #if defined(V8_DEPRECATION_WARNINGS)
++-# define V8_DEPRECATED(message) [[deprecated(message)]]
+++# if defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 13
+++#  define V8_DEPRECATED(message) __attribute__((deprecated(message)))
+++# else
+++#  define V8_DEPRECATED(message) [[deprecated(message)]]
+++# endif
++ #else
++ # define V8_DEPRECATED(message)
++ #endif
+diff --git a/build/npm/preinstall.ts b/build/npm/preinstall.ts
+index 83c0bee..729e984 100644
+--- a/build/npm/preinstall.ts
++++ b/build/npm/preinstall.ts
+@@ -132,22 +132,25 @@ function installHeaders() {
+ 		child_process.execFileSync(node_gyp, ['install', '--dist-url', remote.disturl, remote.target], { shell: true });
+ 	}
+ 
+-	// On Linux, apply a patch to the downloaded headers
+-	// Remove dependency on std::source_location to avoid bumping the required GCC version to 11+
+-	// Refs https://chromium-review.googlesource.com/c/v8/v8/+/6879784
++	// On Linux, patch the downloaded headers so upstream's GCC toolchain can compile against them:
++	//   - v8-source-location.patch: remove dependency on std::source_location (GCC 11+ requirement)
++	//     Refs https://chromium-review.googlesource.com/c/v8/v8/+/6879784
++	//   - v8config.patch: use a deprecation attribute GCC < 13 accepts before V8_EXPORT
+ 	if (process.platform === 'linux') {
+ 		const homedir = os.homedir();
+ 		const cachePath = process.env.XDG_CACHE_HOME || path.join(homedir, '.cache');
+ 		const nodeGypCache = path.join(cachePath, 'node-gyp');
+ 		const localHeaderPath = path.join(nodeGypCache, local!.target, 'include', 'node');
+ 		if (fs.existsSync(localHeaderPath)) {
+-			console.log('Applying v8-source-location.patch to', localHeaderPath);
+-			try {
+-				child_process.execFileSync('patch', ['-p0', '-i', path.join(import.meta.dirname, 'gyp', 'custom-headers', 'v8-source-location.patch')], {
+-					cwd: localHeaderPath
+-				});
+-			} catch (error) {
+-				throw new Error(`Error applying v8-source-location.patch: ${(error as Error).message}`);
++			for (const patchName of ['v8-source-location.patch', 'v8config.patch']) {
++				console.log(`Applying ${patchName} to`, localHeaderPath);
++				try {
++					child_process.execFileSync('patch', ['-p0', '-i', path.join(import.meta.dirname, 'gyp', 'custom-headers', patchName)], {
++						cwd: localHeaderPath
++					});
++				} catch (error) {
++					throw new Error(`Error applying ${patchName}: ${(error as Error).message}`);
++				}
+ 			}
+ 		}
+ 	}
