@@ -54,6 +54,11 @@ version) and `prerelease`.
 | Linux x64 | `tars-linux-x64.rpm` | Fedora/RHEL/openSUSE package with the same layout |
 | Linux x64 | `tars-linux-x64.tar.gz` | Portable archive; run `tars-linux-x64/bin/tars` |
 
+The editor runs stock Electron from Electron's GitHub releases. Its version is
+the `target` in `tars-code/patches/18-electron-43.patch` (`.npmrc`), and
+downloads are checked against `build/checksums/electron.txt` in the same patch,
+copied from that release's `SHASUMS256.txt`.
+
 Linux native modules are built against upstream's glibc 2.28 sysroot, as in
 Code - OSS. Linux packages are not signed. Every release also carries
 `SHA256SUMS.txt` and `releases.json` (`scripts/write_release_manifest.py`).
