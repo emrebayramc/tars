@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
+<style>
+	* { box-sizing: border-box; margin: 0; padding: 0; }
+	body {
+		background: transparent;
+		font-family: var(--vscode-editor-font-family, monospace);
+		font-size: var(--vscode-editor-font-size, 13px);
+		font-weight: var(--vscode-editor-font-weight, normal);
+		line-height: var(--vscode-editor-line-height, 1.4);
+		color: var(--vscode-editor-foreground, #cdd6f4);
+		opacity: .88;
+		overflow: hidden;
+		padding: 0;
+	}
+	.lines {
+		padding: 1px 0 0 0;
+		border-left: 2px solid var(--vscode-diffEditor-removedLineBackground, rgba(248, 81, 73, 0.6));
+	}
+	.lines:empty {
+		display: none;
+	}
+	.line {
+		display: flex;
+		align-items: baseline;
+		padding: 0 8px;
+		white-space: pre;
+		background: var(--tars-del-bg, rgba(248, 81, 73, 0.08));
+	}
+	.line-content {
+		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.actions {
+		display: flex;
+		gap: 8px;
+		padding: 4px 8px 3px;
+		justify-content: space-between;
+		align-items: center;
+		border-top: 1px solid rgba(128, 128, 128, 0.2);
+	}
+	.actions-group {
+		display: flex;
+		gap: 6px;
+		align-items: center;
+	}
+	.pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 2px 7px;
+		border-radius: 8px;
+		background: var(--vscode-input-background, rgba(255,255,255,0.04));
+		border: 1px solid var(--vscode-input-border, rgba(128,128,128,0.35));
+	}
+	.nav-btn {
+		background: transparent;
+		color: var(--vscode-foreground, #cdd6f4);
+		border: none;
+		padding: 0 2px;
+		min-width: 16px;
+		line-height: 16px;
+		font-size: 12px;
+		font-weight: 700;
+		border-radius: 4px;
+	}
+	.nav-btn:hover {
+		background: var(--vscode-list-hoverBackground, rgba(255,255,255,0.08));
+	}
+	.pill-label {
+		font-family: var(--vscode-font-family, sans-serif);
+		font-size: 11px;
+		color: var(--vscode-foreground, #cdd6f4);
+		min-width: 42px;
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+	}
+	.file-actions {
+		padding-top: 0;
+	}
+	button {
+		font-family: var(--vscode-font-family, sans-serif);
+		font-size: 11px;
+		padding: 1px 9px;
+		border-radius: 8px;
+		border: none;
+		cursor: pointer;
+		font-weight: 500;
+		line-height: 18px;
+	}
+	.btn-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.kbd {
+		display: inline-flex;
+		align-items: center;
+		font-size: 10px;
+		line-height: 1;
+		padding: 2px 5px;
+		border-radius: 5px;
+		border: 1px solid rgba(128, 128, 128, 0.35);
+		background: rgba(128, 128, 128, 0.12);
+		color: var(--vscode-descriptionForeground, #9aa4b2);
+	}
+	.btn-accept {
+		background: var(--vscode-button-background, #238636);
+		color: var(--vscode-button-foreground, #fff);
+	}
+	.btn-accept:hover {
+		background: var(--vscode-button-hoverBackground, #2ea043);
+	}
+	.btn-reject {
+		background: var(--vscode-button-secondaryBackground, #30363d);
+		color: var(--vscode-button-secondaryForeground, #cdd6f4);
+		border: 1px solid rgba(240, 246, 252, 0.1);
+	}
+	.btn-reject:hover {
+		background: var(--vscode-button-secondaryHoverBackground, #3d444e);
+	}
+	.conflict-banner {
+		padding: 2px 8px;
+		font-size: 11px;
+		color: var(--vscode-editorWarning-foreground, #e3b341);
+		background: var(--vscode-editorWarning-background, rgba(227, 179, 65, 0.1));
+		border-top: 1px solid rgba(227, 179, 65, 0.3);
+		display: none;
+		align-items: center;
+		gap: 8px;
+	}
+	.conflict-banner.visible { display: flex; }
+	.btn-resolve {
+		background: var(--vscode-button-secondaryBackground, #30363d);
+		color: var(--vscode-editorWarning-foreground, #e3b341);
+		border: 1px solid rgba(227, 179, 65, 0.3);
+	}
+</style>
+</head>
+<body>
+<div class="lines" id="linesContainer"><!-- lines injected by script --></div>
+<div class="actions" id="actionsBar">
+	<div class="actions-group">
+		<div class="pill">
+			<button class="nav-btn" id="btnPrevHunk">&lt;</button>
+			<span class="pill-label" id="hunkLabel">1 / 1</span>
+			<button class="nav-btn" id="btnNextHunk">&gt;</button>
+		</div>
+	</div>
+	<div class="actions-group">
+		<button class="btn-reject" id="btnReject"><span class="btn-label">Undo <span class="kbd" id="undoKeyHint">⌘N</span></span></button>
+		<button class="btn-accept" id="btnAccept"><span class="btn-label">Keep <span class="kbd" id="keepKeyHint">⌘Y</span></span></button>
+	</div>
+</div>
+<div class="actions file-actions" id="fileActionsBar">
+	<div class="actions-group">
+		<div class="pill">
+			<button class="nav-btn" id="btnPrevFile">&lt;</button>
+			<span class="pill-label" id="fileLabel">1 / 1</span>
+			<button class="nav-btn" id="btnNextFile">&gt;</button>
+		</div>
+	</div>
+	<div class="actions-group">
+		<button class="btn-reject" id="btnUndoAll"><span class="btn-label">Undo All <span class="kbd" id="undoAllKeyHint">⌘⌥N</span></span></button>
+		<button class="btn-accept" id="btnKeepAll"><span class="btn-label">Keep All <span class="kbd" id="keepAllKeyHint">⌘⌥Y</span></span></button>
+	</div>
+</div>
+<div class="conflict-banner" id="conflictBanner">
+	<span>File changed — conflict</span>
+	<button class="btn-resolve" id="btnResolve">Resolve with TARS</button>
+</div>
+<script id="__TARS_STATE__" type="application/json">__TARS_STATE_JSON__</script>
+<script>
+	const vscodeApi = acquireVsCodeApi();
+	let state = {};
+	try {
+		state = JSON.parse(document.getElementById('__TARS_STATE__')?.textContent || '{}');
+	} catch {
+		state = {};
+	}
+	const isMac = /mac/i.test(navigator.platform || '');
+	document.getElementById('undoKeyHint').textContent = isMac ? '⌘N' : 'Ctrl+N';
+	document.getElementById('keepKeyHint').textContent = isMac ? '⌘Y' : 'Ctrl+Y';
+	document.getElementById('undoAllKeyHint').textContent = isMac ? '⌘⌥N' : 'Ctrl+Alt+Shift+N';
+	document.getElementById('keepAllKeyHint').textContent = isMac ? '⌘⌥Y' : 'Ctrl+Alt+Shift+Y';
+	const nav = state.nav || {};
+
+	const container = document.getElementById('linesContainer');
+	(state.lines || []).forEach(line => {
+		const div = document.createElement('div');
+		div.className = 'line';
+		const content = document.createElement('span');
+		content.className = 'line-content';
+		content.textContent = line || '';
+		div.appendChild(content);
+		container.appendChild(div);
+	});
+	document.getElementById('hunkLabel').textContent = `${(nav.hunkIndex ?? 0) + 1} / ${Math.max(1, nav.hunkCount ?? 1)}`;
+	document.getElementById('fileLabel').textContent = `${(nav.fileIndex ?? 0) + 1} / ${Math.max(1, nav.fileCount ?? 1)}`;
+	document.getElementById('btnPrevHunk').disabled = (nav.hunkCount ?? 0) <= 1;
+	document.getElementById('btnNextHunk').disabled = (nav.hunkCount ?? 0) <= 1;
+	document.getElementById('btnPrevFile').disabled = (nav.fileCount ?? 0) <= 1;
+	document.getElementById('btnNextFile').disabled = (nav.fileCount ?? 0) <= 1;
+
+	document.getElementById('btnAccept').addEventListener('click', () => {
+		vscodeApi.postMessage({ type: 'accept', filePath: state.filePath, hunkIndex: state.hunkIndex });
+	});
+	document.getElementById('btnReject').addEventListener('click', () => {
+		vscodeApi.postMessage({ type: 'reject', filePath: state.filePath, hunkIndex: state.hunkIndex });
+	});
+	document.getElementById('btnPrevHunk').addEventListener('click', () => {
+		vscodeApi.postMessage({ type: 'prevHunk', filePath: state.filePath, hunkIndex: state.hunkIndex });
+	});
+	document.getElementById('btnNextHunk').addEventListener('click', () => {
+		vscodeApi.postMessage({ type: 'nextHunk', filePath: state.filePath, hunkIndex: state.hunkIndex });
+	});
+	document.getElementById('btnKeepAll').addEventListener('click', () => {
+		vscodeApi.postMessage({ type: 'keepAll', filePath: state.filePath });
+	});
+	document.getElementById('btnUndoAll').addEventListener('click', () => {
+		vscodeApi.postMessage({ type: 'undoAll', filePath: state.filePath });
+	});
+	document.getElementById('btnPrevFile').addEventListener('click', () => {
+		vscodeApi.postMessage({ type: 'prevFile', filePath: state.filePath });
+	});
+	document.getElementById('btnNextFile').addEventListener('click', () => {
+		vscodeApi.postMessage({ type: 'nextFile', filePath: state.filePath });
+	});
+	document.getElementById('btnResolve').addEventListener('click', () => {
+		vscodeApi.postMessage({ type: 'resolve', filePath: state.filePath });
+	});
+
+	window.addEventListener('message', event => {
+		if (event.data?.type === 'setConflict') {
+			document.getElementById('conflictBanner').classList.toggle('visible', !!event.data.conflict);
+			document.getElementById('actionsBar').style.display = event.data.conflict ? 'none' : '';
+			document.getElementById('fileActionsBar').style.display = event.data.conflict ? 'none' : '';
+		}
+	});
+</script>
+</body>
+</html>

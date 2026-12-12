@@ -1,0 +1,12 @@
+TARS
+Copyright (c) 2026 TARS Contributors
+
+TARS is licensed under the MIT License (see LICENSE).
+
+This product includes software derived from other open-source projects:
+
+- The desktop editor in tars-code is built from Code - OSS
+  (https://github.com/microsoft/vscode), Copyright (c) Microsoft Corporation,
+  licensed under the MIT License. See tars-code/LICENSE.Code-OSS.txt.
+
+See THIRD_PARTY_NOTICES.md for details.

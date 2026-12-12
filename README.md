@@ -1,0 +1,241 @@
+# TARS
+
+TARS is an agentic coding assistant. A Python backend runs the agent loop,
+calls the model, and executes tools such as shell commands, file edits, search,
+git and pull requests. You talk to it from a terminal client, from a desktop
+editor built on Code - OSS, or from Slack.
+
+## Project status
+
+TARS started as a personal project and has been revived as open source. It is
+experimental and maintained on a best-effort basis. Expect rough edges and
+breaking changes.
+
+What works:
+
+- The terminal client and the backend server on macOS, Linux and Windows
+  (on Windows the agent's shell is PowerShell; see
+  [local development](docs/local_development.md#windows)).
+- The desktop editor built from source on macOS and Linux, and release builds
+  for macOS (Apple Silicon), Windows x64 and Linux x64 (`.tar.gz`, `.deb`,
+  `.rpm`). Releases are signed and notarized only when the maintainer's
+  signing certificates are configured; otherwise they are ad-hoc signed or
+  unsigned. See [distribution](docs/DISTRIBUTION.md).
+- Models from the OpenAI API or an OpenAI-compatible endpoint (`openai/`),
+  Azure OpenAI (`azure/`) and QwenCloud (`qwencloud/`).
+- Optional web search through a local SearXNG container.
+- An experimental Android client in `mobile/` that connects directly to a
+  backend (not published to an app store).
+
+Experimental:
+
+- Anthropic models (`anthropic/<model>`, `anthropic` extra). The adapter is
+  tested only against recorded API events and has not had a live end-to-end
+  run yet; reports welcome. Known limitation: TARS rebuilds the conversation
+  from its own compacted history, so Claude's thinking blocks are not sent back
+  between tool steps.
+- Local models (`local/<model>` with Ollama, LM Studio or vLLM). Tool calls
+  work, but small models (around 4B parameters) often fail TARS's final
+  answer checks; use a larger model. See
+  [local development](docs/local_development.md#local-models).
+
+## Quick start (from source)
+
+You need Python 3.11+, git, and a model API key. No other cloud account is
+needed. On Windows, follow the PowerShell steps in
+[local development](docs/local_development.md#windows) instead.
+
+```bash
+git clone https://github.com/emrebayramc/tars.git
+cd tars
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e '.[dev]'
+cp .env.example .env
+```
+
+Edit `.env` and set one model and its provider. The backend refuses to start
+without them. The minimal OpenAI setup is two lines:
+
+```bash
+TARS_AGENTIC_MODEL=openai/<model>
+OPENAI_API_KEY=sk-...
+```
+
+- **OpenAI or an OpenAI-compatible endpoint:** `TARS_AGENTIC_MODEL=openai/<model>`
+  and `OPENAI_API_KEY`, plus `OPENAI_BASE_URL` for a non-OpenAI endpoint.
+- **Azure OpenAI:** `TARS_AGENTIC_MODEL=azure/<deployment>` and
+  `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION`.
+- **Anthropic:** install the `anthropic` extra, then
+  `TARS_AGENTIC_MODEL=anthropic/<model>` (for example
+  `anthropic/claude-sonnet-5-5`) and `ANTHROPIC_API_KEY`.
+- **Local model (Ollama, LM Studio, vLLM):** `TARS_AGENTIC_MODEL=local/<model>`
+  and `TARS_LOCAL_BASE_URL` (for Ollama, `http://localhost:11434/v1`). See
+  [Local models](docs/local_development.md#local-models) for hardware and
+  quality caveats.
+
+The model must support tool calling. TARS has no default chat model; you
+always name one. (The optional image and video tools default to the Azure
+deployment names `gpt-image-2` and `sora-2`; change them with
+`TARS_IMAGE_MODEL` and `TARS_VIDEO_MODEL`.)
+
+`tars-setup --mode local` can write these values interactively. Then start the
+terminal client on the project you want TARS to work in:
+
+```bash
+./scripts/tars-text.sh -p /path/to/your/project
+```
+
+Without `-p`, TARS works in this repository. Runtime logs are hidden; set
+`TARS_LOG_LEVEL=INFO` to see them.
+
+The terminal client first looks for a running backend at `TARS_SERVER_URL`
+(default `http://127.0.0.1:8787`) and sends it your turns, with
+`TARS_API_KEY` as a bearer token if set. If no backend answers, it runs the
+agent in the same process instead. With a remote backend, the `-p` path must
+exist on the backend's machine, because that is where the tools run.
+
+`tars-doctor` checks your setup without printing secrets.
+
+## Running modes
+
+| Mode | Command | Notes |
+| --- | --- | --- |
+| Terminal | `./scripts/tars-text.sh -p <project>` | Loads `.env`, starts SearXNG if configured, runs `tars text` on the project. |
+| Server | `tars serve` | HTTP and SSE backend on `127.0.0.1:8787` (change with `--host`, `--port`). |
+| Desktop editor | `./tars-code/run.sh` | Generates the editor source from pinned Code - OSS, then builds and launches it with a local backend. Needs Node.js 22+ through `nvm` and the Code - OSS native build tools. See [`tars-code/README.md`](tars-code/README.md). Release builds do not include the backend: install TARS from source and set `tars.rootPath` to the clone, or point `tars.serverUrl` at a running backend. |
+| Remote editor | `./tars-code/tarside.sh` | Launches the editor against the backend in `TARS_REMOTE_URL`. |
+| Slack bot | `tars-slack` | Needs the `slack` extra. See [`docs/HEADLESS_SLACK_CLIENT.md`](docs/HEADLESS_SLACK_CLIENT.md). |
+| Docker | `docker compose --profile backend up -d` | Self-hosted backend on `127.0.0.1:${TARS_BACKEND_PORT:-8787}`, configured from `.env`. See [Docker](#docker). |
+
+Web search is off by default. To enable it, set
+`TARS_WEB_SEARCH_PROVIDER=searxng` and `TARS_SEARXNG_SECRET` (any random
+string, for example `openssl rand -hex 32`) in `.env`. `scripts/tars-text.sh`
+then starts a local SearXNG container through Docker; with other launchers, run
+`docker compose up -d searxng` yourself.
+
+### Docker
+
+The container refuses to start without `TARS_API_KEY` or `TARS_USER_KEYS`
+(set `TARS_ALLOW_UNAUTHENTICATED=1` only for trusted local use). It runs as an
+unprivileged user and keeps its state in the `tars-data` volume at `/data`.
+
+- Inside the container `localhost` is the container itself. For a model
+  served on your machine, use
+  `TARS_LOCAL_BASE_URL=http://host.docker.internal:<port>/v1`.
+- The agent works on files inside the container, not on your machine. To get
+  a project in, send `clone <repository-url>` as a chat message (from the
+  editor, the Android app or Slack): the backend clones it into a managed
+  workspace you can then select. The container needs Git access to the
+  repository (for example `GH_TOKEN`). Alternatively, mount a project
+  directory under `/data/workspaces` in a `docker-compose.override.yml`.
+- Web search runs as a separate service:
+  `docker compose --profile search --profile backend up -d`, with
+  `TARS_WEB_SEARCH_PROVIDER=searxng`, `TARS_SEARXNG_SECRET` and
+  `TARS_WEB_SEARCH_ENDPOINT=http://searxng:8080/` in `.env`.
+
+### Remote backends and access
+
+To use a backend running elsewhere, set `TARS_REMOTE_URL` (editor and
+`tars-doctor`) or `TARS_SERVER_URL` (terminal client) and `TARS_API_KEY`.
+If neither `TARS_API_KEY` nor `TARS_USER_KEYS` is set, the backend accepts
+unauthenticated requests, so keep it on localhost. Without a key it answers
+only requests addressed to `127.0.0.1`, `localhost` or `::1` (add names with
+`TARS_ALLOWED_HOSTS`), and it always refuses browser requests from other
+sites, so web pages cannot drive it.
+
+`TARS_USER_KEYS` separates sessions between users, not filesystems: every user
+can run shell commands as the backend's OS user and can point a session at any
+directory it can read. Give keys only to people you would give a shell on that
+host. With `TARS_USER_KEYS`, only the users in `TARS_ADMIN_USERS` can change
+server settings and the shared user rules.
+
+## Configuration
+
+All settings are environment variables. [`.env.example`](.env.example) lists
+them with comments. Only `TARS_AGENTIC_MODEL` and its provider credentials are
+required.
+
+Every agent role uses `TARS_AGENTIC_MODEL` unless you override it:
+
+- `TARS_SESSION_MODELS`: comma-separated models offered in the session model
+  picker.
+- Role overrides: `TARS_CODING_MODEL` (turns in sessions with no model
+  picked), `TARS_LIGHT_MODEL` (summaries), `TARS_STRONG_MODEL`,
+  `TARS_EXPLORE_MODEL` (explore subagents), `TARS_ORCHESTRATOR_MODEL`
+  (subagents), `TARS_TITLE_MODEL` (session titles) and `TARS_MEMORY_MODEL`.
+- `TARS_EMBEDDING_MODEL` (for example `openai/text-embedding-3-small`): needed
+  only for the codebase index, vector memory and editor embeddings. It has no
+  default; those features report a configuration error when it is unset.
+- `QWEN_API_KEY` and `QWEN_API_BASE` for `qwencloud/<model>` names.
+- `ANTHROPIC_API_KEY` and optional `ANTHROPIC_BASE_URL` for
+  `anthropic/<model>` names. TARS calls the Messages API statelessly with
+  prompt caching on the instructions and transcript. Anthropic has no
+  embeddings API, so `TARS_EMBEDDING_MODEL` must name another provider.
+- `TARS_LOCAL_BASE_URL` and optional `TARS_LOCAL_API_KEY` for `local/<model>`
+  names served through an OpenAI-compatible Responses API.
+- `TARS_MODEL_PRICING`: per-token USD rates by model ID. Without a rate, cost is
+  reported as unknown.
+- `TARS_DEFAULT_CONTEXT_WINDOW_TOKENS` (default 200000) and
+  `TARS_DEFAULT_REASONING_EFFORT`.
+
+The backend keeps state on local disk. Objective Tree records live under
+`TARS_OBJECTIVE_DIR` (default `~/.tars/objectives`). To keep them in an Azure
+blob container instead, set `TARS_OBJECTIVE_CONTAINER_URL` and install the
+`objective-blob` extra. `TARS_OBJECTIVE_STORAGE_ENABLED=false` turns Objective
+Tree storage off.
+
+Telemetry is off. OpenTelemetry traces are exported only when you set
+`OTEL_EXPORTER_OTLP_ENDPOINT` or `TARS_OTEL_CONSOLE` (requires the `otel` extra). Model-call traces carry
+model names, token counts and estimated cost, not prompts or responses.
+
+## Optional extras
+
+Install with `pip install -e '.[extra1,extra2]'`.
+
+| Extra | Adds |
+| --- | --- |
+| `anthropic` | Anthropic SDK for `anthropic/<model>` names. |
+| `slack` | Slack bot (`tars-slack`). |
+| `telegram` | Telegram channel. |
+| `vector` | Vector memory (LanceDB). |
+| `otel` | OpenTelemetry SDK and OTLP exporter for trace export. |
+| `objective-blob` | `azure-identity` for durable Objective Tree storage in Azure Blob Storage (the Blob SDK is a base dependency). |
+| `checkpoint-postgres` | PostgreSQL turn journal. See [`infra/tars-checkpoint.md`](infra/tars-checkpoint.md). |
+| `voice` | Azure Speech for the GenerateNarration tool. The Azure Speech SDK is proprietary-licensed. |
+| `all` | All of the above except `voice`, which you must request explicitly because of its proprietary licence. |
+| `dev` | `pytest`, `ruff` and `requests`. |
+
+## Repository map
+
+- `src/tars/agentic/`: agent loop, tools, prompt assembly, model catalog.
+- `src/tars/server/`: FastAPI backend, sessions, SSE streaming.
+- `src/tars/skills/`: built-in skills the agent loads on demand.
+- `src/tars/slack/`: Slack bot.
+- `tars-code/`: desktop editor (patches on a pinned Code - OSS commit) and its `tars-chat` extension.
+- `mobile/android/`: experimental Android client.
+- `scripts/`: launchers, prompt-debugging and release helpers.
+- `infra/`: container entrypoint and PostgreSQL schema.
+- `tests/`: pytest suite.
+- `docs/`: design notes.
+
+## Documentation
+
+Start at [`docs/README.md`](docs/README.md). Release builds are described in
+[`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md) and planned provider support in
+[`docs/ROADMAP.md`](docs/ROADMAP.md).
+
+## Contributing and security
+
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): setup, checks, pull requests.
+- [`AGENTS.md`](AGENTS.md): design rules, written as instructions for AI coding
+  agents working on this repository.
+- [`SECURITY.md`](SECURITY.md): report vulnerabilities privately.
+- [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
+## License
+
+MIT. See [`LICENSE`](LICENSE). The desktop editor is derived from Code - OSS
+and keeps its upstream MIT license in
+[`tars-code/LICENSE.Code-OSS.txt`](tars-code/LICENSE.Code-OSS.txt). Other third-party notices are in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

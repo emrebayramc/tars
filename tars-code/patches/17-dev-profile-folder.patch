@@ -1,0 +1,18 @@
+Give development builds their own profile folder instead of upstream's shared code-oss-dev.
+
+diff --git a/src/vs/platform/environment/node/userDataPath.ts b/src/vs/platform/environment/node/userDataPath.ts
+index 9c6361e..ae350b4 100644
+--- a/src/vs/platform/environment/node/userDataPath.ts
++++ b/src/vs/platform/environment/node/userDataPath.ts
+@@ -47,9 +47,9 @@ function doGetUserDataPath(cliArgs: NativeParsedArgs, productName: string): stri
+ 	// 0. Running out of sources has a fixed productName
+ 	if (process.env['VSCODE_DEV']) {
+ 		if ((process as INodeProcess).isEmbeddedApp) {
+-			productName = 'sessions-oss-dev';
++			productName = 'tars-sessions-oss-dev';
+ 		} else {
+-			productName = 'code-oss-dev';
++			productName = 'tars-oss-dev';
+ 		}
+ 	}
+ 

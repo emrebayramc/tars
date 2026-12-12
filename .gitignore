@@ -1,0 +1,54 @@
+.DS_Store
+*.log
+
+# Editors
+.idea/
+.cursor/
+*.swp
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+.eval_cache/
+
+# Node
+node_modules/
+
+# Local secrets and config
+.env
+.env.*
+!.env.example
+.envrc
+.slack_*_env
+
+# TARS local runtime state
+.tars/
+.tars_*/
+.tars_*
+current.json
+
+# Local scratch (session exports, prompt dumps)
+scratch/
+session_exports/
+license-report/
+
+# Android build outputs (may contain locally injected API credentials)
+/mobile/android/.gradle/
+/mobile/android/.gradle-wrapper/
+/mobile/android/build/
+/mobile/android/app/build/
+local.properties
+
+# Generated editor source tree (tars-code/prepare.sh)
+/tars-code/vscode/

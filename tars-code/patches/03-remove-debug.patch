@@ -1,0 +1,1150 @@
+Remove the debugger and the vscode.debug extension API.
+
+diff --git a/src/vs/code/electron-main/app.ts b/src/vs/code/electron-main/app.ts
+index 7864131..f7d1dbd 100644
+--- a/src/vs/code/electron-main/app.ts
++++ b/src/vs/code/electron-main/app.ts
+@@ -30,7 +30,6 @@ import { localize } from '../../nls.js';
+ import { IBackupMainService } from '../../platform/backup/electron-main/backup.js';
+ import { BackupMainService } from '../../platform/backup/electron-main/backupMainService.js';
+ import { IConfigurationService } from '../../platform/configuration/common/configuration.js';
+-import { ElectronExtensionHostDebugBroadcastChannel } from '../../platform/debug/electron-main/extensionHostDebugIpc.js';
+ import { IDiagnosticsService, IGPULogMessage } from '../../platform/diagnostics/common/diagnostics.js';
+ import { DiagnosticsMainService, IDiagnosticsMainService } from '../../platform/diagnostics/electron-main/diagnosticsMainService.js';
+ import { DialogMainService, IDialogMainService } from '../../platform/dialogs/electron-main/dialogMainService.js';
+@@ -1178,6 +1177,9 @@ export class CodeApplication extends Disposable {
+ 		// across apps until `requestSingleInstance` APIs are adopted.
+ 
+ 		const disposables = this._register(new DisposableStore());
++		const registerSharedChannel = (channelName: string, channel: Parameters<MessagePortClient['registerChannel']>[1]): void => {
++			sharedProcessClient.then(client => client.registerChannel(channelName, channel));
++		};
+ 
+ 		const launchChannel = ProxyChannel.fromService(accessor.get(ILaunchMainService), disposables, { disableMarshalling: true });
+ 		this.mainProcessNodeIpcServer.registerChannel('launch', launchChannel);
+@@ -1188,7 +1190,7 @@ export class CodeApplication extends Disposable {
+ 		// Policies (main & shared process)
+ 		const policyChannel = disposables.add(new PolicyChannel(accessor.get(IPolicyService)));
+ 		mainProcessElectronServer.registerChannel('policy', policyChannel);
+-		sharedProcessClient.then(client => client.registerChannel('policy', policyChannel));
++		registerSharedChannel('policy', policyChannel);
+ 
+ 		// Local Files
+ 		const diskFileSystemProvider = this.fileService.getProvider(Schemas.file);
+@@ -1294,11 +1296,7 @@ export class CodeApplication extends Disposable {
+ 		// Logger
+ 		const loggerChannel = new LoggerChannel(accessor.get(ILoggerMainService),);
+ 		mainProcessElectronServer.registerChannel('logger', loggerChannel);
+-		sharedProcessClient.then(client => client.registerChannel('logger', loggerChannel));
+-
+-		// Extension Host Debug Broadcasting
+-		const electronExtensionHostDebugBroadcastChannel = new ElectronExtensionHostDebugBroadcastChannel(accessor.get(IWindowsMainService));
+-		mainProcessElectronServer.registerChannel('extensionhostdebugservice', electronExtensionHostDebugBroadcastChannel);
++		registerSharedChannel('logger', loggerChannel);
+ 
+ 		// Extension Host Starter
+ 		const extensionHostStarterChannel = ProxyChannel.fromService(accessor.get(IExtensionHostStarter), disposables);
+diff --git a/src/vs/platform/extensions/common/extensionsApiProposals.ts b/src/vs/platform/extensions/common/extensionsApiProposals.ts
+index fb79686..9ae5b3c 100644
+--- a/src/vs/platform/extensions/common/extensionsApiProposals.ts
++++ b/src/vs/platform/extensions/common/extensionsApiProposals.ts
+@@ -203,9 +203,6 @@ const _allApiProposals = {
+ 	dataChannels: {
+ 		proposal: 'https://raw.githubusercontent.com/microsoft/vscode/main/src/vscode-dts/vscode.proposed.dataChannels.d.ts',
+ 	},
+-	debugVisualization: {
+-		proposal: 'https://raw.githubusercontent.com/microsoft/vscode/main/src/vscode-dts/vscode.proposed.debugVisualization.d.ts',
+-	},
+ 	defaultChatParticipant: {
+ 		proposal: 'https://raw.githubusercontent.com/microsoft/vscode/main/src/vscode-dts/vscode.proposed.defaultChatParticipant.d.ts',
+ 		version: 4
+diff --git a/src/vs/server/node/serverServices.ts b/src/vs/server/node/serverServices.ts
+index d37663d..d19c396 100644
+--- a/src/vs/server/node/serverServices.ts
++++ b/src/vs/server/node/serverServices.ts
+@@ -15,7 +15,6 @@ import { ClientConnectionEvent, IMessagePassingProtocol, IPCServer, StaticRouter
+ import { ProtocolConstants } from '../../base/parts/ipc/common/ipc.net.js';
+ import { IConfigurationService } from '../../platform/configuration/common/configuration.js';
+ import { ConfigurationService } from '../../platform/configuration/common/configurationService.js';
+-import { ExtensionHostDebugBroadcastChannel } from '../../platform/debug/common/extensionHostDebugIpc.js';
+ import { IDownloadService } from '../../platform/download/common/download.js';
+ import { DownloadServiceChannelClient } from '../../platform/download/common/downloadIpc.js';
+ import { IEnvironmentService, INativeEnvironmentService } from '../../platform/environment/common/environment.js';
+@@ -126,9 +125,6 @@ export async function setupServerServices(connectionToken: ServerConnectionToken
+ 		logService.info(`\n\n${productService.serverGreeting.join('\n')}\n\n`);
+ 	}
+ 
+-	// ExtensionHost Debug broadcast service
+-	socketServer.registerChannel(ExtensionHostDebugBroadcastChannel.ChannelName, new ExtensionHostDebugBroadcastChannel());
+-
+ 	// TODO: @Sandy @Joao need dynamic context based router
+ 	const router = new StaticRouter<RemoteAgentConnectionContext>(ctx => ctx.clientId === 'renderer');
+ 
+diff --git a/src/vs/sessions/sessions.common.main.ts b/src/vs/sessions/sessions.common.main.ts
+index e4be5c1..6366d28 100644
+--- a/src/vs/sessions/sessions.common.main.ts
++++ b/src/vs/sessions/sessions.common.main.ts
+@@ -256,14 +256,6 @@ import '../workbench/contrib/git/browser/git.contributions.js';
+ // SCM
+ import '../workbench/contrib/scm/browser/scm.contribution.js';
+ 
+-// Debug
+-import '../workbench/contrib/debug/browser/debug.contribution.js';
+-import '../workbench/contrib/debug/browser/debugEditorContribution.js';
+-import '../workbench/contrib/debug/browser/breakpointEditorContribution.js';
+-import '../workbench/contrib/debug/browser/callStackEditorContribution.js';
+-import '../workbench/contrib/debug/browser/repl.js';
+-import '../workbench/contrib/debug/browser/debugViewlet.js';
+-
+ // Markers
+ import '../workbench/contrib/markers/browser/markers.contribution.js';
+ 
+diff --git a/src/vs/sessions/sessions.desktop.main.ts b/src/vs/sessions/sessions.desktop.main.ts
+index a040bb0..55d2718 100644
+--- a/src/vs/sessions/sessions.desktop.main.ts
++++ b/src/vs/sessions/sessions.desktop.main.ts
+@@ -118,9 +118,6 @@ import '../workbench/contrib/files/electron-browser/fileActions.contribution.js'
+ // CodeEditor Contributions
+ import '../workbench/contrib/codeEditor/electron-browser/codeEditor.contribution.js';
+ 
+-// Debug
+-import '../workbench/contrib/debug/electron-browser/extensionHostDebugService.js';
+-
+ // Extensions Management
+ import '../workbench/contrib/extensions/electron-browser/extensions.contribution.js';
+ 
+diff --git a/src/vs/workbench/api/browser/extensionHost.contribution.ts b/src/vs/workbench/api/browser/extensionHost.contribution.ts
+index 051a9f6..99a2934 100644
+--- a/src/vs/workbench/api/browser/extensionHost.contribution.ts
++++ b/src/vs/workbench/api/browser/extensionHost.contribution.ts
+@@ -29,9 +29,9 @@ import './mainThreadClipboard.js';
+ import './mainThreadCommands.js';
+ import './mainThreadConfiguration.js';
+ import './mainThreadConsole.js';
+-import './mainThreadDebugService.js';
+ import './mainThreadDecorations.js';
+ import './mainThreadDiagnostics.js';
++import './mainThreadTask.js';
+ import './mainThreadDialogs.js';
+ import './mainThreadDocumentContentProviders.js';
+ import './mainThreadDocuments.js';
+@@ -79,7 +79,6 @@ import './mainThreadNotebookDocumentsAndEditors.js';
+ import './mainThreadNotebookRenderers.js';
+ import './mainThreadNotebookSaveParticipant.js';
+ import './mainThreadInteractive.js';
+-import './mainThreadTask.js';
+ import './mainThreadLabelService.js';
+ import './mainThreadTunnelService.js';
+ import './mainThreadAuthentication.js';
+diff --git a/src/vs/workbench/api/common/extHost.api.impl.ts b/src/vs/workbench/api/common/extHost.api.impl.ts
+index a5dfeb3..b4668e6 100644
+--- a/src/vs/workbench/api/common/extHost.api.impl.ts
++++ b/src/vs/workbench/api/common/extHost.api.impl.ts
+@@ -48,7 +48,6 @@ import { createExtHostComments } from './extHostComments.js';
+ import { ExtHostConfigProvider, IExtHostConfiguration } from './extHostConfiguration.js';
+ import { ExtHostCustomEditors } from './extHostCustomEditors.js';
+ import { IExtHostDataChannels } from './extHostDataChannels.js';
+-import { IExtHostDebugService } from './extHostDebugService.js';
+ import { IExtHostDecorations } from './extHostDecorations.js';
+ import { ExtHostDiagnostics } from './extHostDiagnostics.js';
+ import { ExtHostDialogs } from './extHostDialogs.js';
+@@ -194,7 +193,6 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 	const extHostCommands = rpcProtocol.set(ExtHostContext.ExtHostCommands, accessor.get(IExtHostCommands));
+ 	const extHostTerminalService = rpcProtocol.set(ExtHostContext.ExtHostTerminalService, accessor.get(IExtHostTerminalService));
+ 	const extHostTerminalShellIntegration = rpcProtocol.set(ExtHostContext.ExtHostTerminalShellIntegration, accessor.get(IExtHostTerminalShellIntegration));
+-	const extHostDebugService = rpcProtocol.set(ExtHostContext.ExtHostDebugService, accessor.get(IExtHostDebugService));
+ 	const extHostSearch = rpcProtocol.set(ExtHostContext.ExtHostSearch, accessor.get(IExtHostSearch));
+ 	const extHostTask = rpcProtocol.set(ExtHostContext.ExtHostTask, accessor.get(IExtHostTask));
+ 	const extHostOutputService = rpcProtocol.set(ExtHostContext.ExtHostOutputService, accessor.get(IExtHostOutputService));
+@@ -1411,75 +1409,6 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 			}
+ 		};
+ 
+-		// namespace: debug
+-		const debug: typeof vscode.debug = {
+-			get activeDebugSession() {
+-				return extHostDebugService.activeDebugSession;
+-			},
+-			get activeDebugConsole() {
+-				return extHostDebugService.activeDebugConsole;
+-			},
+-			get breakpoints() {
+-				return extHostDebugService.breakpoints;
+-			},
+-			get activeStackItem() {
+-				return extHostDebugService.activeStackItem;
+-			},
+-			registerDebugVisualizationProvider(id, provider) {
+-				checkProposedApiEnabled(extension, 'debugVisualization');
+-				return extHostDebugService.registerDebugVisualizationProvider(extension, id, provider);
+-			},
+-			registerDebugVisualizationTreeProvider(id, provider) {
+-				checkProposedApiEnabled(extension, 'debugVisualization');
+-				return extHostDebugService.registerDebugVisualizationTree(extension, id, provider);
+-			},
+-			onDidStartDebugSession(listener, thisArg?, disposables?) {
+-				return _asExtensionEvent(extHostDebugService.onDidStartDebugSession)(listener, thisArg, disposables);
+-			},
+-			onDidTerminateDebugSession(listener, thisArg?, disposables?) {
+-				return _asExtensionEvent(extHostDebugService.onDidTerminateDebugSession)(listener, thisArg, disposables);
+-			},
+-			onDidChangeActiveDebugSession(listener, thisArg?, disposables?) {
+-				return _asExtensionEvent(extHostDebugService.onDidChangeActiveDebugSession)(listener, thisArg, disposables);
+-			},
+-			onDidReceiveDebugSessionCustomEvent(listener, thisArg?, disposables?) {
+-				return _asExtensionEvent(extHostDebugService.onDidReceiveDebugSessionCustomEvent)(listener, thisArg, disposables);
+-			},
+-			onDidChangeBreakpoints(listener, thisArgs?, disposables?) {
+-				return _asExtensionEvent(extHostDebugService.onDidChangeBreakpoints)(listener, thisArgs, disposables);
+-			},
+-			onDidChangeActiveStackItem(listener, thisArg?, disposables?) {
+-				return _asExtensionEvent(extHostDebugService.onDidChangeActiveStackItem)(listener, thisArg, disposables);
+-			},
+-			registerDebugConfigurationProvider(debugType: string, provider: vscode.DebugConfigurationProvider, triggerKind?: vscode.DebugConfigurationProviderTriggerKind) {
+-				return extHostDebugService.registerDebugConfigurationProvider(debugType, provider, triggerKind || DebugConfigurationProviderTriggerKind.Initial);
+-			},
+-			registerDebugAdapterDescriptorFactory(debugType: string, factory: vscode.DebugAdapterDescriptorFactory) {
+-				return extHostDebugService.registerDebugAdapterDescriptorFactory(extension, debugType, factory);
+-			},
+-			registerDebugAdapterTrackerFactory(debugType: string, factory: vscode.DebugAdapterTrackerFactory) {
+-				return extHostDebugService.registerDebugAdapterTrackerFactory(debugType, factory);
+-			},
+-			startDebugging(folder: vscode.WorkspaceFolder | undefined, nameOrConfig: string | vscode.DebugConfiguration, parentSessionOrOptions?: vscode.DebugSession | vscode.DebugSessionOptions) {
+-				if (!parentSessionOrOptions || (typeof parentSessionOrOptions === 'object' && 'configuration' in parentSessionOrOptions)) {
+-					return extHostDebugService.startDebugging(folder, nameOrConfig, { parentSession: parentSessionOrOptions });
+-				}
+-				return extHostDebugService.startDebugging(folder, nameOrConfig, parentSessionOrOptions || {});
+-			},
+-			stopDebugging(session?: vscode.DebugSession) {
+-				return extHostDebugService.stopDebugging(session);
+-			},
+-			addBreakpoints(breakpoints: readonly vscode.Breakpoint[]) {
+-				return extHostDebugService.addBreakpoints(breakpoints);
+-			},
+-			removeBreakpoints(breakpoints: readonly vscode.Breakpoint[]) {
+-				return extHostDebugService.removeBreakpoints(breakpoints);
+-			},
+-			asDebugSourceUri(source: vscode.DebugProtocolSource, session?: vscode.DebugSession): vscode.Uri {
+-				return extHostDebugService.asDebugSourceUri(source, session);
+-			}
+-		};
+-
+ 		const tasks: typeof vscode.tasks = {
+ 			registerTaskProvider: (type: string, provider: vscode.TaskProvider) => {
+ 				return extHostTask.registerTaskProvider(extension, type, provider);
+@@ -1786,7 +1715,6 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 			commands,
+ 			comments,
+ 			chat,
+-			debug,
+ 			env,
+ 			extensions,
+ 			interactive,
+@@ -1840,7 +1768,6 @@ export function createApiFactoryAndRegisterActors(accessor: ServicesAccessor): I
+ 			DebugAdapterServer: extHostTypes.DebugAdapterServer,
+ 			DebugConfigurationProviderTriggerKind: DebugConfigurationProviderTriggerKind,
+ 			DebugConsoleMode: extHostTypes.DebugConsoleMode,
+-			DebugVisualization: extHostTypes.DebugVisualization,
+ 			DecorationRangeBehavior: extHostTypes.DecorationRangeBehavior,
+ 			Diagnostic: extHostTypes.Diagnostic,
+ 			DiagnosticRelatedInformation: extHostTypes.DiagnosticRelatedInformation,
+diff --git a/src/vs/workbench/api/common/extHost.common.services.ts b/src/vs/workbench/api/common/extHost.common.services.ts
+index 04f6862..c50ab92 100644
+--- a/src/vs/workbench/api/common/extHost.common.services.ts
++++ b/src/vs/workbench/api/common/extHost.common.services.ts
+@@ -12,7 +12,6 @@ import { IExtHostCommands, ExtHostCommands } from './extHostCommands.js';
+ import { IExtHostDocumentsAndEditors, ExtHostDocumentsAndEditors } from './extHostDocumentsAndEditors.js';
+ import { IExtHostTerminalService, WorkerExtHostTerminalService } from './extHostTerminalService.js';
+ import { IExtHostTask, WorkerExtHostTask } from './extHostTask.js';
+-import { IExtHostDebugService, WorkerExtHostDebugService } from './extHostDebugService.js';
+ import { IExtHostSearch, ExtHostSearch } from './extHostSearch.js';
+ import { IExtHostStorage, ExtHostStorage } from './extHostStorage.js';
+ import { IExtHostTunnelService, ExtHostTunnelService } from './extHostTunnelService.js';
+@@ -47,7 +46,6 @@ registerSingleton(IExtHostLanguageModels, ExtHostLanguageModels, InstantiationTy
+ registerSingleton(IExtHostConfiguration, ExtHostConfiguration, InstantiationType.Eager);
+ registerSingleton(IExtHostConsumerFileSystem, ExtHostConsumerFileSystem, InstantiationType.Eager);
+ registerSingleton(IExtHostTesting, ExtHostTesting, InstantiationType.Eager);
+-registerSingleton(IExtHostDebugService, WorkerExtHostDebugService, InstantiationType.Eager);
+ registerSingleton(IExtHostDecorations, ExtHostDecorations, InstantiationType.Eager);
+ registerSingleton(IExtHostDocumentsAndEditors, ExtHostDocumentsAndEditors, InstantiationType.Eager);
+ registerSingleton(IExtHostManagedSockets, ExtHostManagedSockets, InstantiationType.Eager);
+diff --git a/src/vs/workbench/api/common/extHost.protocol.ts b/src/vs/workbench/api/common/extHost.protocol.ts
+index 0f5821f..c457e67 100644
+--- a/src/vs/workbench/api/common/extHost.protocol.ts
++++ b/src/vs/workbench/api/common/extHost.protocol.ts
+@@ -65,7 +65,6 @@ import { ChatAgentLocation } from '../../contrib/chat/common/constants.js';
+ import { IChatMessage, IChatResponsePart, ILanguageModelChatInfoOptions, ILanguageModelChatMetadataAndIdentifier, ILanguageModelChatSelector } from '../../contrib/chat/common/languageModels.js';
+ import { IPreparedToolInvocation, IStreamedToolInvocation, IToolInvocation, IToolInvocationPreparationContext, IToolInvocationStreamContext, IToolProgressStep, IToolResult, ToolDataSource } from '../../contrib/chat/common/tools/languageModelToolsService.js';
+ import { IPromptFileContext, IPromptFileResource } from '../../contrib/chat/common/promptSyntax/service/promptsService.js';
+-import { DebugConfigurationProviderTriggerKind, IAdapterDescriptor, IConfig, IDebugSessionReplMode, IDebugTestRunReference, IDebugVisualization, IDebugVisualizationContext, IDebugVisualizationTreeItem, MainThreadDebugVisualization } from '../../contrib/debug/common/debug.js';
+ import { McpCollectionDefinition, McpConnectionState, McpServerDefinition, McpServerLaunch } from '../../contrib/mcp/common/mcpTypes.js';
+ import * as notebookCommon from '../../contrib/notebook/common/notebookCommon.js';
+ import { CellExecutionUpdateType } from '../../contrib/notebook/common/notebookExecutionService.js';
+@@ -1975,52 +1974,6 @@ export interface MainThreadQuickDiffShape extends IDisposable {
+ 	$unregisterQuickDiffProvider(handle: number): Promise<void>;
+ }
+ 
+-export type DebugSessionUUID = string;
+-
+-export interface IDebugConfiguration {
+-	type: string;
+-	name: string;
+-	request: string;
+-	[key: string]: any;
+-}
+-
+-export interface IStartDebuggingOptions {
+-	parentSessionID?: DebugSessionUUID;
+-	lifecycleManagedByParent?: boolean;
+-	repl?: IDebugSessionReplMode;
+-	noDebug?: boolean;
+-	compact?: boolean;
+-	suppressDebugToolbar?: boolean;
+-	suppressDebugStatusbar?: boolean;
+-	suppressDebugView?: boolean;
+-	suppressSaveBeforeStart?: boolean;
+-	testRun?: IDebugTestRunReference;
+-}
+-
+-export interface MainThreadDebugServiceShape extends IDisposable {
+-	$registerDebugTypes(debugTypes: string[]): void;
+-	$sessionCached(sessionID: string): void;
+-	$acceptDAMessage(handle: number, message: DebugProtocol.ProtocolMessage): void;
+-	$acceptDAError(handle: number, name: string, message: string, stack: string | undefined): void;
+-	$acceptDAExit(handle: number, code: number | undefined, signal: string | undefined): void;
+-	$registerDebugConfigurationProvider(type: string, triggerKind: DebugConfigurationProviderTriggerKind, hasProvideMethod: boolean, hasResolveMethod: boolean, hasResolve2Method: boolean, handle: number): Promise<void>;
+-	$registerDebugAdapterDescriptorFactory(type: string, handle: number): Promise<void>;
+-	$unregisterDebugConfigurationProvider(handle: number): void;
+-	$unregisterDebugAdapterDescriptorFactory(handle: number): void;
+-	$startDebugging(folder: UriComponents | undefined, nameOrConfig: string | IDebugConfiguration, options: IStartDebuggingOptions): Promise<boolean>;
+-	$stopDebugging(sessionId: DebugSessionUUID | undefined): Promise<void>;
+-	$setDebugSessionName(id: DebugSessionUUID, name: string): void;
+-	$customDebugAdapterRequest(id: DebugSessionUUID, command: string, args: any): Promise<any>;
+-	$getDebugProtocolBreakpoint(id: DebugSessionUUID, breakpoinId: string): Promise<DebugProtocol.Breakpoint | undefined>;
+-	$appendDebugConsole(value: string): void;
+-	$registerBreakpoints(breakpoints: Array<ISourceMultiBreakpointDto | IFunctionBreakpointDto | IDataBreakpointDto>): Promise<void>;
+-	$unregisterBreakpoints(breakpointIds: string[], functionBreakpointIds: string[], dataBreakpointIds: string[]): Promise<void>;
+-	$registerDebugVisualizer(extensionId: string, id: string): void;
+-	$unregisterDebugVisualizer(extensionId: string, id: string): void;
+-	$registerDebugVisualizerTree(treeId: string, canEdit: boolean): void;
+-	$unregisterDebugVisualizerTree(treeId: string): void;
+-}
+-
+ export interface IOpenUriOptions {
+ 	readonly allowTunneling?: boolean;
+ 	readonly allowContributedOpeners?: boolean | string;
+@@ -2932,113 +2885,6 @@ export interface ExtHostTaskShape {
+ 	$findExecutable(command: string, cwd?: string, paths?: string[]): Promise<string | undefined>;
+ }
+ 
+-export interface IBreakpointDto {
+-	type: string;
+-	id?: string;
+-	enabled: boolean;
+-	condition?: string;
+-	hitCondition?: string;
+-	logMessage?: string;
+-	mode?: string;
+-}
+-
+-export interface IFunctionBreakpointDto extends IBreakpointDto {
+-	type: 'function';
+-	functionName: string;
+-	mode?: string;
+-}
+-
+-export interface IDataBreakpointDto extends IBreakpointDto {
+-	type: 'data';
+-	dataId: string;
+-	canPersist: boolean;
+-	label: string;
+-	accessTypes?: DebugProtocol.DataBreakpointAccessType[];
+-	accessType: DebugProtocol.DataBreakpointAccessType;
+-	mode?: string;
+-}
+-
+-export interface ISourceBreakpointDto extends IBreakpointDto {
+-	type: 'source';
+-	uri: UriComponents;
+-	line: number;
+-	character: number;
+-}
+-
+-export interface IBreakpointsDeltaDto {
+-	added?: Array<ISourceBreakpointDto | IFunctionBreakpointDto | IDataBreakpointDto>;
+-	removed?: string[];
+-	changed?: Array<ISourceBreakpointDto | IFunctionBreakpointDto | IDataBreakpointDto>;
+-}
+-
+-export interface ISourceMultiBreakpointDto {
+-	type: 'sourceMulti';
+-	uri: UriComponents;
+-	lines: {
+-		id: string;
+-		enabled: boolean;
+-		condition?: string;
+-		hitCondition?: string;
+-		logMessage?: string;
+-		line: number;
+-		character: number;
+-		mode?: string;
+-	}[];
+-}
+-
+-export interface IDebugSessionFullDto {
+-	id: DebugSessionUUID;
+-	type: string;
+-	name: string;
+-	parent: DebugSessionUUID | undefined;
+-	folderUri: UriComponents | undefined;
+-	configuration: IConfig;
+-}
+-
+-export type IDebugSessionDto = IDebugSessionFullDto | DebugSessionUUID;
+-
+-export interface IThreadFocusDto {
+-	kind: 'thread';
+-	sessionId: string;
+-	threadId: number;
+-}
+-
+-export interface IStackFrameFocusDto {
+-	kind: 'stackFrame';
+-	sessionId: string;
+-	threadId: number;
+-	frameId: number;
+-}
+-
+-
+-export interface ExtHostDebugServiceShape {
+-	$substituteVariables(folder: UriComponents | undefined, config: IConfig): Promise<IConfig>;
+-	$runInTerminal(args: DebugProtocol.RunInTerminalRequestArguments, sessionId: string): Promise<number | undefined>;
+-	$startDASession(handle: number, session: IDebugSessionDto): Promise<void>;
+-	$stopDASession(handle: number): Promise<void>;
+-	$sendDAMessage(handle: number, message: DebugProtocol.ProtocolMessage): void;
+-	$resolveDebugConfiguration(handle: number, folder: UriComponents | undefined, debugConfiguration: IConfig, token: CancellationToken): Promise<IConfig | null | undefined>;
+-	$resolveDebugConfigurationWithSubstitutedVariables(handle: number, folder: UriComponents | undefined, debugConfiguration: IConfig, token: CancellationToken): Promise<IConfig | null | undefined>;
+-	$provideDebugConfigurations(handle: number, folder: UriComponents | undefined, token: CancellationToken): Promise<IConfig[]>;
+-	$provideDebugAdapter(handle: number, session: IDebugSessionDto): Promise<Dto<IAdapterDescriptor>>;
+-	$acceptDebugSessionStarted(session: IDebugSessionDto): void;
+-	$acceptDebugSessionTerminated(session: IDebugSessionDto): void;
+-	$acceptDebugSessionActiveChanged(session: IDebugSessionDto | undefined): void;
+-	$acceptDebugSessionCustomEvent(session: IDebugSessionDto, event: any): void;
+-	$acceptBreakpointsDelta(delta: IBreakpointsDeltaDto): void;
+-	$acceptDebugSessionNameChanged(session: IDebugSessionDto, name: string): void;
+-	$acceptStackFrameFocus(focus: IThreadFocusDto | IStackFrameFocusDto | undefined): void;
+-	$provideDebugVisualizers(extensionId: string, id: string, context: IDebugVisualizationContext, token: CancellationToken): Promise<IDebugVisualization.Serialized[]>;
+-	$resolveDebugVisualizer(id: number, token: CancellationToken): Promise<MainThreadDebugVisualization>;
+-	$executeDebugVisualizerCommand(id: number): Promise<void>;
+-	$disposeDebugVisualizers(ids: number[]): void;
+-	$getVisualizerTreeItem(treeId: string, element: IDebugVisualizationContext): Promise<IDebugVisualizationTreeItem.Serialized | undefined>;
+-	$getVisualizerTreeItemChildren(treeId: string, element: number): Promise<IDebugVisualizationTreeItem.Serialized[]>;
+-	$editVisualizerTreeItem(element: number, value: string): Promise<IDebugVisualizationTreeItem.Serialized | undefined>;
+-	$disposeVisualizedTree(element: number): void;
+-}
+-
+-
+ export interface DecorationRequest {
+ 	readonly id: number;
+ 	readonly uri: UriComponents;
+@@ -3655,7 +3501,6 @@ export const MainContext = {
+ 	MainThreadComments: createProxyIdentifier<MainThreadCommentsShape>('MainThreadComments'),
+ 	MainThreadConfiguration: createProxyIdentifier<MainThreadConfigurationShape>('MainThreadConfiguration'),
+ 	MainThreadConsole: createProxyIdentifier<MainThreadConsoleShape>('MainThreadConsole'),
+-	MainThreadDebugService: createProxyIdentifier<MainThreadDebugServiceShape>('MainThreadDebugService'),
+ 	MainThreadDecorations: createProxyIdentifier<MainThreadDecorationsShape>('MainThreadDecorations'),
+ 	MainThreadDiagnostics: createProxyIdentifier<MainThreadDiagnosticsShape>('MainThreadDiagnostics'),
+ 	MainThreadDialogs: createProxyIdentifier<MainThreadDiaglogsShape>('MainThreadDiaglogs'),
+@@ -3730,7 +3575,6 @@ export const ExtHostContext = {
+ 	ExtHostCommands: createProxyIdentifier<ExtHostCommandsShape>('ExtHostCommands'),
+ 	ExtHostConfiguration: createProxyIdentifier<ExtHostConfigurationShape>('ExtHostConfiguration'),
+ 	ExtHostDiagnostics: createProxyIdentifier<ExtHostDiagnosticsShape>('ExtHostDiagnostics'),
+-	ExtHostDebugService: createProxyIdentifier<ExtHostDebugServiceShape>('ExtHostDebugService'),
+ 	ExtHostDecorations: createProxyIdentifier<ExtHostDecorationsShape>('ExtHostDecorations'),
+ 	ExtHostDocumentsAndEditors: createProxyIdentifier<ExtHostDocumentsAndEditorsShape>('ExtHostDocumentsAndEditors'),
+ 	ExtHostDocuments: createProxyIdentifier<ExtHostDocumentsShape>('ExtHostDocuments'),
+diff --git a/src/vs/workbench/api/common/extHostTypeConverters.ts b/src/vs/workbench/api/common/extHostTypeConverters.ts
+index 841a35e..49380e2 100644
+--- a/src/vs/workbench/api/common/extHostTypeConverters.ts
++++ b/src/vs/workbench/api/common/extHostTypeConverters.ts
+@@ -51,7 +51,6 @@ import { IChatRequestHooks, IHookCommand, resolveEffectiveCommand } from '../../
+ import { IToolInvocationContext, IToolResult, IToolResultInputOutputDetails, IToolResultOutputDetails, ToolDataSource, ToolInvocationPresentation } from '../../contrib/chat/common/tools/languageModelToolsService.js';
+ import * as chatProvider from '../../contrib/chat/common/languageModels.js';
+ import { IChatMessageDataPart, IChatResponseDataPart, IChatResponsePromptTsxPart, IChatResponseTextPart } from '../../contrib/chat/common/languageModels.js';
+-import { DebugTreeItemCollapsibleState, IDebugVisualizationTreeItem } from '../../contrib/debug/common/debug.js';
+ import { McpServerDefinition as McpServerDefinitionType, McpServerLaunch, McpServerTransportType } from '../../contrib/mcp/common/mcpTypes.js';
+ import * as notebooks from '../../contrib/notebook/common/notebookCommon.js';
+ import { CellEditType } from '../../contrib/notebook/common/notebookCommon.js';
+@@ -3835,19 +3834,6 @@ export namespace InlineCompletionHintStyle {
+ 	}
+ }
+ 
+-export namespace DebugTreeItem {
+-	export function from(item: vscode.DebugTreeItem, id: number): IDebugVisualizationTreeItem {
+-		return {
+-			id,
+-			label: item.label,
+-			description: item.description,
+-			canEdit: item.canEdit,
+-			collapsibleState: (item.collapsibleState || DebugTreeItemCollapsibleState.None) as DebugTreeItemCollapsibleState,
+-			contextValue: item.contextValue,
+-		};
+-	}
+-}
+-
+ export namespace LanguageModelToolSource {
+ 	export function to(source: Dto<ToolDataSource>): vscode.LanguageModelToolInformation['source'] {
+ 		if (source.type === 'mcp') {
+diff --git a/src/vs/workbench/api/common/extHostTypes.ts b/src/vs/workbench/api/common/extHostTypes.ts
+index 56f7513..7221c1a 100644
+--- a/src/vs/workbench/api/common/extHostTypes.ts
++++ b/src/vs/workbench/api/common/extHostTypes.ts
+@@ -2531,13 +2531,6 @@ export enum DebugConsoleMode {
+ 	MergeWithParent = 1
+ }
+ 
+-export class DebugVisualization {
+-	iconPath?: URI | { light: URI; dark: URI } | ThemeIcon;
+-	visualization?: vscode.Command | vscode.TreeDataProvider<unknown>;
+-
+-	constructor(public name: string) { }
+-}
+-
+ //#endregion
+ 
+ export enum QuickInputButtonLocation {
+diff --git a/src/vs/workbench/api/node/extHost.node.services.ts b/src/vs/workbench/api/node/extHost.node.services.ts
+index 55acd8b..9fae7e8 100644
+--- a/src/vs/workbench/api/node/extHost.node.services.ts
++++ b/src/vs/workbench/api/node/extHost.node.services.ts
+@@ -6,11 +6,9 @@
+ import { InstantiationType, registerSingleton } from '../../../platform/instantiation/common/extensions.js';
+ import { ExtHostTerminalService } from './extHostTerminalService.js';
+ import { ExtHostTask } from './extHostTask.js';
+-import { ExtHostDebugService } from './extHostDebugService.js';
+ import { NativeExtHostSearch } from './extHostSearch.js';
+ import { ExtHostExtensionService } from './extHostExtensionService.js';
+ import { NodeExtHostTunnelService } from './extHostTunnelService.js';
+-import { IExtHostDebugService } from '../common/extHostDebugService.js';
+ import { IExtHostExtensionService } from '../common/extHostExtensionService.js';
+ import { IExtHostSearch } from '../common/extHostSearch.js';
+ import { IExtHostTask } from '../common/extHostTask.js';
+@@ -46,7 +44,6 @@ registerSingleton(IExtensionStoragePaths, ExtensionStoragePaths, InstantiationTy
+ registerSingleton(IExtHostTelemetry, new SyncDescriptor(ExtHostTelemetry, [false], true));
+ 
+ registerSingleton(IExtHostAuthentication, NodeExtHostAuthentication, InstantiationType.Eager);
+-registerSingleton(IExtHostDebugService, ExtHostDebugService, InstantiationType.Eager);
+ registerSingleton(IExtHostSearch, NativeExtHostSearch, InstantiationType.Eager);
+ registerSingleton(IExtHostTask, ExtHostTask, InstantiationType.Eager);
+ registerSingleton(IExtHostTerminalService, ExtHostTerminalService, InstantiationType.Eager);
+diff --git a/src/vs/workbench/contrib/accessibilitySignals/browser/accessibilitySignal.contribution.ts b/src/vs/workbench/contrib/accessibilitySignals/browser/accessibilitySignal.contribution.ts
+index d61658c..82d1d46 100644
+--- a/src/vs/workbench/contrib/accessibilitySignals/browser/accessibilitySignal.contribution.ts
++++ b/src/vs/workbench/contrib/accessibilitySignals/browser/accessibilitySignal.contribution.ts
+@@ -7,7 +7,6 @@ import { AccessibilitySignalService, IAccessibilitySignalService } from '../../.
+ import { registerAction2 } from '../../../../platform/actions/common/actions.js';
+ import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
+ import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
+-import { AccessibilitySignalLineDebuggerContribution } from './accessibilitySignalDebuggerContribution.js';
+ import { ShowAccessibilityAnnouncementHelp, ShowSignalSoundHelp } from './commands.js';
+ import { EditorTextPropertySignalsContribution } from './editorTextPropertySignalsContribution.js';
+ import { wrapInReloadableClass0 } from '../../../../platform/observable/common/wrapInReloadableClass.js';
+@@ -15,8 +14,6 @@ import { wrapInReloadableClass0 } from '../../../../platform/observable/common/w
+ registerSingleton(IAccessibilitySignalService, AccessibilitySignalService, InstantiationType.Delayed);
+ 
+ registerWorkbenchContribution2('EditorTextPropertySignalsContribution', wrapInReloadableClass0(() => EditorTextPropertySignalsContribution), WorkbenchPhase.AfterRestored);
+-registerWorkbenchContribution2('AccessibilitySignalLineDebuggerContribution', AccessibilitySignalLineDebuggerContribution, WorkbenchPhase.AfterRestored);
+-
+ registerAction2(ShowSignalSoundHelp);
+ registerAction2(ShowAccessibilityAnnouncementHelp);
+ 
+diff --git a/src/vs/workbench/contrib/accessibilitySignals/browser/editorTextPropertySignalsContribution.ts b/src/vs/workbench/contrib/accessibilitySignals/browser/editorTextPropertySignalsContribution.ts
+index f81c2f5..fa62823 100644
+--- a/src/vs/workbench/contrib/accessibilitySignals/browser/editorTextPropertySignalsContribution.ts
++++ b/src/vs/workbench/contrib/accessibilitySignals/browser/editorTextPropertySignalsContribution.ts
+@@ -17,7 +17,6 @@ import { IInstantiationService } from '../../../../platform/instantiation/common
+ import { IMarkerService, MarkerSeverity } from '../../../../platform/markers/common/markers.js';
+ import { IWorkbenchContribution } from '../../../common/contributions.js';
+ import { IEditorService } from '../../../services/editor/common/editorService.js';
+-import { IDebugService } from '../../debug/common/debug.js';
+ 
+ export class EditorTextPropertySignalsContribution extends Disposable implements IWorkbenchContribution {
+ 	private readonly _textProperties: TextProperty[];
+@@ -36,7 +35,6 @@ export class EditorTextPropertySignalsContribution extends Disposable implements
+ 			this._instantiationService.createInstance(MarkerTextProperty, AccessibilitySignal.errorAtPosition, AccessibilitySignal.errorOnLine, MarkerSeverity.Error),
+ 			this._instantiationService.createInstance(MarkerTextProperty, AccessibilitySignal.warningAtPosition, AccessibilitySignal.warningOnLine, MarkerSeverity.Warning),
+ 			this._instantiationService.createInstance(FoldedAreaTextProperty),
+-			this._instantiationService.createInstance(BreakpointTextProperty),
+ 		];
+ 		this._someAccessibilitySignalIsEnabled = derived(this, reader =>
+ 			this._textProperties
+@@ -255,25 +253,4 @@ class FoldedAreaTextProperty implements TextProperty {
+ 			}
+ 		});
+ 	}
+-}
+-
+-class BreakpointTextProperty implements TextProperty {
+-	public readonly lineSignal = AccessibilitySignal.break;
+-
+-	constructor(@IDebugService private readonly debugService: IDebugService) { }
+-
+-	createSource(editor: ICodeEditor, model: ITextModel): TextPropertySource {
+-		const signal = observableSignalFromEvent('onDidChangeBreakpoints', this.debugService.getModel().onDidChangeBreakpoints);
+-		const debugService = this.debugService;
+-		return new TextPropertySource({
+-			isPresentOnLine(lineNumber, reader): boolean {
+-				signal.read(reader);
+-				const breakpoints = debugService
+-					.getModel()
+-					.getBreakpoints({ uri: model.uri, lineNumber });
+-				const hasBreakpoints = breakpoints.length > 0;
+-				return hasBreakpoints;
+-			}
+-		});
+-	}
+-}
++}
+\ No newline at end of file
+diff --git a/src/vs/workbench/contrib/extensions/electron-browser/extensions.contribution.ts b/src/vs/workbench/contrib/extensions/electron-browser/extensions.contribution.ts
+index a513f82..85c3a7b 100644
+--- a/src/vs/workbench/contrib/extensions/electron-browser/extensions.contribution.ts
++++ b/src/vs/workbench/contrib/extensions/electron-browser/extensions.contribution.ts
+@@ -19,7 +19,6 @@ import { EditorExtensions, IEditorFactoryRegistry, IEditorSerializer } from '../
+ import { EditorInput } from '../../../common/editor/editorInput.js';
+ import { LifecyclePhase } from '../../../services/lifecycle/common/lifecycle.js';
+ import { RuntimeExtensionsInput } from '../common/runtimeExtensionsInput.js';
+-import { DebugExtensionHostInNewWindowAction, DebugExtensionsContribution, DebugExtensionHostInDevToolsAction, DebugRendererInNewWindowAction, DebugExtensionHostAndRendererAction } from './debugExtensionHostAction.js';
+ import { ExtensionHostProfileService } from './extensionProfileService.js';
+ import { CleanUpExtensionsFolderAction, OpenExtensionsFolderAction } from './extensionsActions.js';
+ import { ExtensionsAutoProfiler } from './extensionsAutoProfiler.js';
+@@ -72,15 +71,10 @@ workbenchRegistry.registerWorkbenchContribution(ExtensionsContributions, Lifecyc
+ workbenchRegistry.registerWorkbenchContribution(ExtensionsAutoProfiler, LifecyclePhase.Eventually);
+ workbenchRegistry.registerWorkbenchContribution(RemoteExtensionsInitializerContribution, LifecyclePhase.Restored);
+ workbenchRegistry.registerWorkbenchContribution(InstallRemoteExtensionsContribution, LifecyclePhase.Restored);
+-workbenchRegistry.registerWorkbenchContribution(DebugExtensionsContribution, LifecyclePhase.Restored);
+ 
+ // Register Commands
+ 
+-registerAction2(DebugExtensionHostInNewWindowAction);
+-registerAction2(DebugRendererInNewWindowAction);
+-registerAction2(DebugExtensionHostAndRendererAction);
+ registerAction2(StartExtensionHostProfileAction);
+ registerAction2(StopExtensionHostProfileAction);
+ registerAction2(SaveExtensionHostProfileAction);
+ registerAction2(OpenExtensionHostProfileACtion);
+-registerAction2(DebugExtensionHostInDevToolsAction);
+diff --git a/src/vs/workbench/contrib/mcp/common/mcpDevMode.ts b/src/vs/workbench/contrib/mcp/common/mcpDevMode.ts
+index ddfd644..a79112b 100644
+--- a/src/vs/workbench/contrib/mcp/common/mcpDevMode.ts
++++ b/src/vs/workbench/contrib/mcp/common/mcpDevMode.ts
+@@ -4,20 +4,17 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ import { equals as arraysEqual } from '../../../../base/common/arrays.js';
+-import { assertNever } from '../../../../base/common/assert.js';
+ import { Throttler } from '../../../../base/common/async.js';
+ import * as glob from '../../../../base/common/glob.js';
+ import { Disposable } from '../../../../base/common/lifecycle.js';
+ import { equals as objectsEqual } from '../../../../base/common/objects.js';
+ import { autorun, autorunDelta, derivedOpts } from '../../../../base/common/observable.js';
+ import { localize } from '../../../../nls.js';
+-import { ICommandService } from '../../../../platform/commands/common/commands.js';
+ import { FileSystemProviderCapabilities, IFileService } from '../../../../platform/files/common/files.js';
+ import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
+ import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
+-import { IConfig, IDebugService, IDebugSessionOptions } from '../../debug/common/debug.js';
+ import { IMcpRegistry } from './mcpRegistryTypes.js';
+-import { IMcpServer, McpServerDefinition, McpServerLaunch, McpServerTransportType } from './mcpTypes.js';
++import { IMcpServer, McpServerDefinition, McpServerLaunch } from './mcpTypes.js';
+ 
+ export class McpDevModeServerAttache extends Disposable {
+ 	constructor(
+@@ -113,101 +110,13 @@ export interface IMcpDevModeDebugging {
+ 
+ export const IMcpDevModeDebugging = createDecorator<IMcpDevModeDebugging>('mcpDevModeDebugging');
+ 
+-const DEBUG_HOST = '127.0.0.1';
+-
+ export class McpDevModeDebugging implements IMcpDevModeDebugging {
+ 	declare readonly _serviceBrand: undefined;
+ 
+-	constructor(
+-		@IDebugService private readonly _debugService: IDebugService,
+-		@ICommandService private readonly _commandService: ICommandService,
+-	) { }
+-
+ 	public async transform(definition: McpServerDefinition, launch: McpServerLaunch): Promise<McpServerLaunch> {
+-		if (!definition.devMode?.debug || launch.type !== McpServerTransportType.Stdio) {
+-			return launch;
+-		}
+-
+-		const port = await this.getDebugPort();
+-		const name = `MCP: ${definition.label}`; // for debugging
+-		const options: IDebugSessionOptions = { startedByUser: false, suppressDebugView: true };
+-		const commonConfig: Partial<IConfig> = {
+-			internalConsoleOptions: 'neverOpen',
+-			suppressMultipleSessionWarning: true,
+-		};
+-
+-		switch (definition.devMode.debug.type) {
+-			case 'node': {
+-				if (!/node[0-9]*$/.test(launch.command)) {
+-					throw new Error(localize('mcp.debug.nodeBinReq', 'MCP server must be launched with the "node" executable to enable debugging, but was launched with "{0}"', launch.command));
+-				}
+-
+-				// We intentionally assert types as the DA has additional properties beyong IConfig
+-				// eslint-disable-next-line local/code-no-dangerous-type-assertions
+-				this._debugService.startDebugging(undefined, {
+-					type: 'pwa-node',
+-					request: 'attach',
+-					name,
+-					port,
+-					host: DEBUG_HOST,
+-					timeout: 30_000,
+-					continueOnAttach: true,
+-					...commonConfig,
+-				} as IConfig, options);
+-				return { ...launch, args: [`--inspect-brk=${DEBUG_HOST}:${port}`, ...launch.args] };
+-			}
+-			case 'debugpy': {
+-				if (!/python[0-9.]*$/.test(launch.command)) {
+-					throw new Error(localize('mcp.debug.pythonBinReq', 'MCP server must be launched with the "python" executable to enable debugging, but was launched with "{0}"', launch.command));
+-				}
+-
+-				let command: string | undefined;
+-				let args = ['--wait-for-client', '--connect', `${DEBUG_HOST}:${port}`, ...launch.args];
+-				if (definition.devMode.debug.debugpyPath) {
+-					command = definition.devMode.debug.debugpyPath;
+-				} else {
+-					try {
+-						// The Python debugger exposes a command to get its bundle debugpy module path.  Use that if it's available.
+-						const debugPyPath = await this._commandService.executeCommand<string | undefined>('python.getDebugpyPackagePath');
+-						if (debugPyPath) {
+-							command = launch.command;
+-							args = [debugPyPath, ...args];
+-						}
+-					} catch {
+-						// ignored, no Python debugger extension installed or an error therein
+-					}
+-				}
+-				if (!command) {
+-					command = 'debugpy';
+-				}
+-
+-				await Promise.race([
+-					// eslint-disable-next-line local/code-no-dangerous-type-assertions
+-					this._debugService.startDebugging(undefined, {
+-						type: 'debugpy',
+-						name,
+-						request: 'attach',
+-						listen: {
+-							host: DEBUG_HOST,
+-							port
+-						},
+-						...commonConfig,
+-					} as IConfig, options),
+-					this.ensureListeningOnPort(port)
+-				]);
+-
+-				return { ...launch, command, args };
+-			}
+-			default:
+-				assertNever(definition.devMode.debug, `Unknown debug type ${JSON.stringify(definition.devMode.debug)}`);
++		if (definition.devMode?.debug) {
++			throw new Error(localize('mcp.debug.unavailable', 'MCP server debugging is not available.'));
+ 		}
+-	}
+-
+-	protected ensureListeningOnPort(port: number): Promise<void> {
+-		return Promise.resolve();
+-	}
+-
+-	protected getDebugPort() {
+-		return Promise.resolve(9230);
++		return launch;
+ 	}
+ }
+diff --git a/src/vs/workbench/contrib/mcp/electron-browser/mcpDevModeDebuggingNode.ts b/src/vs/workbench/contrib/mcp/electron-browser/mcpDevModeDebuggingNode.ts
+index 302cc59..eb3aa73 100644
+--- a/src/vs/workbench/contrib/mcp/electron-browser/mcpDevModeDebuggingNode.ts
++++ b/src/vs/workbench/contrib/mcp/electron-browser/mcpDevModeDebuggingNode.ts
+@@ -3,29 +3,7 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
+-import { timeout } from '../../../../base/common/async.js';
+-import { ICommandService } from '../../../../platform/commands/common/commands.js';
+-import { INativeHostService } from '../../../../platform/native/common/native.js';
+-import { IDebugService } from '../../debug/common/debug.js';
+ import { McpDevModeDebugging } from '../common/mcpDevMode.js';
+ 
+ export class McpDevModeDebuggingNode extends McpDevModeDebugging {
+-	constructor(
+-		@IDebugService debugService: IDebugService,
+-		@ICommandService commandService: ICommandService,
+-		@INativeHostService private readonly _nativeHostService: INativeHostService,
+-	) {
+-		super(debugService, commandService);
+-	}
+-
+-	protected override async ensureListeningOnPort(port: number): Promise<void> {
+-		const deadline = Date.now() + 30_000;
+-		while (await this._nativeHostService.isPortFree(port) && Date.now() < deadline) {
+-			await timeout(50);
+-		}
+-	}
+-
+-	protected override getDebugPort() {
+-		return this._nativeHostService.findFreePort(5000, 10 /* try 10 ports */, 5000 /* try up to 5 seconds */, 2048 /* skip 2048 ports between attempts */);
+-	}
+ }
+diff --git a/src/vs/workbench/contrib/notebook/browser/contrib/notebookVariables/notebookInlineVariables.ts b/src/vs/workbench/contrib/notebook/browser/contrib/notebookVariables/notebookInlineVariables.ts
+index 0dec44c..97b4720 100644
+--- a/src/vs/workbench/contrib/notebook/browser/contrib/notebookVariables/notebookInlineVariables.ts
++++ b/src/vs/workbench/contrib/notebook/browser/contrib/notebookVariables/notebookInlineVariables.ts
+@@ -21,7 +21,6 @@ import { registerAction2 } from '../../../../../../platform/actions/common/actio
+ import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
+ import { ServicesAccessor } from '../../../../../../platform/instantiation/common/instantiation.js';
+ import { createInlineValueDecoration } from '../../../../debug/browser/debugEditorContribution.js';
+-import { IDebugService, State } from '../../../../debug/common/debug.js';
+ import { NotebookSetting } from '../../../common/notebookCommon.js';
+ import { ICellExecutionStateChangedEvent, INotebookExecutionStateService, NotebookExecutionType } from '../../../common/notebookExecutionStateService.js';
+ import { INotebookKernelService, VariablesResult } from '../../../common/notebookKernelService.js';
+@@ -51,7 +50,6 @@ export class NotebookInlineVariablesController extends Disposable implements INo
+ 		@INotebookExecutionStateService private readonly notebookExecutionStateService: INotebookExecutionStateService,
+ 		@ILanguageFeaturesService private readonly languageFeaturesService: ILanguageFeaturesService,
+ 		@IConfigurationService private readonly configurationService: IConfigurationService,
+-		@IDebugService private readonly debugService: IDebugService,
+ 	) {
+ 		super();
+ 
+@@ -95,11 +93,6 @@ export class NotebookInlineVariablesController extends Disposable implements INo
+ 		this.currentCancellationTokenSources.set(cell.uri, new CancellationTokenSource());
+ 		const token = this.currentCancellationTokenSources.get(cell.uri)!.token;
+ 
+-		if (this.debugService.state !== State.Inactive) {
+-			this._clearNotebookInlineDecorations();
+-			return;
+-		}
+-
+ 		if (!this.notebookEditor.textModel?.uri || !isEqual(this.notebookEditor.textModel.uri, event.notebook)) {
+ 			return;
+ 		}
+diff --git a/src/vs/workbench/contrib/notebook/browser/notebook.contribution.ts b/src/vs/workbench/contrib/notebook/browser/notebook.contribution.ts
+index a63b68b..e83bb42 100644
+--- a/src/vs/workbench/contrib/notebook/browser/notebook.contribution.ts
++++ b/src/vs/workbench/contrib/notebook/browser/notebook.contribution.ts
+@@ -92,9 +92,6 @@ import './contrib/undoRedo/notebookUndoRedo.js';
+ import './contrib/cellCommands/cellCommands.js';
+ import './contrib/viewportWarmup/viewportWarmup.js';
+ import './contrib/troubleshoot/layout.js';
+-import './contrib/debug/notebookBreakpoints.js';
+-import './contrib/debug/notebookCellPausing.js';
+-import './contrib/debug/notebookDebugDecorations.js';
+ import './contrib/execute/executionEditorProgress.js';
+ import './contrib/kernelDetection/notebookKernelDetection.js';
+ import './contrib/cellDiagnostics/cellDiagnostics.js';
+diff --git a/src/vs/workbench/contrib/quickaccess/browser/viewQuickAccess.ts b/src/vs/workbench/contrib/quickaccess/browser/viewQuickAccess.ts
+index 164b2e9..189a8dc 100644
+--- a/src/vs/workbench/contrib/quickaccess/browser/viewQuickAccess.ts
++++ b/src/vs/workbench/contrib/quickaccess/browser/viewQuickAccess.ts
+@@ -21,7 +21,6 @@ import { KeyMod, KeyCode } from '../../../../base/common/keyCodes.js';
+ import { KeybindingWeight } from '../../../../platform/keybinding/common/keybindingsRegistry.js';
+ import { Categories } from '../../../../platform/action/common/actionCommonCategories.js';
+ import { IPaneCompositePartService } from '../../../services/panecomposite/browser/panecomposite.js';
+-import { IDebugService, REPL_VIEW_ID } from '../../debug/common/debug.js';
+ 
+ interface IViewQuickPickItem extends IPickerQuickAccessItem {
+ 	containerLabel: string;
+@@ -37,7 +36,6 @@ export class ViewQuickAccessProvider extends PickerQuickAccessProvider<IViewQuic
+ 		@IOutputService private readonly outputService: IOutputService,
+ 		@ITerminalService private readonly terminalService: ITerminalService,
+ 		@ITerminalGroupService private readonly terminalGroupService: ITerminalGroupService,
+-		@IDebugService private readonly debugService: IDebugService,
+ 		@IPaneCompositePartService private readonly paneCompositeService: IPaneCompositePartService,
+ 		@IContextKeyService private readonly contextKeyService: IContextKeyService
+ 	) {
+@@ -183,23 +181,6 @@ export class ViewQuickAccessProvider extends PickerQuickAccessProvider<IViewQuic
+ 			});
+ 		});
+ 
+-		// Debug Consoles
+-		this.debugService.getModel().getSessions(true).filter(s => s.hasSeparateRepl()).forEach((session, _) => {
+-			const label = session.name;
+-			viewEntries.push({
+-				label,
+-				containerLabel: localize('debugConsoles', "Debug Console"),
+-				accept: async () => {
+-					await this.debugService.focusStackFrame(undefined, undefined, session, { explicit: true });
+-
+-					if (!this.viewsService.isViewVisible(REPL_VIEW_ID)) {
+-						await this.viewsService.openView(REPL_VIEW_ID, true);
+-					}
+-				}
+-			});
+-
+-		});
+-
+ 		// Output Channels
+ 		const channels = this.outputService.getChannelDescriptors();
+ 		for (const channel of channels) {
+diff --git a/src/vs/workbench/services/extensions/common/remoteExtensionHost.ts b/src/vs/workbench/services/extensions/common/remoteExtensionHost.ts
+index cc716aa..b0f4b07 100644
+--- a/src/vs/workbench/services/extensions/common/remoteExtensionHost.ts
++++ b/src/vs/workbench/services/extensions/common/remoteExtensionHost.ts
+@@ -11,7 +11,6 @@ import * as platform from '../../../../base/common/platform.js';
+ import { URI } from '../../../../base/common/uri.js';
+ import { IMessagePassingProtocol } from '../../../../base/parts/ipc/common/ipc.js';
+ import { PersistentProtocol } from '../../../../base/parts/ipc/common/ipc.net.js';
+-import { IExtensionHostDebugService } from '../../../../platform/debug/common/extensionHostDebug.js';
+ import { ILabelService } from '../../../../platform/label/common/label.js';
+ import { ILogService, ILoggerService } from '../../../../platform/log/common/log.js';
+ import { IProductService } from '../../../../platform/product/common/productService.js';
+@@ -71,7 +70,6 @@ export class RemoteExtensionHost extends Disposable implements IExtensionHost {
+ 		@ILoggerService protected readonly _loggerService: ILoggerService,
+ 		@ILabelService private readonly _labelService: ILabelService,
+ 		@IRemoteAuthorityResolverService private readonly remoteAuthorityResolverService: IRemoteAuthorityResolverService,
+-		@IExtensionHostDebugService private readonly _extensionHostDebugService: IExtensionHostDebugService,
+ 		@IProductService private readonly _productService: IProductService,
+ 		@ISignService private readonly _signService: ISignService,
+ 		@IDefaultLogLevelsService private readonly _defaultLogLevelsService: IDefaultLogLevelsService,
+@@ -129,9 +127,6 @@ export class RemoteExtensionHost extends Disposable implements IExtensionHost {
+ 				this._register(result);
+ 				const { protocol, debugPort, reconnectionToken } = result;
+ 				const isExtensionDevelopmentDebug = typeof debugPort === 'number';
+-				if (debugOk && this._environmentService.isExtensionDevelopment && this._environmentService.debugExtensionHost.debugId && debugPort) {
+-					this._extensionHostDebugService.attachSession(this._environmentService.debugExtensionHost.debugId, debugPort, this._initDataProvider.remoteAuthority);
+-				}
+ 
+ 				protocol.onDidDispose(() => {
+ 					this._onExtHostConnectionLost(reconnectionToken);
+@@ -191,10 +186,6 @@ export class RemoteExtensionHost extends Disposable implements IExtensionHost {
+ 		}
+ 		this._hasLostConnection = true;
+ 
+-		if (this._isExtensionDevHost && this._environmentService.debugExtensionHost.debugId) {
+-			this._extensionHostDebugService.close(this._environmentService.debugExtensionHost.debugId);
+-		}
+-
+ 		if (this._terminating) {
+ 			// Expected termination path (we asked the process to terminate)
+ 			return;
+diff --git a/src/vs/workbench/services/extensions/electron-browser/localProcessExtensionHost.ts b/src/vs/workbench/services/extensions/electron-browser/localProcessExtensionHost.ts
+index af93d85..215b39c 100644
+--- a/src/vs/workbench/services/extensions/electron-browser/localProcessExtensionHost.ts
++++ b/src/vs/workbench/services/extensions/electron-browser/localProcessExtensionHost.ts
+@@ -18,7 +18,6 @@ import { IMessagePassingProtocol } from '../../../../base/parts/ipc/common/ipc.j
+ import { BufferedEmitter } from '../../../../base/parts/ipc/common/ipc.net.js';
+ import { acquirePort } from '../../../../base/parts/ipc/electron-browser/ipc.mp.js';
+ import * as nls from '../../../../nls.js';
+-import { IExtensionHostDebugService } from '../../../../platform/debug/common/extensionHostDebug.js';
+ import { IExtensionHostProcessOptions, IExtensionHostStarter } from '../../../../platform/extensions/common/extensionHostStarter.js';
+ import { ILabelService } from '../../../../platform/label/common/label.js';
+ import { ILogService, ILoggerService } from '../../../../platform/log/common/log.js';
+@@ -127,7 +126,6 @@ export class NativeLocalProcessExtensionHost extends Disposable implements IExte
+ 		@ILogService private readonly _logService: ILogService,
+ 		@ILoggerService private readonly _loggerService: ILoggerService,
+ 		@ILabelService private readonly _labelService: ILabelService,
+-		@IExtensionHostDebugService private readonly _extensionHostDebugService: IExtensionHostDebugService,
+ 		@IHostService private readonly _hostService: IHostService,
+ 		@IProductService private readonly _productService: IProductService,
+ 		@IShellEnvironmentService private readonly _shellEnvironmentService: IShellEnvironmentService,
+@@ -148,16 +146,6 @@ export class NativeLocalProcessExtensionHost extends Disposable implements IExte
+ 		this._messageProtocol = null;
+ 
+ 		this._register(this._lifecycleService.onWillShutdown(e => this._onWillShutdown(e)));
+-		this._register(this._extensionHostDebugService.onClose(event => {
+-			if (this._isExtensionDevHost && this._environmentService.debugExtensionHost.debugId === event.sessionId) {
+-				this._nativeHostService.closeWindow();
+-			}
+-		}));
+-		this._register(this._extensionHostDebugService.onReload(event => {
+-			if (this._isExtensionDevHost && this._environmentService.debugExtensionHost.debugId === event.sessionId) {
+-				this._hostService.reload();
+-			}
+-		}));
+ 	}
+ 
+ 	public override dispose(): void {
+@@ -291,9 +279,6 @@ export class NativeLocalProcessExtensionHost extends Disposable implements IExte
+ 
+ 		// Notify debugger that we are ready to attach to the process if we run a development extension
+ 		if (portNumber) {
+-			if (this._isExtensionDevHost && this._isExtensionDevDebug && this._environmentService.debugExtensionHost.debugId) {
+-				this._extensionHostDebugService.attachSession(this._environmentService.debugExtensionHost.debugId, portNumber);
+-			}
+ 			this._inspectListener = { port: portNumber, host: inspectHost };
+ 			this._onDidSetInspectPort.fire();
+ 		}
+@@ -591,12 +576,6 @@ export class NativeLocalProcessExtensionHost extends Disposable implements IExte
+ 		return this._inspectListener ?? undefined;
+ 	}
+ 
+-	private _onWillShutdown(event: WillShutdownEvent): void {
+-		// If the extension development host was started without debugger attached we need
+-		// to communicate this back to the main side to terminate the debug session
+-		if (this._isExtensionDevHost && !this._isExtensionDevTestFromCli && !this._isExtensionDevDebug && this._environmentService.debugExtensionHost.debugId) {
+-			this._extensionHostDebugService.terminateSession(this._environmentService.debugExtensionHost.debugId);
+-			event.join(timeout(100 /* wait a bit for IPC to get delivered */), { id: 'join.extensionDevelopment', label: nls.localize('join.extensionDevelopment', "Terminating extension debug session") });
+-		}
++	private _onWillShutdown(_event: WillShutdownEvent): void {
+ 	}
+ }
+diff --git a/src/vscode-dts/vscode.d.ts b/src/vscode-dts/vscode.d.ts
+index 329826a..5a15c60 100644
+--- a/src/vscode-dts/vscode.d.ts
++++ b/src/vscode-dts/vscode.d.ts
+@@ -17277,152 +17277,6 @@ declare module 'vscode' {
+ 		private constructor(session: DebugSession, threadId: number, frameId: number);
+ 	}
+ 
+-	/**
+-	 * Namespace for debug functionality.
+-	 */
+-	export namespace debug {
+-
+-		/**
+-		 * The currently active {@link DebugSession debug session} or `undefined`. The active debug session is the one
+-		 * represented by the debug action floating window or the one currently shown in the drop down menu of the debug action floating window.
+-		 * If no debug session is active, the value is `undefined`.
+-		 */
+-		export let activeDebugSession: DebugSession | undefined;
+-
+-		/**
+-		 * The currently active {@link DebugConsole debug console}.
+-		 * If no debug session is active, output sent to the debug console is not shown.
+-		 */
+-		export let activeDebugConsole: DebugConsole;
+-
+-		/**
+-		 * List of breakpoints.
+-		 */
+-		export let breakpoints: readonly Breakpoint[];
+-
+-		/**
+-		 * An {@link Event} which fires when the {@link debug.activeDebugSession active debug session}
+-		 * has changed. *Note* that the event also fires when the active debug session changes
+-		 * to `undefined`.
+-		 */
+-		export const onDidChangeActiveDebugSession: Event<DebugSession | undefined>;
+-
+-		/**
+-		 * An {@link Event} which fires when a new {@link DebugSession debug session} has been started.
+-		 */
+-		export const onDidStartDebugSession: Event<DebugSession>;
+-
+-		/**
+-		 * An {@link Event} which fires when a custom DAP event is received from the {@link DebugSession debug session}.
+-		 */
+-		export const onDidReceiveDebugSessionCustomEvent: Event<DebugSessionCustomEvent>;
+-
+-		/**
+-		 * An {@link Event} which fires when a {@link DebugSession debug session} has terminated.
+-		 */
+-		export const onDidTerminateDebugSession: Event<DebugSession>;
+-
+-		/**
+-		 * An {@link Event} that is emitted when the set of breakpoints is added, removed, or changed.
+-		 */
+-		export const onDidChangeBreakpoints: Event<BreakpointsChangeEvent>;
+-
+-		/**
+-		 * The currently focused thread or stack frame, or `undefined` if no
+-		 * thread or stack is focused. A thread can be focused any time there is
+-		 * an active debug session, while a stack frame can only be focused when
+-		 * a session is paused and the call stack has been retrieved.
+-		 */
+-		export const activeStackItem: DebugThread | DebugStackFrame | undefined;
+-
+-		/**
+-		 * An event which fires when the {@link debug.activeStackItem} has changed.
+-		 */
+-		export const onDidChangeActiveStackItem: Event<DebugThread | DebugStackFrame | undefined>;
+-
+-		/**
+-		 * Register a {@link DebugConfigurationProvider debug configuration provider} for a specific debug type.
+-		 * The optional {@link DebugConfigurationProviderTriggerKind triggerKind} can be used to specify when the `provideDebugConfigurations` method of the provider is triggered.
+-		 * Currently two trigger kinds are possible: with the value `Initial` (or if no trigger kind argument is given) the `provideDebugConfigurations` method is used to provide the initial debug configurations to be copied into a newly created launch.json.
+-		 * With the trigger kind `Dynamic` the `provideDebugConfigurations` method is used to dynamically determine debug configurations to be presented to the user (in addition to the static configurations from the launch.json).
+-		 * Please note that the `triggerKind` argument only applies to the `provideDebugConfigurations` method: so the `resolveDebugConfiguration` methods are not affected at all.
+-		 * Registering a single provider with resolve methods for different trigger kinds, results in the same resolve methods called multiple times.
+-		 * More than one provider can be registered for the same type.
+-		 *
+-		 * @param debugType The debug type for which the provider is registered.
+-		 * @param provider The {@link DebugConfigurationProvider debug configuration provider} to register.
+-		 * @param triggerKind The {@link DebugConfigurationProviderTriggerKind trigger} for which the 'provideDebugConfiguration' method of the provider is registered. If `triggerKind` is missing, the value `DebugConfigurationProviderTriggerKind.Initial` is assumed.
+-		 * @returns A {@link Disposable} that unregisters this provider when being disposed.
+-		 */
+-		export function registerDebugConfigurationProvider(debugType: string, provider: DebugConfigurationProvider, triggerKind?: DebugConfigurationProviderTriggerKind): Disposable;
+-
+-		/**
+-		 * Register a {@link DebugAdapterDescriptorFactory debug adapter descriptor factory} for a specific debug type.
+-		 * An extension is only allowed to register a DebugAdapterDescriptorFactory for the debug type(s) defined by the extension. Otherwise an error is thrown.
+-		 * Registering more than one DebugAdapterDescriptorFactory for a debug type results in an error.
+-		 *
+-		 * @param debugType The debug type for which the factory is registered.
+-		 * @param factory The {@link DebugAdapterDescriptorFactory debug adapter descriptor factory} to register.
+-		 * @returns A {@link Disposable} that unregisters this factory when being disposed.
+-		 */
+-		export function registerDebugAdapterDescriptorFactory(debugType: string, factory: DebugAdapterDescriptorFactory): Disposable;
+-
+-		/**
+-		 * Register a debug adapter tracker factory for the given debug type.
+-		 *
+-		 * @param debugType The debug type for which the factory is registered or '*' for matching all debug types.
+-		 * @param factory The {@link DebugAdapterTrackerFactory debug adapter tracker factory} to register.
+-		 * @returns A {@link Disposable} that unregisters this factory when being disposed.
+-		 */
+-		export function registerDebugAdapterTrackerFactory(debugType: string, factory: DebugAdapterTrackerFactory): Disposable;
+-
+-		/**
+-		 * Start debugging by using either a named launch or named compound configuration,
+-		 * or by directly passing a {@link DebugConfiguration}.
+-		 * The named configurations are looked up in '.vscode/launch.json' found in the given folder.
+-		 * Before debugging starts, all unsaved files are saved and the launch configurations are brought up-to-date.
+-		 * Folder specific variables used in the configuration (e.g. '${workspaceFolder}') are resolved against the given folder.
+-		 * @param folder The {@link WorkspaceFolder workspace folder} for looking up named configurations and resolving variables or `undefined` for a non-folder setup.
+-		 * @param nameOrConfiguration Either the name of a debug or compound configuration or a {@link DebugConfiguration} object.
+-		 * @param parentSessionOrOptions Debug session options. When passed a parent {@link DebugSession debug session}, assumes options with just this parent session.
+-		 * @returns A thenable that resolves when debugging could be successfully started.
+-		 */
+-		export function startDebugging(folder: WorkspaceFolder | undefined, nameOrConfiguration: string | DebugConfiguration, parentSessionOrOptions?: DebugSession | DebugSessionOptions): Thenable<boolean>;
+-
+-		/**
+-		 * Stop the given debug session or stop all debug sessions if session is omitted.
+-		 *
+-		 * @param session The {@link DebugSession debug session} to stop; if omitted all sessions are stopped.
+-		 * @returns A thenable that resolves when the session(s) have been stopped.
+-		 */
+-		export function stopDebugging(session?: DebugSession): Thenable<void>;
+-
+-		/**
+-		 * Add breakpoints.
+-		 * @param breakpoints The breakpoints to add.
+-		 */
+-		export function addBreakpoints(breakpoints: readonly Breakpoint[]): void;
+-
+-		/**
+-		 * Remove breakpoints.
+-		 * @param breakpoints The breakpoints to remove.
+-		 */
+-		export function removeBreakpoints(breakpoints: readonly Breakpoint[]): void;
+-
+-		/**
+-		 * Converts a "Source" descriptor object received via the Debug Adapter Protocol into a Uri that can be used to load its contents.
+-		 * If the source descriptor is based on a path, a file Uri is returned.
+-		 * If the source descriptor uses a reference number, a specific debug Uri (scheme 'debug') is constructed that requires a corresponding ContentProvider and a running debug session
+-		 *
+-		 * If the "Source" descriptor has insufficient information for creating the Uri, an error is thrown.
+-		 *
+-		 * @param source An object conforming to the [Source](https://microsoft.github.io/debug-adapter-protocol/specification#Types_Source) type defined in the Debug Adapter Protocol.
+-		 * @param session An optional debug session that will be used when the source descriptor uses a reference number to load the contents from an active debug session.
+-		 * @returns A uri that can be used to load the contents of the source.
+-		 */
+-		export function asDebugSourceUri(source: DebugProtocolSource, session?: DebugSession): Uri;
+-	}
+-
+ 	/**
+ 	 * Namespace for dealing with installed extensions. Extensions are represented
+ 	 * by an {@link Extension}-interface which enables reflection on them.

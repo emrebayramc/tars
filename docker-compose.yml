@@ -1,0 +1,47 @@
+# Local services for TARS.
+#
+#   docker compose up -d searxng              # web search (started by scripts/tars-text.sh)
+#   docker compose --profile backend up -d    # self-hosted backend on http://localhost:8787
+#
+# SearXNG needs TARS_SEARXNG_SECRET, any random string (for example `openssl rand -hex 32`).
+# The backend reads its settings from `.env`; see `.env.example`. It refuses to start
+# without TARS_API_KEY or TARS_USER_KEYS (or TARS_ALLOW_UNAUTHENTICATED=1), and without
+# TARS_AGENTIC_MODEL (openai/, azure/, anthropic/, local/ or qwencloud/<model>) plus that provider's
+# credentials. Inside the container `localhost` is the container itself: point
+# TARS_LOCAL_BASE_URL at the host with http://host.docker.internal:<port>/v1.
+services:
+  searxng:
+    # Pinned tag and digest; started on demand by `docker compose up -d searxng`.
+    profiles: ["search"]
+    image: searxng/searxng:2026.12.12-24d2ed53d@sha256:2c7656ab9a5f6d50783c9345174d126c070de859ac784045b603b90db7effcd0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${TARS_SEARXNG_PORT:-9185}:8080"
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      - SEARXNG_BASE_URL=http://localhost:${TARS_SEARXNG_PORT:-9185}/
+      # Unset falls back to SearXNG's placeholder key, which SearXNG refuses to run with.
+      - SEARXNG_SECRET=${TARS_SEARXNG_SECRET:-ultrasecretkey}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    profiles: ["backend"]
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:${TARS_BACKEND_PORT:-8787}:8787"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - tars-data:/data
+
+volumes:
+  tars-data:

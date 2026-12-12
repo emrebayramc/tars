@@ -1,0 +1,1132 @@
+Build lists and workspace config for the built-in extensions TARS removes.
+
+diff --git a/.vscode/extensions.json b/.vscode/extensions.json
+index 3fb8765..3eda55e 100644
+--- a/.vscode/extensions.json
++++ b/.vscode/extensions.json
+@@ -5,9 +5,7 @@
+ 		"dbaeumer.vscode-eslint",
+ 		"editorconfig.editorconfig",
+ 		"github.vscode-pull-request-github",
+-		"ms-vscode.vscode-github-issue-notebooks",
+ 		"ms-vscode.extension-test-runner",
+-		"jrieken.vscode-pr-pinger",
+ 		"typescriptteam.native-preview",
+ 		"ms-vscode.ts-customized-language-service"
+ 	]
+diff --git a/.vscode/launch.json b/.vscode/launch.json
+index 47d9010..6c8fcbe 100644
+--- a/.vscode/launch.json
++++ b/.vscode/launch.json
+@@ -72,152 +72,7 @@
+ 				"${workspaceFolder}/out/**/*.js"
+ 			],
+ 			"presentation": {
+-				"hidden": true,
+-			}
+-		},
+-		{
+-			"type": "extensionHost",
+-			"request": "launch",
+-			"name": "VS Code Emmet Tests",
+-			"runtimeExecutable": "${execPath}",
+-			"args": [
+-				"${workspaceFolder}/extensions/emmet/test-workspace",
+-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/emmet",
+-				"--extensionTestsPath=${workspaceFolder}/extensions/emmet/out/test"
+-			],
+-			"outFiles": [
+-				"${workspaceFolder}/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "5_tests",
+-				"order": 6
+-			}
+-		},
+-		{
+-			"type": "extensionHost",
+-			"request": "launch",
+-			"name": "VS Code Configuration Editing Tests",
+-			"runtimeExecutable": "${execPath}",
+-			"args": [
+-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/configuration-editing",
+-				"--extensionTestsPath=${workspaceFolder}/extensions/configuration-editing/out/test"
+-			],
+-			"outFiles": [
+-				"${workspaceFolder}/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "5_tests",
+-				"order": 6
+-			}
+-		},
+-		{
+-			"type": "extensionHost",
+-			"request": "launch",
+-			"name": "VS Code Git Tests",
+-			"runtimeExecutable": "${execPath}",
+-			"args": [
+-				"/tmp/my4g9l",
+-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/git",
+-				"--extensionTestsPath=${workspaceFolder}/extensions/git/out/test"
+-			],
+-			"outFiles": [
+-				"${workspaceFolder}/extensions/git/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "5_tests",
+-				"order": 6
+-			}
+-		},
+-		{
+-			"type": "extensionHost",
+-			"request": "launch",
+-			"name": "VS Code Github Tests",
+-			"runtimeExecutable": "${execPath}",
+-			"args": [
+-				"${workspaceFolder}/extensions/github/testWorkspace",
+-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/github",
+-				"--extensionTestsPath=${workspaceFolder}/extensions/github/out/test"
+-			],
+-			"outFiles": [
+-				"${workspaceFolder}/extensions/github/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "5_tests",
+-				"order": 6
+-			}
+-		},
+-		{
+-			"type": "extensionHost",
+-			"request": "launch",
+-			"name": "VS Code API Tests (single folder)",
+-			"runtimeExecutable": "${execPath}",
+-			"args": [
+-				// "${workspaceFolder}", // Uncomment for running out of sources.
+-				"${workspaceFolder}/extensions/vscode-api-tests/testWorkspace",
+-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/vscode-api-tests",
+-				"--extensionTestsPath=${workspaceFolder}/extensions/vscode-api-tests/out/singlefolder-tests",
+-				"--disable-extensions"
+-			],
+-			"outFiles": [
+-				"${workspaceFolder}/extensions/vscode-api-tests/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "5_tests",
+-				"order": 3
+-			}
+-		},
+-		{
+-			"type": "extensionHost",
+-			"request": "launch",
+-			"name": "VS Code API Tests (workspace)",
+-			"runtimeExecutable": "${execPath}",
+-			"args": [
+-				"${workspaceFolder}/extensions/vscode-api-tests/testworkspace.code-workspace",
+-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/vscode-api-tests",
+-				"--extensionTestsPath=${workspaceFolder}/extensions/vscode-api-tests/out/workspace-tests"
+-			],
+-			"outFiles": [
+-				"${workspaceFolder}/extensions/vscode-api-tests/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "5_tests",
+-				"order": 4
+-			}
+-		},
+-		{
+-			"type": "extensionHost",
+-			"request": "launch",
+-			"name": "VS Code Tokenizer Tests",
+-			"runtimeExecutable": "${execPath}",
+-			"args": [
+-				"${workspaceFolder}/extensions/vscode-colorize-tests/test",
+-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/vscode-colorize-tests",
+-				"--extensionTestsPath=${workspaceFolder}/extensions/vscode-colorize-tests/out"
+-			],
+-			"outFiles": [
+-				"${workspaceFolder}/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "5_tests",
+-				"order": 5
+-			}
+-		},
+-		{
+-			"type": "extensionHost",
+-			"request": "launch",
+-			"name": "VS Code Tokenizer Performance Tests",
+-			"runtimeExecutable": "${execPath}",
+-			"args": [
+-				"${workspaceFolder}/extensions/vscode-colorize-perf-tests/test",
+-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/vscode-colorize-perf-tests",
+-				"--extensionTestsPath=${workspaceFolder}/extensions/vscode-colorize-perf-tests/out"
+-			],
+-			"outFiles": [
+-				"${workspaceFolder}/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "5_tests",
+-				"order": 6
++				"hidden": true
+ 			}
+ 		},
+ 		{
+@@ -252,7 +107,7 @@
+ 			"env": {
+ 				"VSCODE_EXTHOST_WILL_SEND_SOCKET": null,
+ 				"VSCODE_SKIP_PRELAUNCH": "1",
+-				"VSCODE_DEV_DEBUG_OBSERVABLES": "1",
++				"VSCODE_DEV_DEBUG_OBSERVABLES": "1"
+ 			},
+ 			"cleanUp": "wholeBrowser",
+ 			"killBehavior": "polite",
+@@ -260,7 +115,6 @@
+ 				"--inspect-brk=5875",
+ 				"--no-cached-data",
+ 				"--crash-reporter-directory=${workspaceFolder}/.profile-oss/crashes",
+-				// for general runtime freezes: https://github.com/microsoft/vscode/issues/127861#issuecomment-904144910
+ 				"--disable-features=CalculateNativeWinOcclusion",
+ 				"--disable-extension=vscode.vscode-api-tests"
+ 			],
+@@ -275,8 +129,8 @@
+ 			],
+ 			"browserLaunchLocation": "workspace",
+ 			"presentation": {
+-				"hidden": true,
+-			},
++				"hidden": true
++			}
+ 		},
+ 		{
+ 			"type": "chrome",
+@@ -296,7 +150,7 @@
+ 			"env": {
+ 				"VSCODE_EXTHOST_WILL_SEND_SOCKET": null,
+ 				"VSCODE_SKIP_PRELAUNCH": "1",
+-				"VSCODE_DEV_DEBUG_OBSERVABLES": "1",
++				"VSCODE_DEV_DEBUG_OBSERVABLES": "1"
+ 			},
+ 			"cleanUp": "wholeBrowser",
+ 			"killBehavior": "polite",
+@@ -304,7 +158,6 @@
+ 				"--inspect-brk=5875",
+ 				"--no-cached-data",
+ 				"--crash-reporter-directory=${workspaceFolder}/.profile-oss/crashes",
+-				// for general runtime freezes: https://github.com/microsoft/vscode/issues/127861#issuecomment-904144910
+ 				"--disable-features=CalculateNativeWinOcclusion",
+ 				"--disable-extension=vscode.vscode-api-tests",
+ 				"--sessions"
+@@ -320,11 +173,10 @@
+ 			],
+ 			"browserLaunchLocation": "workspace",
+ 			"presentation": {
+-				"hidden": true,
+-			},
++				"hidden": true
++			}
+ 		},
+ 		{
+-			// To debug observables you also need the extension "ms-vscode.debug-value-editor"
+ 			"type": "chrome",
+ 			"request": "launch",
+ 			"name": "Launch VS Code Internal (Hot Reload)",
+@@ -353,7 +205,6 @@
+ 				"--inspect-brk=5875",
+ 				"--no-cached-data",
+ 				"--crash-reporter-directory=${workspaceFolder}/.profile-oss/crashes",
+-				// for general runtime freezes: https://github.com/microsoft/vscode/issues/127861#issuecomment-904144910
+ 				"--disable-features=CalculateNativeWinOcclusion",
+ 				"--disable-extension=vscode.vscode-api-tests"
+ 			],
+@@ -368,26 +219,10 @@
+ 			],
+ 			"browserLaunchLocation": "workspace",
+ 			"presentation": {
+-				"hidden": true,
++				"hidden": true
+ 			},
+ 			"preLaunchTask": "Launch Monaco Editor Vite"
+ 		},
+-		{
+-			"type": "node",
+-			"request": "launch",
+-			"name": "VS Code Server (Web)",
+-			"runtimeExecutable": "${workspaceFolder}/scripts/code-server.sh",
+-			"windows": {
+-				"runtimeExecutable": "${workspaceFolder}/scripts/code-server.bat",
+-			},
+-			"outFiles": [
+-				"${workspaceFolder}/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "0_vscode",
+-				"order": 2
+-			}
+-		},
+ 		{
+ 			"type": "node",
+ 			"request": "launch",
+@@ -396,11 +231,11 @@
+ 			"enableContentValidation": false,
+ 			"runtimeExecutable": "${workspaceFolder}/scripts/code.sh",
+ 			"windows": {
+-				"runtimeExecutable": "${workspaceFolder}/scripts/code.bat",
++				"runtimeExecutable": "${workspaceFolder}/scripts/code.bat"
+ 			},
+ 			"runtimeArgs": [
+ 				"--inspect-brk=5875",
+-				"--no-cached-data",
++				"--no-cached-data"
+ 			],
+ 			"outFiles": [
+ 				"${workspaceFolder}/out/**/*.js"
+@@ -409,287 +244,6 @@
+ 				"group": "1_vscode",
+ 				"order": 1
+ 			}
+-		},
+-		{
+-			"type": "chrome",
+-			"request": "launch",
+-			"outFiles": [],
+-			"perScriptSourcemaps": "yes",
+-			"name": "VS Code Server (Web, Chrome)",
+-			"url": "http://localhost:8080?tkn=dev-token",
+-			"preLaunchTask": "Run code server",
+-			"presentation": {
+-				"group": "0_vscode",
+-				"order": 3
+-			}
+-		},
+-		{
+-			"type": "msedge",
+-			"request": "launch",
+-			"outFiles": [],
+-			"perScriptSourcemaps": "yes",
+-			"name": "VS Code Server (Web, Edge)",
+-			"url": "http://localhost:8080?tkn=dev-token",
+-			"pauseForSourceMap": false,
+-			"preLaunchTask": "Run code server",
+-			"presentation": {
+-				"group": "0_vscode",
+-				"order": 3
+-			}
+-		},
+-		{
+-			"type": "chrome",
+-			"request": "launch",
+-			"outFiles": [],
+-			"perScriptSourcemaps": "yes",
+-			"name": "VS Code Web (Chrome)",
+-			"url": "http://localhost:8080",
+-			"preLaunchTask": "Run code web",
+-			"presentation": {
+-				"group": "0_vscode",
+-				"order": 3
+-			}
+-		},
+-		{
+-			"type": "msedge",
+-			"request": "launch",
+-			"outFiles": [],
+-			"perScriptSourcemaps": "yes",
+-			"name": "VS Code Web (Edge)",
+-			"url": "http://localhost:8080",
+-			"pauseForSourceMap": false,
+-			"preLaunchTask": "Run code web",
+-			"presentation": {
+-				"group": "0_vscode",
+-				"order": 3
+-			}
+-		},
+-		{
+-			"type": "node",
+-			"request": "launch",
+-			"name": "Git Unit Tests",
+-			"program": "${workspaceFolder}/extensions/git/node_modules/mocha/bin/_mocha",
+-			"stopOnEntry": false,
+-			"cwd": "${workspaceFolder}/extensions/git",
+-			"outFiles": [
+-				"${workspaceFolder}/extensions/git/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "5_tests",
+-				"order": 10
+-			}
+-		},
+-		{
+-			"type": "node",
+-			"request": "launch",
+-			"name": "HTML Server Unit Tests",
+-			"program": "${workspaceFolder}/extensions/html-language-features/server/test/index.js",
+-			"stopOnEntry": false,
+-			"cwd": "${workspaceFolder}/extensions/html-language-features/server",
+-			"outFiles": [
+-				"${workspaceFolder}/extensions/html-language-features/server/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "5_tests",
+-				"order": 10
+-			}
+-		},
+-		{
+-			"type": "node",
+-			"request": "launch",
+-			"name": "CSS Server Unit Tests",
+-			"program": "${workspaceFolder}/extensions/css-language-features/server/test/index.js",
+-			"stopOnEntry": false,
+-			"cwd": "${workspaceFolder}/extensions/css-language-features/server",
+-			"outFiles": [
+-				"${workspaceFolder}/extensions/css-language-features/server/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "5_tests",
+-				"order": 10
+-			}
+-		},
+-		{
+-			"type": "extensionHost",
+-			"request": "launch",
+-			"name": "Markdown Extension Tests",
+-			"runtimeExecutable": "${execPath}",
+-			"args": [
+-				"${workspaceFolder}/extensions/markdown-language-features/test-workspace",
+-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/markdown-language-features",
+-				"--extensionTestsPath=${workspaceFolder}/extensions/markdown-language-features/out/test"
+-			],
+-			"outFiles": [
+-				"${workspaceFolder}/extensions/markdown-language-features/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "5_tests",
+-				"order": 7
+-			}
+-		},
+-		{
+-			"type": "extensionHost",
+-			"request": "launch",
+-			"name": "TypeScript Extension Tests",
+-			"runtimeExecutable": "${execPath}",
+-			"args": [
+-				"${workspaceFolder}/extensions/typescript-language-features/test-workspace",
+-				"--extensionDevelopmentPath=${workspaceFolder}/extensions/typescript-language-features",
+-				"--extensionTestsPath=${workspaceFolder}/extensions/typescript-language-features/out/test"
+-			],
+-			"outFiles": [
+-				"${workspaceFolder}/extensions/typescript-language-features/out/**/*.js"
+-			],
+-			"presentation": {
+-				"group": "5_tests",
+-				"order": 8
+-			}
+-		},
+-		{
+-			"type": "node",
+-			"request": "launch",
+-			"name": "Run Unit Tests",
+-			"program": "${workspaceFolder}/test/unit/electron/index.js",
+-			"runtimeExecutable": "${workspaceFolder}/.build/electron/Code - OSS.app/Contents/MacOS/Code - OSS",
+-			"windows": {
+-				"runtimeExecutable": "${workspaceFolder}/.build/electron/Code - OSS.exe"
+-			},
+-			"linux": {
+-				"runtimeExecutable": "${workspaceFolder}/.build/electron/code-oss"
+-			},
+-			"outputCapture": "std",
+-			"args": [
+-				"--remote-debugging-port=9222"
+-			],
+-			"cwd": "${workspaceFolder}",
+-			"outFiles": [
+-				"${workspaceFolder}/out/**/*.js"
+-			],
+-			"cascadeTerminateToConfigurations": [
+-				"Attach to VS Code"
+-			],
+-			"env": {
+-				"MOCHA_COLORS": "true"
+-			},
+-			"presentation": {
+-				"hidden": true
+-			}
+-		},
+-		{
+-			"type": "node",
+-			"request": "launch",
+-			"name": "Run Unit Tests For Current File",
+-			"program": "${workspaceFolder}/test/unit/electron/index.js",
+-			"runtimeExecutable": "${workspaceFolder}/.build/electron/Code - OSS.app/Contents/MacOS/Code - OSS",
+-			"windows": {
+-				"runtimeExecutable": "${workspaceFolder}/.build/electron/Code - OSS.exe"
+-			},
+-			"linux": {
+-				"runtimeExecutable": "${workspaceFolder}/.build/electron/code-oss"
+-			},
+-			"cascadeTerminateToConfigurations": [
+-				"Attach to VS Code"
+-			],
+-			"outputCapture": "std",
+-			"args": [
+-				"--remote-debugging-port=9222",
+-				"--run",
+-				"${relativeFile}"
+-			],
+-			"cwd": "${workspaceFolder}",
+-			"outFiles": [
+-				"${workspaceFolder}/out/**/*.js"
+-			],
+-			"env": {
+-				"MOCHA_COLORS": "true"
+-			},
+-			"presentation": {
+-				"hidden": true
+-			}
+-		},
+-		{
+-			"type": "node",
+-			"request": "launch",
+-			"name": "Launch Smoke Test",
+-			"program": "${workspaceFolder}/test/smoke/test/index.js",
+-			"cwd": "${workspaceFolder}/test/smoke",
+-			"timeout": 240000,
+-			"args": [
+-				"-l",
+-				"${workspaceFolder}/.build/electron/Code - OSS.app/Contents/MacOS/Code - OSS"
+-			],
+-			"outFiles": [
+-				"${cwd}/out/**/*.js"
+-			],
+-			"env": {
+-				"NODE_ENV": "development",
+-				"VSCODE_DEV": "1",
+-				"VSCODE_CLI": "1"
+-			}
+-		},
+-		{
+-			"name": "Launch Built-in Extension",
+-			"type": "extensionHost",
+-			"request": "launch",
+-			"runtimeExecutable": "${execPath}",
+-			"args": [
+-				"--extensionDevelopmentPath=${workspaceRoot}/extensions/debug-auto-launch"
+-			]
+-		},
+-		{
+-			"name": "Monaco Editor - Playground",
+-			"type": "chrome",
+-			"request": "launch",
+-			"url": "https://microsoft.github.io/monaco-editor/playground.html?source=http%3A%2F%2Flocalhost%3A5199%2Fbuild%2Fvite%2Findex.ts%3Fesm#example-creating-the-editor-hello-world",
+-			"preLaunchTask": "Launch Monaco Editor Vite",
+-			"presentation": {
+-				"group": "monaco",
+-				"order": 4
+-			}
+-		},
+-		{
+-			"name": "Component Explorer (Edge)",
+-			"type": "msedge",
+-			"request": "launch",
+-			"url": "http://localhost:5337/___explorer",
+-			"preLaunchTask": "Launch Component Explorer",
+-			"presentation": {
+-				"group": "1_component_explorer",
+-				"order": 4
+-			}
+-		},
+-		{
+-			"name": "Component Explorer (Chrome)",
+-			"type": "chrome",
+-			"request": "launch",
+-			"url": "http://localhost:5337/___explorer",
+-			"preLaunchTask": "Launch Component Explorer",
+-			"presentation": {
+-				"group": "1_component_explorer",
+-				"order": 4
+-			}
+-		},
+-		{
+-			"name": "Monaco Editor - Self Contained Diff Editor",
+-			"type": "chrome",
+-			"request": "launch",
+-			"url": "http://localhost:5199/build/vite/index.html",
+-			"preLaunchTask": "Launch Monaco Editor Vite",
+-			"presentation": {
+-				"group": "monaco",
+-				"order": 4
+-			}
+-		},
+-		{
+-			"name": "Monaco Editor - Workbench",
+-			"type": "chrome",
+-			"request": "launch",
+-			"url": "http://localhost:5199/build/vite/workbench-vite.html",
+-			"preLaunchTask": "Launch Monaco Editor Vite",
+-			"presentation": {
+-				"group": "monaco",
+-				"order": 4
+-			}
+ 		}
+ 	],
+ 	"compounds": [
+@@ -700,7 +254,7 @@
+ 				"Launch VS Code Internal",
+ 				"Attach to Main Process",
+ 				"Attach to Extension Host",
+-				"Attach to Shared Process",
++				"Attach to Shared Process"
+ 			],
+ 			"preLaunchTask": "Ensure Prelaunch Dependencies",
+ 			"presentation": {
+@@ -715,7 +269,7 @@
+ 				"Launch VS Sessions Internal",
+ 				"Attach to Main Process",
+ 				"Attach to Extension Host",
+-				"Attach to Shared Process",
++				"Attach to Shared Process"
+ 			],
+ 			"preLaunchTask": "Ensure Prelaunch Dependencies",
+ 			"presentation": {
+@@ -730,7 +284,7 @@
+ 				"Launch VS Code Internal (Hot Reload)",
+ 				"Attach to Main Process",
+ 				"Attach to Extension Host",
+-				"Attach to Shared Process",
++				"Attach to Shared Process"
+ 			],
+ 			"preLaunchTask": "Ensure Prelaunch Dependencies",
+ 			"presentation": {
+@@ -762,28 +316,6 @@
+ 				"order": 3
+ 			}
+ 		},
+-		{
+-			"name": "Debug Unit Tests",
+-			"configurations": [
+-				"Attach to VS Code",
+-				"Run Unit Tests"
+-			],
+-			"presentation": {
+-				"group": "1_vscode",
+-				"order": 2
+-			}
+-		},
+-		{
+-			"name": "Debug Unit Tests (Current File)",
+-			"configurations": [
+-				"Attach to VS Code",
+-				"Run Unit Tests For Current File"
+-			],
+-			"presentation": {
+-				"group": "1_vscode",
+-				"order": 2
+-			}
+-		},
+ 		{
+ 			"name": "Renderer and Main processes",
+ 			"stopAll": true,
+@@ -792,6 +324,6 @@
+ 				"Attach to Main Process"
+ 			],
+ 			"preLaunchTask": "Ensure Prelaunch Dependencies"
+-		},
++		}
+ 	]
+ }
+diff --git a/.vscode/mcp.json b/.vscode/mcp.json
+index 713ca79..0a0237f 100644
+--- a/.vscode/mcp.json
++++ b/.vscode/mcp.json
+@@ -1,14 +1,5 @@
+ {
+ 	"servers": {
+-		"vscode-automation-mcp": {
+-			"type": "stdio",
+-			"command": "npm",
+-			"args": [
+-				"run",
+-				"start-stdio"
+-			],
+-			"cwd": "${workspaceFolder}/test/mcp"
+-		},
+ 		"component-explorer": {
+ 			"type": "stdio",
+ 			"command": "npx",
+@@ -20,7 +11,7 @@
+ 				"./test/componentFixtures/component-explorer.json",
+ 				"--no-daemon-autostart",
+ 				"--no-daemon-hint",
+-				"Start the daemon by running the 'Launch Component Explorer' VS Code task (use the run_task tool). When you start the task, try up to 4 times to give the daemon enough time to start."
++				"Start the daemon by running the 'Launch Component Explorer' TARS task (use the run_task tool). When you start the task, try up to 4 times to give the daemon enough time to start."
+ 			]
+ 		}
+ 	},
+diff --git a/.vscode/settings.json b/.vscode/settings.json
+index 7434345..4a652dc 100644
+--- a/.vscode/settings.json
++++ b/.vscode/settings.json
+@@ -202,11 +202,5 @@
+ 		"sash"
+ 	],
+ 	// --- Workbench ---
+-	"editor.aiStats.enabled": true, // Team selfhosting on ai stats
+-	"azureMcp.enabledServices": [
+-		"kusto" // Needed for kusto tool in data.prompt.md
+-	],
+-	"azureMcp.serverMode": "all",
+-	"azureMcp.readOnly": true,
+ 	"debug.breakpointsView.presentation": "tree",
+ }
+diff --git a/build/azure-pipelines/common/telemetry-config.json b/build/azure-pipelines/common/telemetry-config.json
+index 46c8ef7..712d7d4 100644
+--- a/build/azure-pipelines/common/telemetry-config.json
++++ b/build/azure-pipelines/common/telemetry-config.json
+@@ -1,12 +1,4 @@
+ [
+-	{
+-		"eventPrefix": "typescript-language-features/",
+-		"sourceDirs": [
+-			"../../s/extensions/typescript-language-features"
+-		],
+-		"excludedDirs": [],
+-		"applyEndpoints": true
+-	},
+ 	{
+ 		"eventPrefix": "git/",
+ 		"sourceDirs": [
+@@ -23,32 +15,6 @@
+ 		"excludedDirs": [],
+ 		"applyEndpoints": true
+ 	},
+-	{
+-		"eventPrefix": "vscode-markdown/",
+-		"sourceDirs": [
+-			"../../s/extensions/markdown-language-features"
+-		],
+-		"excludedDirs": [],
+-		"applyEndpoints": true
+-	},
+-	{
+-		"eventPrefix": "html-language-features/",
+-		"sourceDirs": [
+-			"../../s/extensions/html-language-features",
+-			"vscode-html-languageservice"
+-		],
+-		"excludedDirs": [],
+-		"applyEndpoints": true
+-	},
+-	{
+-		"eventPrefix": "json-language-features/",
+-		"sourceDirs": [
+-			"../../s/extensions/json-language-features",
+-			"vscode-json-languageservice"
+-		],
+-		"excludedDirs": [],
+-		"applyEndpoints": true
+-	},
+ 	{
+ 		"eventPrefix": "ms-vscode.node/",
+ 		"sourceDirs": [
+diff --git a/build/filters.ts b/build/filters.ts
+index e5f577e..1d1da4e 100644
+--- a/build/filters.ts
++++ b/build/filters.ts
+@@ -47,14 +47,12 @@ export const unicodeFilter = Object.freeze<string[]>([
+ 	'!**/*.tiff',
+ 
+ 	'!build/win32/**',
+-	'!extensions/markdown-language-features/notebook-out/*.js',
+ 	'!extensions/markdown-math/notebook-out/**',
+ 	'!extensions/mermaid-chat-features/chat-webview-out/**',
+ 	'!extensions/ipynb/notebook-out/**',
+ 	'!extensions/notebook-renderers/renderer-out/**',
+ 	'!extensions/php-language-features/src/features/phpGlobalFunctions.ts',
+ 	'!extensions/terminal-suggest/src/completions/upstream/**',
+-	'!extensions/typescript-language-features/test-workspace/**',
+ 	'!extensions/vscode-api-tests/testWorkspace/**',
+ 	'!extensions/vscode-api-tests/testWorkspace2/**',
+ 	'!extensions/**/dist/**',
+@@ -85,7 +83,6 @@ export const indentationFilter = Object.freeze<string[]>([
+ 	'!src/vs/base/node/cpuUsage.sh',
+ 	'!src/vs/editor/common/languages/highlights/*.scm',
+ 	'!src/vs/editor/common/languages/injections/*.scm',
+-	'!test/unit/assert.js',
+ 	'!resources/linux/snap/electron-launch',
+ 	'!build/ext.js',
+ 	'!build/darwin/patch-dmg.py',
+@@ -93,15 +90,9 @@ export const indentationFilter = Object.freeze<string[]>([
+ 	'!product.overrides.json',
+ 
+ 	// except specific folders
+-	'!test/automation/out/**',
+-	'!test/monaco/out/**',
+-	'!test/smoke/out/**',
+ 	'!extensions/terminal-suggest/src/shell/zshBuiltinsCache.ts',
+ 	'!extensions/terminal-suggest/src/shell/fishBuiltinsCache.ts',
+ 	'!extensions/terminal-suggest/src/completions/upstream/**',
+-	'!extensions/typescript-language-features/test-workspace/**',
+-	'!extensions/typescript-language-features/resources/walkthroughs/**',
+-	'!extensions/typescript-language-features/package-manager/node-maintainer/**',
+ 	'!extensions/markdown-math/notebook-out/**',
+ 	'!extensions/ipynb/notebook-out/**',
+ 	'!extensions/vscode-api-tests/testWorkspace/**',
+@@ -144,56 +135,10 @@ export const indentationFilter = Object.freeze<string[]>([
+ 
+ 	// except for built files
+ 	'!extensions/mermaid-chat-features/chat-webview-out/*.js',
+-	'!extensions/markdown-language-features/media/*.js',
+-	'!extensions/markdown-language-features/notebook-out/*.js',
+ 	'!extensions/markdown-math/notebook-out/*.js',
+ 	'!extensions/ipynb/notebook-out/**',
+ 	'!extensions/notebook-renderers/renderer-out/*.js',
+-	'!extensions/simple-browser/media/*.js',
+-]);
+-
+-export const copyrightFilter = Object.freeze<string[]>([
+-	'**',
+-	'!**/*.desktop',
+-	'!**/*.json',
+-	'!**/*.html',
+-	'!**/*.template',
+-	'!**/*.md',
+-	'!**/*.bat',
+-	'!**/*.cmd',
+-	'!**/*.ico',
+-	'!**/*.opus',
+-	'!**/*.mp3',
+-	'!**/*.icns',
+-	'!**/*.xml',
+-	'!**/*.sh',
+-	'!**/*.zsh',
+-	'!**/*.fish',
+-	'!**/*.txt',
+-	'!**/*.xpm',
+-	'!**/*.opts',
+-	'!**/*.disabled',
+-	'!**/*.code-workspace',
+-	'!**/*.js.map',
+-	'!**/*.wasm',
+-	'!**/*.tiff',
+-	'!build/**/*.init',
+-	'!build/darwin/patch-dmg.py',
+-	'!build/linux/libcxx-fetcher.*',
+-	'!build/npm/gyp/custom-headers/*.patch',
+-	'!resources/linux/snap/snapcraft.yaml',
+-	'!resources/win32/bin/code.js',
+-	'!resources/completions/**',
+-	'!extensions/configuration-editing/build/inline-allOf.ts',
+-	'!extensions/markdown-language-features/media/highlight.css',
+-	'!extensions/markdown-math/notebook-out/**',
+-	'!extensions/ipynb/notebook-out/**',
+-	'!extensions/simple-browser/media/codicon.css',
+-	'!extensions/terminal-suggest/src/completions/upstream/**',
+-	'!extensions/typescript-language-features/node-maintainer/**',
+-	'!extensions/html-language-features/server/src/modes/typescript/*',
+-	'!extensions/*/server/bin/*',
+-	'!src/vs/workbench/contrib/terminal/common/scripts/psreadline/**',
++	'!extensions/tars-chat/**',
+ ]);
+ 
+ export const tsFormattingFilter = Object.freeze<string[]>([
+@@ -210,9 +155,9 @@ export const tsFormattingFilter = Object.freeze<string[]>([
+ 	'!extensions/vscode-api-tests/testWorkspace/**',
+ 	'!extensions/vscode-api-tests/testWorkspace2/**',
+ 	'!extensions/**/*.test.ts',
+-	'!extensions/html-language-features/server/lib/jquery.d.ts',
+ 	'!extensions/terminal-suggest/src/shell/zshBuiltinsCache.ts',
+ 	'!extensions/terminal-suggest/src/shell/fishBuiltinsCache.ts',
++	'!extensions/tars-chat/**',
+ ]);
+ 
+ export const eslintFilter = Object.freeze<string[]>([
+diff --git a/build/gulpfile.extensions.ts b/build/gulpfile.extensions.ts
+index 8f9ac9b..510209f 100644
+--- a/build/gulpfile.extensions.ts
++++ b/build/gulpfile.extensions.ts
+@@ -53,49 +53,7 @@ function onExtensionCompilationEnd(): void {
+ // 	ignore: ['**/out/**', '**/node_modules/**']
+ // });
+ const compilations = [
+-	'extensions/configuration-editing/tsconfig.json',
+-	'extensions/css-language-features/client/tsconfig.json',
+-	'extensions/css-language-features/server/tsconfig.json',
+-	'extensions/debug-auto-launch/tsconfig.json',
+-	'extensions/debug-server-ready/tsconfig.json',
+-	'extensions/emmet/tsconfig.json',
+-	'extensions/extension-editing/tsconfig.json',
+-	'extensions/git/tsconfig.json',
+-	'extensions/git-base/tsconfig.json',
+-	'extensions/github/tsconfig.json',
+-	'extensions/github-authentication/tsconfig.json',
+-	'extensions/grunt/tsconfig.json',
+-	'extensions/gulp/tsconfig.json',
+-	'extensions/html-language-features/client/tsconfig.json',
+-	'extensions/html-language-features/server/tsconfig.json',
+-	'extensions/ipynb/tsconfig.json',
+-	'extensions/jake/tsconfig.json',
+-	'extensions/json-language-features/client/tsconfig.json',
+-	'extensions/json-language-features/server/tsconfig.json',
+-	'extensions/markdown-language-features/tsconfig.json',
+-	'extensions/markdown-math/tsconfig.json',
+-	'extensions/media-preview/tsconfig.json',
+-	'extensions/merge-conflict/tsconfig.json',
+-	'extensions/mermaid-chat-features/tsconfig.json',
+-	'extensions/terminal-suggest/tsconfig.json',
+-	'extensions/microsoft-authentication/tsconfig.json',
+-	'extensions/notebook-renderers/tsconfig.json',
+-	'extensions/npm/tsconfig.json',
+-	'extensions/php-language-features/tsconfig.json',
+-	'extensions/references-view/tsconfig.json',
+-	'extensions/search-result/tsconfig.json',
+-	'extensions/simple-browser/tsconfig.json',
+-	'extensions/tunnel-forwarding/tsconfig.json',
+-	'extensions/typescript-language-features/web/tsconfig.json',
+-	'extensions/typescript-language-features/tsconfig.json',
+-	'extensions/vscode-api-tests/tsconfig.json',
+-	'extensions/vscode-colorize-tests/tsconfig.json',
+-	'extensions/vscode-colorize-perf-tests/tsconfig.json',
+-	'extensions/vscode-test-resolver/tsconfig.json',
+-
+-	'.vscode/extensions/vscode-selfhost-test-provider/tsconfig.json',
+-	'.vscode/extensions/vscode-selfhost-import-aid/tsconfig.json',
+-	'.vscode/extensions/vscode-extras/tsconfig.json',
++	'extensions/tars-chat/tsconfig.json',
+ ];
+ 
+ const getBaseUrl = (out: string) => `https://main.vscode-cdn.net/sourcemaps/${commit}/${out}`;
+diff --git a/build/lib/extensions.ts b/build/lib/extensions.ts
+index 5710f4d..097fadf 100644
+--- a/build/lib/extensions.ts
++++ b/build/lib/extensions.ts
+@@ -405,7 +405,6 @@ export function fromGithub({ name, version, repo, sha256, metadata }: IExtension
+  * platform that is being built.
+  */
+ const nativeExtensions = [
+-	'microsoft-authentication',
+ ];
+ 
+ const excludedExtensions = [
+@@ -415,6 +414,19 @@ const excludedExtensions = [
+ 	'vscode-test-resolver',
+ 	'ms-vscode.node-debug',
+ 	'ms-vscode.node-debug2',
++	'debug-auto-launch',
++	'debug-server-ready',
++	'tunnel-forwarding',
++	'emmet',
++	'npm',
++	'scss',
++	'less',
++	'restructuredtext',
++	'dotenv',
++	'ini',
++	'diff',
++	'sql',
++	'xml',
+ ];
+ 
+ const marketplaceWebExtensionsExclude = new Set([
+@@ -749,16 +761,7 @@ export async function esbuildExtensions(taskName: string, isWatch: boolean, scri
+ }
+ 
+ 
+-// Additional projects to run esbuild on. These typically build code for webviews
+-const esbuildMediaScripts = [
+-	'ipynb/esbuild.notebook.mts',
+-	'markdown-language-features/esbuild.notebook.mts',
+-	'markdown-language-features/esbuild.webview.mts',
+-	'markdown-math/esbuild.notebook.mts',
+-	'mermaid-chat-features/esbuild.webview.mts',
+-	'notebook-renderers/esbuild.notebook.mts',
+-	'simple-browser/esbuild.webview.mts',
+-];
++const esbuildMediaScripts: string[] = [];
+ 
+ export function buildExtensionMedia(isWatch: boolean, outputRoot?: string): Promise<void> {
+ 	return esbuildExtensions('esbuilding extension media', isWatch, esbuildMediaScripts.map(p => ({
+@@ -768,13 +771,5 @@ export function buildExtensionMedia(isWatch: boolean, outputRoot?: string): Prom
+ }
+ 
+ export function getBuildRootsForExtension(extensionPath: string): string[] {
+-	// These extensions split their code between a client and server folder. We should treat each as build roots
+-	if (extensionPath.endsWith('css-language-features') || extensionPath.endsWith('html-language-features') || extensionPath.endsWith('json-language-features')) {
+-		return [
+-			path.join(extensionPath, 'client'),
+-			path.join(extensionPath, 'server'),
+-		];
+-	}
+-
+ 	return [extensionPath];
+ }
+diff --git a/build/lib/mangle/index.ts b/build/lib/mangle/index.ts
+index e53c58d..213e8bf 100644
+--- a/build/lib/mangle/index.ts
++++ b/build/lib/mangle/index.ts
+@@ -334,7 +334,6 @@ const skippedExportMangledProjects = [
+ 	'configuration-editing',
+ 	'microsoft-authentication',
+ 	'github-authentication',
+-	'html-language-features/server',
+ ];
+ 
+ const skippedExportMangledSymbols = [
+diff --git a/build/npm/dirs.ts b/build/npm/dirs.ts
+index b56884a..f4ed92d 100644
+--- a/build/npm/dirs.ts
++++ b/build/npm/dirs.ts
+@@ -13,58 +13,9 @@ export const dirs = [
+ 	'build',
+ 	'build/vite',
+ 	'extensions',
+-	'extensions/configuration-editing',
+-	'extensions/css-language-features',
+-	'extensions/css-language-features/server',
+-	'extensions/debug-auto-launch',
+-	'extensions/debug-server-ready',
+-	'extensions/emmet',
+-	'extensions/extension-editing',
+-	'extensions/git',
+-	'extensions/git-base',
+-	'extensions/github',
+-	'extensions/github-authentication',
+-	'extensions/grunt',
+-	'extensions/gulp',
+-	'extensions/html-language-features',
+-	'extensions/html-language-features/server',
+-	'extensions/ipynb',
+-	'extensions/jake',
+-	'extensions/json-language-features',
+-	'extensions/json-language-features/server',
+-	'extensions/markdown-language-features',
+-	'extensions/markdown-math',
+-	'extensions/media-preview',
+-	'extensions/merge-conflict',
+-	'extensions/mermaid-chat-features',
+-	'extensions/microsoft-authentication',
+-	'extensions/notebook-renderers',
+-	'extensions/npm',
+-	'extensions/php-language-features',
+-	'extensions/references-view',
+-	'extensions/search-result',
+-	'extensions/simple-browser',
+-	'extensions/tunnel-forwarding',
+-	'extensions/terminal-suggest',
+-	'extensions/typescript-language-features',
+-	'extensions/vscode-api-tests',
+-	'extensions/vscode-colorize-tests',
+-	'extensions/vscode-colorize-perf-tests',
+-	'extensions/vscode-test-resolver',
+-	'remote',
+-	'remote/web',
+-	'test/automation',
+-	'test/integration/browser',
+-	'test/monaco',
+-	'test/smoke',
+-	'test/mcp',
+-	'.vscode/extensions/vscode-selfhost-import-aid',
+-	'.vscode/extensions/vscode-selfhost-test-provider',
+-	'.vscode/extensions/vscode-extras',
++	'extensions/tars-chat',
+ ];
+ 
+ if (existsSync(`${import.meta.dirname}/../../.build/distro/npm`)) {
+ 	dirs.push('.build/distro/npm');
+-	dirs.push('.build/distro/npm/remote');
+-	dirs.push('.build/distro/npm/remote/web');
+ }
+diff --git a/eslint.config.js b/eslint.config.js
+index ec5efb7..d30fcf9 100644
+--- a/eslint.config.js
++++ b/eslint.config.js
+@@ -198,8 +198,6 @@ export default tseslint.config(
+ 			'extensions/emmet/src/util.ts',
+ 			'extensions/github-authentication/src/node/fetch.ts',
+ 			'extensions/tunnel-forwarding/src/extension.ts',
+-			'extensions/typescript-language-features/src/utils/platform.ts',
+-			'extensions/typescript-language-features/web/src/webServer.ts',
+ 			'src/vs/base/browser/broadcast.ts',
+ 			'src/vs/base/browser/canIUse.ts',
+ 			'src/vs/base/browser/dom.ts',
+@@ -2190,82 +2188,6 @@ export default tseslint.config(
+ 			],
+ 		}
+ 	},
+-	// markdown-language-features
+-	{
+-		files: [
+-			'extensions/markdown-language-features/**/*.ts',
+-		],
+-		languageOptions: {
+-			parser: tseslint.parser,
+-		},
+-		plugins: {
+-			'@typescript-eslint': tseslint.plugin,
+-		},
+-		rules: {
+-			'@typescript-eslint/naming-convention': [
+-				'warn',
+-				{
+-					'selector': 'default',
+-					'modifiers': ['private'],
+-					'format': null,
+-					'leadingUnderscore': 'require'
+-				},
+-				{
+-					'selector': 'default',
+-					'modifiers': ['public'],
+-					'format': null,
+-					'leadingUnderscore': 'forbid'
+-				}
+-			]
+-		}
+-	},
+-	// Additional extension strictness rules
+-	{
+-		files: [
+-			'extensions/markdown-language-features/src/**/*.ts',
+-			'extensions/markdown-language-features/notebook/**/*.ts',
+-			'extensions/markdown-language-features/preview-src/**/*.ts',
+-			'extensions/mermaid-chat-features/chat-webview-src/**/*.ts',
+-			'extensions/mermaid-chat-features/src/**/*.ts',
+-			'extensions/media-preview/src/**/*.ts',
+-			'extensions/simple-browser/**/*.ts',
+-			'extensions/typescript-language-features/**/*.ts',
+-		],
+-		languageOptions: {
+-			parser: tseslint.parser,
+-			parserOptions: {
+-				project: [
+-					// Markdown
+-					'extensions/markdown-language-features/tsconfig.json',
+-					'extensions/markdown-language-features/notebook/tsconfig.json',
+-					'extensions/markdown-language-features/preview-src/tsconfig.json',
+-
+-					// Media preview
+-					'extensions/media-preview/tsconfig.json',
+-
+-					// Media preview
+-					'extensions/simple-browser/tsconfig.json',
+-					'extensions/simple-browser/preview-src/tsconfig.json',
+-
+-					// Mermaid chat features
+-					'extensions/mermaid-chat-features/tsconfig.json',
+-					'extensions/mermaid-chat-features/chat-webview-src/tsconfig.json',
+-
+-					// TypeScript
+-					'extensions/typescript-language-features/tsconfig.json',
+-					'extensions/typescript-language-features/web/tsconfig.json',
+-				],
+-			}
+-		},
+-		plugins: {
+-			'@typescript-eslint': tseslint.plugin,
+-		},
+-		rules: {
+-			'@typescript-eslint/prefer-optional-chain': 'warn',
+-			'@typescript-eslint/prefer-readonly': 'warn',
+-			'@typescript-eslint/consistent-generic-constructors': ['warn', 'constructor'],
+-		}
+-	},
+ 	// Allow querySelector/querySelectorAll in test files - it's acceptable for test assertions
+ 	{
+ 		files: [

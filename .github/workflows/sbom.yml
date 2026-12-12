@@ -1,0 +1,76 @@
+name: SBOM and License Audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sbom:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Generate SBOM (CycloneDX)
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
+
+  licenses:
+    # Installs every Python and npm dependency, so it only runs on demand.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tars-code/overlay/package-lock.json
+
+      - name: Install license tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install pip-licenses==4.1.0
+          npm install -g license-checker@25.0.0
+
+      - name: Install project dependencies
+        run: |
+          ./tars-code/prepare.sh
+          python -m pip install '.[all]'
+          npm ci --ignore-scripts --prefix tars-code/vscode
+
+      - name: Generate license reports
+        run: ./scripts/generate_license_report.sh
+
+      - name: Verify license reports
+        run: |
+          test -s license-report/pip_licenses.json
+          test -s license-report/npm_license_report.json
+
+      - name: Upload license reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: license-audit
+          path: license-report

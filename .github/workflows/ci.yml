@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python-checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARS_OBJECTIVE_STORAGE_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install shell test dependency
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zsh
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .[dev,vector,objective-blob,checkpoint-postgres]
+
+      - name: Lint
+        run: ruff check src tests
+
+      - name: Compile check
+        run: python -m compileall -q src
+
+      - name: Offline server import smoke
+        env:
+          PYTHONPATH: '.'
+        run: |
+          python - <<'PY'
+          import tests.terminal_offline
+          from tars.server.server import make_app
+          assert not tests.terminal_offline._ATTEMPTS, "server import attempted outbound access"
+          print(make_app.__name__)
+          PY
+
+      - name: Core regression tests
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python -m pytest -q
+
+      - name: Windows server smoke
+        if: runner.os == 'Windows'
+        env:
+          TARS_AGENTIC_MODEL: openai/x
+          OPENAI_API_KEY: dummy
+        run: |
+          tars serve --port 8787 > serve.log 2>&1 &
+          server=$!
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/api/health; then
+              kill "$server"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat serve.log
+          exit 1
+
+  extension-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Generate editor source
+        run: ./tars-code/prepare.sh
+
+      - name: Install focused extension test dependencies
+        run: |
+          npm install --prefix .ci-extension-deps --ignore-scripts --no-audit --no-fund \
+            typescript@6.0.0-dev.20260130 mocha@11.7.6 playwright-core@1.62.0 \
+            @types/node@22.18.13 @types/mocha@10.0.10
+          ln -s "$GITHUB_WORKSPACE/.ci-extension-deps/node_modules" tars-code/vscode/node_modules
+
+      - name: Compile extension and tests
+        run: |
+          npm --prefix tars-code/vscode/extensions/tars-chat run compile
+          npm --prefix tars-code/vscode/extensions/tars-chat run compile-tests
+
+      - name: Focused extension tests
+        run: >-
+          node tars-code/vscode/node_modules/mocha/bin/mocha --ui tdd
+          tars-code/vscode/extensions/tars-chat/out/nextActionControls.test.js
+          tars-code/vscode/extensions/tars-chat/out/chatRetryQueue.test.js
+          tars-code/vscode/extensions/tars-chat/out/remoteToolExecutionController.test.js
+          tars-code/vscode/extensions/tars-chat/out/remoteToolCoordinator.test.js
+          tars-code/vscode/extensions/tars-chat/out/checkoutCommandTool.test.js
+          tars-code/vscode/extensions/tars-chat/out/operationJournal.test.js
+          tars-code/vscode/extensions/tars-chat/out/executionPolicy.test.js
+          tars-code/vscode/extensions/tars-chat/out/editorFileEdits.test.js
+          tars-code/vscode/extensions/tars-chat/out/sessionHistoryReconcile.test.js
+          tars-code/vscode/extensions/tars-chat/out/streamToolExecution.test.js
+          tars-code/vscode/extensions/tars-chat/out/pullRequestFileTool.test.js
