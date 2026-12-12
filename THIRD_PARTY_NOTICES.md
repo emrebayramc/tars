@@ -13,7 +13,7 @@ for the license. `tars-code/prepare.sh` generates the full source tree in
 `tars-code/vscode/`, which includes upstream `ThirdPartyNotices.txt` for the
 components the editor bundles. Release builds ship the Code - OSS license and
 `ThirdPartyNotices.txt`, and `prepare.sh` adds TARS's own `LICENSE` and
-`NOTICE` as `licenses/TARS-LICENSE.txt` and `licenses/TARS-NOTICE.txt`.
+`NOTICE` as `TARS-LICENSE.txt` and `TARS-NOTICE.txt`.
 
 ## marked (`tars-code/overlay/extensions/tars-chat/media/marked.min.js`)
 
