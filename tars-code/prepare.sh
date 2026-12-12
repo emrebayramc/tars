@@ -81,8 +81,9 @@ while IFS= read -r path; do
     cp "$OVERLAY_DIR/$path" "$VSCODE_DIR/$path"
   fi
 done < "$overlay_files"
-# TARS's own license and notice ship in the app: the build packages licenses/**.
-for pair in LICENSE:licenses/TARS-LICENSE.txt NOTICE:licenses/TARS-NOTICE.txt; do
+# TARS's own license and notice ship in the app (patch 19 adds them to the packaged files).
+# Not under licenses/: the Windows installer expects per-language RTFs whenever that folder exists.
+for pair in LICENSE:TARS-LICENSE.txt NOTICE:TARS-NOTICE.txt; do
   src="$SCRIPT_DIR/../${pair%%:*}" path="${pair#*:}"
   if ! cmp -s "$src" "$VSCODE_DIR/$path"; then
     mkdir -p "$(dirname "$VSCODE_DIR/$path")"

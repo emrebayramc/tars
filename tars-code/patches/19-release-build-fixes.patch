@@ -1,5 +1,5 @@
 diff --git a/build/gulpfile.vscode.ts b/build/gulpfile.vscode.ts
-index 2e75e5d..4c884ca 100644
+index 2e75e5d..2e7beda 100644
 --- a/build/gulpfile.vscode.ts
 +++ b/build/gulpfile.vscode.ts
 @@ -35,12 +35,11 @@ import type { EmbeddedProductInfo } from './lib/embeddedType.ts';
@@ -16,6 +16,15 @@ index 2e75e5d..4c884ca 100644
  const root = path.dirname(import.meta.dirname);
  const commit = getVersion(root);
  const useVersionedUpdate = process.platform === 'win32' && (product as typeof product & { win32VersionedUpdate?: boolean })?.win32VersionedUpdate;
+@@ -396,7 +395,7 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+ 				.pipe(rename('product.sub.json'))
+ 			: undefined;
+ 
+-		const license = gulp.src([product.licenseFileName, 'ThirdPartyNotices.txt', 'licenses/**'], { base: '.', allowEmpty: true });
++		const license = gulp.src([product.licenseFileName, 'ThirdPartyNotices.txt', 'TARS-LICENSE.txt', 'TARS-NOTICE.txt', 'licenses/**'], { base: '.', allowEmpty: true });
+ 
+ 		// TODO the API should be copied to `out` during compile, not here
+ 		const api = gulp.src('src/vscode-dts/vscode.d.ts').pipe(rename('out/vscode-dts/vscode.d.ts'));
 diff --git a/build/gulpfile.vscode.win32.ts b/build/gulpfile.vscode.win32.ts
 index 1f25472..c9bf494 100644
 --- a/build/gulpfile.vscode.win32.ts
