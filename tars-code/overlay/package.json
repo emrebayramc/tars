@@ -221,7 +221,7 @@
     "source-map": "0.8.0",
     "source-map-support": "^0.3.2",
     "style-loader": "^3.3.2",
-    "tar": "^7.5.22",
+    "tar": "^8.0.2",
     "ts-loader": "^9.6.2",
     "tsec": "0.2.7",
     "tslib": "^2.8.1",
