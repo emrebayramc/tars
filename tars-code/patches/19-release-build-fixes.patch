@@ -16,6 +16,35 @@ index 2e75e5d..4c884ca 100644
  const root = path.dirname(import.meta.dirname);
  const commit = getVersion(root);
  const useVersionedUpdate = process.platform === 'win32' && (product as typeof product & { win32VersionedUpdate?: boolean })?.win32VersionedUpdate;
+diff --git a/build/gulpfile.vscode.win32.ts b/build/gulpfile.vscode.win32.ts
+index 1f25472..c9bf494 100644
+--- a/build/gulpfile.vscode.win32.ts
++++ b/build/gulpfile.vscode.win32.ts
+@@ -151,10 +151,10 @@ function copyInnoUpdater(arch: string) {
+ 	};
+ }
+ 
+-function updateIcon(executablePath: string): task.CallbackTask {
+-	return cb => {
++function updateIcon(executablePath: string): task.PromiseTask {
++	return () => {
+ 		const icon = path.join(repoPath, 'resources', 'win32', 'code.ico');
+-		rcedit(executablePath, { icon }, cb);
++		return rcedit(executablePath, { icon });
+ 	};
+ }
+ 
+diff --git a/build/lib/typings/rcedit.d.ts b/build/lib/typings/rcedit.d.ts
+index e18d3f9..7ddddcb 100644
+--- a/build/lib/typings/rcedit.d.ts
++++ b/build/lib/typings/rcedit.d.ts
+@@ -4,5 +4,5 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
+ declare module 'rcedit' {
+-	export default function rcedit(exePath, options, cb): Promise<void>;
++	export default function rcedit(exePath: string, options: object): Promise<void>;
+ }
 diff --git a/build/npm/gyp/custom-headers/v8config.patch b/build/npm/gyp/custom-headers/v8config.patch
 new file mode 100644
 index 0000000..a4f16ea
