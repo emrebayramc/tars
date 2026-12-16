@@ -32,8 +32,7 @@ class ToolCriterion(Record):
     description: Description
     evidence_kind: Literal["observation", "answer"] = Field(
         default="observation",
-        description="Use answer only when the answer itself is the requested deliverable. "
-        "Workspace changes and external outcomes require observed tool results.",
+        description="answer only when the final answer delivers the criterion; workspace/external work uses observation.",
     )
 
 
@@ -90,41 +89,32 @@ class RepairChildConstraints(Record):
 
 class SourceRestriction(Record):
     source_id: Identifier = Field(
-        description="current, prior:<index>, or an exact projected user-source ID.",
+        description="current, prior:<index>, or projected user-source ID.",
     )
     source_quote: Description = Field(
-        description="Verbatim restriction text from source_id (whitespace may differ), not a paraphrase or "
-        "approval proposal. current refers to the actual user message; exclude work steps.",
+        description="Verbatim restriction from source_id (no paraphrases or work steps).",
     )
     scope: Literal["session", "objective", "turn"] = Field(
-        description="New limits from selected_proposal or unverified sources use turn. "
-        "Objective/session scope needs a direct user source or a current direct "
-        "scope_source_quote. Do not redeclare unchanged retained restrictions.",
+        description="turn for proposal/unverified limits; objective/session needs direct user source or scope_source_quote.",
     )
     scope_source_quote: Description | None = Field(
         default=None,
-        description="Optional exact quote from the declared direct user source. Widening a "
-        "recorded lifetime, reinstating a retired restriction, or applying a historical "
-        "restriction to a successor requires a current direct user quote.",
+        description="Optional exact current direct user quote (required when widening/reinstating a limit).",
     )
 
 
 class SetUserConstraints(Record):
     kind: Literal["set_user_constraints"] = Field(
-        description="Record or correct restrictions, optionally with goal and work changes.",
+        description="Record or retire source-quoted user restrictions.",
     )
     constraints: list[SourceRestriction] = Field(default_factory=list, max_length=16)
     retired_constraint_ids: list[Identifier] = Field(default_factory=list, max_length=32)
     retirement_quote: Description | None = Field(
-        default=None, description="Optional exact current user quote; use retirement_reason for self-correction.",
+        default=None, description="Optional exact current user quote.",
     )
     retirement_reason: RetirementReason | None = Field(
         default=None,
-        description="Leave blank or null when no reason applies. Without a verified quote, "
-        "retirement requires a nonblank reason explaining why the listed restrictions were "
-        "misinterpreted, expired, or superseded. "
-        "You judge applicability from user history; preserve independent user limits. "
-        "This repairs planning state, not execution policy or tool approvals.",
+        description="Required when retiring without a verified quote: why the restriction is mistaken, expired, or superseded.",
     )
 
 

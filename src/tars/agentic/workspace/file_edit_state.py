@@ -32,6 +32,18 @@ _LOCKS = WeakValueDictionary()
 _LOCK_GUARD = threading.Lock()
 
 
+def _default_create_mode() -> int:
+    if os.name == "nt":
+        return 0o666
+    with _LOCK_GUARD:
+        current_umask = os.umask(0o022)
+        os.umask(current_umask)
+    return 0o666 & ~current_umask
+
+
+_CREATE_FILE_MODE = _default_create_mode()
+
+
 @contextmanager
 def lock_edit_paths(paths):
     with _LOCK_GUARD:
@@ -119,6 +131,11 @@ def create_file(path, content):
             staged_path = Path(staged.name)
             staged.write(content)
             staged.flush()
+            if os.name != "nt":
+                if hasattr(os, "fchmod"):
+                    os.fchmod(staged.fileno(), _CREATE_FILE_MODE)
+                else:
+                    os.chmod(staged_path, _CREATE_FILE_MODE)
             if os.name == "nt":
                 # Windows cannot hard-link a file that is still open.
                 staged.close()

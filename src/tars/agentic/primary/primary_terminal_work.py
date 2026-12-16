@@ -19,9 +19,7 @@ class CriterionObservation(Record):
     evidence_kind: Literal["observation", "answer"] = "observation"
     source_call_ids: list[Identifier] = Field(
         max_length=16,
-        description="Receipts that prove the criterion, not just an upstream step. "
-        "For Shell, cite the successful call, not a failed predecessor. "
-        "Use [] with evidence_kind=answer only when the final answer delivers this criterion.",
+        description="Successful outcome call IDs for observation, or [] when evidence_kind=answer.",
     )
 
     @model_validator(mode="after")
@@ -34,8 +32,7 @@ class CriterionObservation(Record):
 
 class WorkCompletion(Record):
     node_id: Identifier | None = Field(
-        description="Use null for the active step at expected_revision. Supply an exact node ID "
-        "only to complete a different step or the root.",
+        description="Null for the active step at expected_revision, or an exact node ID.",
     )
     reason: Description
     observations: list[CriterionObservation] = Field(min_length=1, max_length=16)
@@ -47,8 +44,7 @@ class CreateNextWork(Record):
     outcome: Description
     criteria: list[ToolCriterion] = Field(
         min_length=1, max_length=16,
-        description="At least one concrete acceptance criterion for new work. "
-        "Use next_work=null, not an empty placeholder, when no next step is selected.",
+        description="Concrete acceptance criteria (use next_work=null if no next step).",
     )
 
 
@@ -62,18 +58,15 @@ NextWork = Annotated[CreateNextWork | SelectNextWork, Field(discriminator="kind"
 
 class TerminalWorkSelection(Record):
     expected_revision: int = Field(
-        ge=0, strict=True, description="For work changes, use the same committed revision as "
-        "constraint_selection. Ignored when completions=[] and next_work=null.",
+        ge=0, strict=True, description="Committed revision (matches constraint_selection; ignored on no-op).",
     )
     completions: list[WorkCompletion] = Field(
         default_factory=list, max_length=MAX_WORK_COMPLETIONS,
-        description="Only milestones completed by the cited observations. "
-        "An empty list with next_work=null leaves work unchanged.",
+        description="Evidence-backed milestone completions (children before parents).",
     )
     next_work: NextWork | None = Field(
         default=None,
-        description="Select real remaining work, or null to leave completed work settled. "
-        "No dummy successor is needed to complete the current request.",
+        description="Next remaining step to focus, or null to leave work settled.",
     )
 
 

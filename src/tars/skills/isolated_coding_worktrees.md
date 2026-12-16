@@ -1,7 +1,7 @@
 ---
 name: isolated_coding_worktrees
 trigger: concurrent coding agents, coding worktree, agent branch, parallel coding, isolated branch
-description: Use when delegating concurrent coding work or explaining TARS task-branch isolation.
+description: Coordinating parallel coding subagents or task-branch worktrees. Not for single-agent work.
 ---
 
 # Isolated coding worktrees

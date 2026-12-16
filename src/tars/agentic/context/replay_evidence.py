@@ -434,9 +434,15 @@ def _record_current_tool_evidence_and_checkpoint(
         read_metadata = {} if nonexecuted else _read_range_metadata(
             fn_name, fn_args, cwd, _file_safety._resolve_path,
         )
-        local_file = (turn_scratch(state).get("_local_file_reads_by_call") or {}).pop(str(tc_id), None)
+        scratch = turn_scratch(state)
+        local_file = (scratch.get("_local_file_reads_by_call") or {}).pop(str(tc_id), None)
+        fingerprint = (scratch.get("_local_file_fingerprints_by_call") or {}).pop(str(tc_id), None)
         if local_file and local_file == read_metadata.get("read_path"):
             read_metadata["read_is_local_file"] = True
+            if isinstance(fingerprint, tuple) and len(fingerprint) == 3:
+                read_metadata["read_file_mtime_ns"] = fingerprint[0]
+                read_metadata["read_file_size"] = fingerprint[1]
+                read_metadata["read_file_sha256"] = fingerprint[2]
         entry.update(read_metadata)
         if entry.get("read_path"):
             entry["read_coverage"] = read_coverage(output)

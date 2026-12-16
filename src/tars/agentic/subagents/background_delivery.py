@@ -64,10 +64,12 @@ def delivery_receipt(receipt):
     result.pop("output_tail", None)
     result.pop("output_truncated", None)
     result.pop("wake_reason", None)
+    result.pop("activity", None)
     if result.get("status") == "running":
         result.pop("elapsed_seconds", None)
         result.pop("hint", None)
         result.pop("wait_timed_out", None)
+        result.pop("progress_revision", None)
     if "exploration" in result:
         result.pop("result", None)
     return result
@@ -91,6 +93,7 @@ def _sync_delivery_scope(state: dict[str, Any]) -> None:
         ):
             state.pop(key, None)
     state.pop('_accepted_background_receipts', None)
+    state.pop('_observed_background_progress_revision', None)
     state.pop('_pending_background_delivery', None)
     state['_background_delivery_scope'] = scope
 

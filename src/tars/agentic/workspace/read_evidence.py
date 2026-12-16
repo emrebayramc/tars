@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -114,6 +115,33 @@ def invalidates_evidence(entry: dict[str, Any]) -> bool:
     )
 
 
+def _local_file_unchanged_since_read(read: dict[str, Any]) -> bool:
+    if read.get("read_is_local_file") is not True:
+        return False
+    path_str = read.get("read_path")
+    recorded_sha = read.get("read_file_sha256")
+    if (
+        not isinstance(path_str, str) or not path_str
+        or not isinstance(recorded_sha, str) or not recorded_sha
+    ):
+        return False
+    target = Path(path_str)
+    try:
+        stat = target.stat()
+    except OSError:
+        return False
+    if (
+        read.get("read_file_mtime_ns") == stat.st_mtime_ns
+        and read.get("read_file_size") == stat.st_size
+    ):
+        return True
+    try:
+        actual_sha = hashlib.sha256(target.read_bytes()).hexdigest()
+    except OSError:
+        return False
+    return actual_sha == recorded_sha
+
+
 @dataclass
 class _Mutations:
     latest: int = -1
@@ -128,9 +156,12 @@ class _Mutations:
         else:
             self.unknown = index
 
-    def latest_for(self, read: dict[str, Any]) -> int:
+    def latest_for(self, read: dict[str, Any], *, file_unchanged: bool = False) -> int:
         if read.get("read_is_local_file") is True:
-            return max(self.unknown, self.by_path.get(read["read_path"], -1))
+            path_hit = self.by_path.get(read["read_path"], -1)
+            if file_unchanged:
+                return path_hit
+            return max(self.unknown, path_hit)
         return self.latest
 
 
@@ -161,7 +192,14 @@ def current_read_call_ids(state: dict[str, Any]) -> set[str]:
         if call_id in conflicts or not _read_revision_is_current(state, read):
             continue
         batch = by_batch.get(evidence_batch_key(read))
-        if mutations.latest_for(read) <= index and (batch is None or batch.latest_for(read) < 0):
+        needs_unknown_check = (
+            mutations.unknown > index or (batch is not None and batch.unknown >= 0)
+        )
+        file_unchanged = needs_unknown_check and _local_file_unchanged_since_read(read)
+        if (
+            mutations.latest_for(read, file_unchanged=file_unchanged) <= index
+            and (batch is None or batch.latest_for(read, file_unchanged=file_unchanged) < 0)
+        ):
             current.add(call_id)
     return current
 

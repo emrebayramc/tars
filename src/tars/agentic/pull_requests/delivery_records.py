@@ -18,10 +18,7 @@ class EvidenceHold(DeliveryRecord):
     status: Literal["held", "resolved"]
     scope: Literal["case", "root"] = Field(
         default="case",
-        description="case blocks only this evidence path. root means all remaining "
-        "authorized work depends on this prerequisite; explain why alternatives and "
-        "independent work cannot advance in coverage. Missing evidence in a checked "
-        "source alone does not establish a root blocker.",
+        description="case blocks one path; root blocks all remaining authorized work.",
     )
     required_observation: str
     sources_checked: list[str]
@@ -45,49 +42,28 @@ class ProgressCount(DeliveryRecord):
 
 class DecisionOutcome(DeliveryRecord):
     changes_decision: bool = Field(
-        description="Whether this result advances a root criterion, resolves a prerequisite, "
-        "rules out a viable approach, or changes the delivery decision. Independent holds "
-        "may remain. More precise measurements alone do not change the decision.",
+        description="True if this result advances a root criterion, resolves a prerequisite, or changes delivery.",
     )
     decision: str = Field(
-        description="The resulting root decision. Repeat current_decision exactly when "
-        "changes_decision is false; state the new decision when true.",
+        description="Resulting root decision (repeat current_decision when changes_decision is false).",
     )
 
 
 class DecisionImpact(DeliveryRecord):
-    root_criterion_id: str = Field(
-        description="An existing acceptance criterion ID on the focused root objective.",
-    )
-    decision_at_stake: str = Field(
-        description="The unmet user requirement and delivery decision this action could change. "
-        "A broader sample for an already met criterion is not itself an acceptance gap.",
-    )
-    if_supports: DecisionOutcome = Field(
-        description="Root decision after a favorable result, accounting for remaining holds.",
-    )
-    if_not: DecisionOutcome = Field(
-        description="Root decision after an unfavorable result. If neither branch "
-        "changes the current decision, do not propose this action.",
-    )
+    root_criterion_id: str = Field(description="Existing criterion ID on the focused root.")
+    decision_at_stake: str = Field(description="Unmet requirement and decision this action could change.")
+    if_supports: DecisionOutcome = Field(description="Root decision on a favorable result.")
+    if_not: DecisionOutcome = Field(description="Root decision on an unfavorable result.")
 
 
 class DeliveryAssessment(DeliveryRecord):
     deliverable: str
     status: Literal["in_progress", "delivered", "blocked", "not_applicable"]
-    remaining: str = Field(
-        description="Unmet requirements of the requested deliverable. "
-        "Put optional coverage and release caveats in the answer, not here."
-    )
-    current_decision: str = Field(
-        description="Cumulative root-level decision supported so far, including a "
-        "provisional no-go or exact unresolved acceptance gap; update after new evidence.",
-    )
+    remaining: str = Field(description="Unmet requirements (put optional caveats in answer).")
+    current_decision: str = Field(description="Cumulative root decision supported so far.")
     next_action_impact: DecisionImpact | None = Field(
         default=None,
-        description="Required for executable work on this goal; null when no such "
-        "next action is proposed. Identify concrete progress on a root acceptance "
-        "gap, not just another measurement.",
+        description="Required for executable next work on this goal; null otherwise.",
     )
     holds: list[EvidenceHold] = Field(default_factory=list)
     working_context: list[WorkingContext] = Field(default_factory=list)

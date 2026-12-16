@@ -18,6 +18,15 @@ _NETWORK_COMMANDS = frozenset({
 _CURL_WORD = re.compile(r"(?<![\w.-])curl(?:\.exe)?(?![\w.-])", re.IGNORECASE)
 _CURL_SHORT_CREDENTIAL = re.compile(r"-[#012346aBfgGiIjJklLMnNOpqRsSvVZ]*([buU])")
 _CURL_AUTH_OPTIONS = {"--user", "--proxy-user", "--oauth2-bearer"}
+_SENSITIVE_SHELL_VAR_RE = re.compile(
+    r"\$\{?[A-Za-z_][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD)?|AUTH|COOKIE|CRED(?:ENTIAL)?|BEARER|PAT)[A-Za-z0-9_]*\}?",
+    re.IGNORECASE,
+)
+_SECRET_FILE_REF_RE = re.compile(
+    r"(?:^|[\s/'\"=])(?:\.env(?!\.(?:example|sample|template)\b)(?:\.[^\s'\";&|]+)?|"
+    r"\.keys|\.secrets|\.netrc|credentials(?:\.[A-Za-z0-9]+)?)(?:$|[\s'\"`;&|])",
+    re.IGNORECASE,
+)
 
 
 def _shell_segments(command: str, *, separators: str = ";&|\n") -> list[tuple[list[str], str]]:
@@ -200,7 +209,7 @@ def _request_shape(arguments: list[str]) -> tuple[str, bool]:
     )
 
 
-def _credential_source(command: str) -> str:
+def _credential_source(command: str, *, external: bool = False) -> str:
     lowered = command.lower()
     if "cookie:" in lowered or "--cookie" in lowered:
         return "inline_cookie_header"
@@ -208,7 +217,9 @@ def _credential_source(command: str) -> str:
         return "inline_authorization_header"
     if source := curl_credential_source(command):
         return source
-    if "$" in command:
+    if external and "$" in command:
+        return "environment_or_shell_reference"
+    if _SENSITIVE_SHELL_VAR_RE.search(command) or _SECRET_FILE_REF_RE.search(command):
         return "environment_or_shell_reference"
     return "none_detected"
 
@@ -338,7 +349,7 @@ def record_external_invocation_evidence(
     external_command = _external_command_segment(command)
     external = bool(external_command)
     endpoint = _request_endpoint(external_command) if external else ""
-    credential_source = _credential_source(command)
+    credential_source = _credential_source(command, external=external)
     if not (external or credential_source != "none_detected"):
         return None
     endpoint = endpoint or ("external endpoint unavailable" if external else "local shell command")

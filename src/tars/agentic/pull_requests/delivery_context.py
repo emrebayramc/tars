@@ -12,19 +12,9 @@ from tars.agentic.pull_requests.delivery_records import (
 
 
 def delivery_assessment_schema():
-    from tars.agentic.objective.objective_tool_contract import _schema
+    from tars.agentic.primary.primary_terminal_constraints import nullable_record_schema
 
-    def strict(value):
-        if isinstance(value, list):
-            return [strict(item) for item in value]
-        if not isinstance(value, dict):
-            return value
-        result = {key: strict(item) for key, item in value.items()}
-        if result.get("type") == "object":
-            result["required"] = list(result["properties"])
-        return result
-
-    return {"anyOf": [strict(_schema(DeliveryAssessment)), {"type": "null"}]}
+    return nullable_record_schema(DeliveryAssessment)
 
 
 def _assessment_summary(assessment):
