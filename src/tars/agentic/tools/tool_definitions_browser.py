@@ -130,7 +130,7 @@ BROWSER_TOOL_DEFINITIONS = [
     _browser_tool(
         "browser_screenshot",
         "Capture a screenshot of the current browser page, save it under .tars/browser-screenshots, "
-        "and return the path plus page snapshot.",
+        "and return the path, model-visible screenshot image, and page snapshot.",
         {"full_page": {"type": "boolean", "description": "Capture the full page instead of the viewport"}},
     ),
     _browser_tool(
