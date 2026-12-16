@@ -439,10 +439,9 @@ def _record_current_tool_evidence_and_checkpoint(
         fingerprint = (scratch.get("_local_file_fingerprints_by_call") or {}).pop(str(tc_id), None)
         if local_file and local_file == read_metadata.get("read_path"):
             read_metadata["read_is_local_file"] = True
-            if isinstance(fingerprint, tuple) and len(fingerprint) == 3:
-                read_metadata["read_file_mtime_ns"] = fingerprint[0]
-                read_metadata["read_file_size"] = fingerprint[1]
-                read_metadata["read_file_sha256"] = fingerprint[2]
+            if isinstance(fingerprint, tuple) and len(fingerprint) == 2:
+                read_metadata["read_file_size"] = fingerprint[0]
+                read_metadata["read_file_sha256"] = fingerprint[1]
         entry.update(read_metadata)
         if entry.get("read_path"):
             entry["read_coverage"] = read_coverage(output)

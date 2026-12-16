@@ -32,7 +32,10 @@ class ToolCriterion(Record):
     description: Description
     evidence_kind: Literal["observation", "answer"] = Field(
         default="observation",
-        description="answer only when the final answer delivers the criterion; workspace/external work uses observation.",
+        description=(
+            "answer only when the final answer delivers the criterion; "
+            "workspace/external work uses observation."
+        ),
     )
 
 
@@ -95,7 +98,10 @@ class SourceRestriction(Record):
         description="Verbatim restriction from source_id (no paraphrases or work steps).",
     )
     scope: Literal["session", "objective", "turn"] = Field(
-        description="turn for proposal/unverified limits; objective/session needs direct user source or scope_source_quote.",
+        description=(
+            "turn for proposal/unverified limits; objective/session needs direct user "
+            "source or scope_source_quote."
+        ),
     )
     scope_source_quote: Description | None = Field(
         default=None,
@@ -114,7 +120,10 @@ class SetUserConstraints(Record):
     )
     retirement_reason: RetirementReason | None = Field(
         default=None,
-        description="Required when retiring without a verified quote: why the restriction is mistaken, expired, or superseded.",
+        description=(
+            "Required when retiring without a verified quote: why the restriction is "
+            "mistaken, expired, or superseded."
+        ),
     )
 
 

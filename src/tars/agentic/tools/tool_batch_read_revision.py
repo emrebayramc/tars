@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -12,15 +14,28 @@ _PATH_SCOPED_MUTATIONS = {"Write", "MultiFileBulkStrReplace", "Delete"}
 _MAX_FINGERPRINT_BYTES = 2 * 1024 * 1024
 
 
-def _file_fingerprint(path: Path) -> tuple[int, int, str] | None:
+def _stat_version(st: os.stat_result) -> tuple[int, int, int, int, int]:
+    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+def _file_fingerprint(path: Path) -> tuple[int, str] | None:
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
     try:
-        stat = path.stat()
-        if stat.st_size > _MAX_FINGERPRINT_BYTES:
-            return None
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        fd = os.open(str(path), flags)
     except OSError:
         return None
-    return (stat.st_mtime_ns, stat.st_size, digest)
+    try:
+        with os.fdopen(fd, "rb") as fh:
+            before = os.fstat(fh.fileno())
+            if not stat.S_ISREG(before.st_mode) or before.st_size > _MAX_FINGERPRINT_BYTES:
+                return None
+            data = fh.read(before.st_size + 1)
+            after = os.fstat(fh.fileno())
+    except OSError:
+        return None
+    if len(data) != before.st_size or _stat_version(before) != _stat_version(after):
+        return None
+    return (before.st_size, hashlib.sha256(data).hexdigest())
 
 
 def capture_mutation_paths(batch, cwd: str, state: dict[str, Any]) -> None:

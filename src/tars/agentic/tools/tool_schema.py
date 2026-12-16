@@ -225,6 +225,23 @@ def _tool_schema_pack_for_name(name: str) -> str | None:
     return None
 
 
+def _default_enabled_packs(state: dict[str, Any] | None) -> set[str]:
+    if not isinstance(state, dict):
+        return set()
+    profile = _tool_schema_profile_for_state(state)
+    if profile == "full":
+        return set(_TOOL_PACK_CATALOG)
+    if profile == "core":
+        return {"editing", "planning"}
+    from tars.agentic.primary.primary_turn_scope import primary_scope_for_state
+
+    primary = primary_scope_for_state(state)
+    if not primary:
+        return {"editing", "planning"}
+    execute_mode = str(state.get("_mode") or state.get("chat_mode") or "execute") == "execute"
+    return {"editing"} if execute_mode else set()
+
+
 def _exec_request_tool_pack(pack_name: str, state: dict[str, Any] | None) -> str:
     if _tool_schema_profile_for_state(state or {}) == "core":
         return (
@@ -237,8 +254,12 @@ def _exec_request_tool_pack(pack_name: str, state: dict[str, Any] | None) -> str
         available = ", ".join(sorted(_TOOL_PACK_CATALOG))
         return f"ERROR: unknown tool pack '{pack_name}'. Available packs: {available}."
     enabled = _requested_tool_packs(state or {})
+    default_enabled = _default_enabled_packs(state)
     requested_packs = list(_TOOL_PACK_CATALOG) if requested == "all" else [requested]
-    added = [pack for pack in requested_packs if pack not in enabled]
+    added = [
+        pack for pack in requested_packs
+        if pack not in enabled and pack not in default_enabled
+    ]
     if not added:
         enabled_list = ", ".join(requested_packs)
         return (
@@ -499,7 +520,7 @@ def _tools_for_state(state: dict[str, Any]) -> list[dict[str, Any]]:
             and str(tool.get("name") or "") != "RequestToolPack"
         ]
     else:
-        execute_mode = str(state.get("_mode") or "execute") == "execute"
+        execute_mode = str(state.get("_mode") or state.get("chat_mode") or "execute") == "execute"
         optional = (
             (_OPTIONAL_SCHEMA_TOOLS - _EDITING_TOOLS if execute_mode else _OPTIONAL_SCHEMA_TOOLS)
             if primary

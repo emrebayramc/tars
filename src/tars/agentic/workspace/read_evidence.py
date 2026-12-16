@@ -1,11 +1,14 @@
 """Read range and revision evidence for tool replay and verification."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import hashlib
+import os
+import stat
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from tars.agentic.tools.tool_batch_read_revision import _MAX_FINGERPRINT_BYTES
 from tars.agentic.tools.tool_mutation import MUTATING_TOOLS
 from tars.agentic.workspace.read_dedup import path_revision
 
@@ -119,27 +122,36 @@ def _local_file_unchanged_since_read(read: dict[str, Any]) -> bool:
     if read.get("read_is_local_file") is not True:
         return False
     path_str = read.get("read_path")
+    recorded_size = read.get("read_file_size")
     recorded_sha = read.get("read_file_sha256")
     if (
         not isinstance(path_str, str) or not path_str
+        or type(recorded_size) is not int or recorded_size < 0
+        or recorded_size > _MAX_FINGERPRINT_BYTES
         or not isinstance(recorded_sha, str) or not recorded_sha
     ):
         return False
-    target = Path(path_str)
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
     try:
-        stat = target.stat()
+        fd = os.open(path_str, flags)
+    except OSError:
+        return False
+    try:
+        with os.fdopen(fd, "rb") as fh:
+            before = os.fstat(fh.fileno())
+            if not stat.S_ISREG(before.st_mode) or before.st_size != recorded_size:
+                return False
+            data = fh.read(recorded_size + 1)
+            after = os.fstat(fh.fileno())
     except OSError:
         return False
     if (
-        read.get("read_file_mtime_ns") == stat.st_mtime_ns
-        and read.get("read_file_size") == stat.st_size
+        len(data) != recorded_size
+        or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+        != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)
     ):
-        return True
-    try:
-        actual_sha = hashlib.sha256(target.read_bytes()).hexdigest()
-    except OSError:
         return False
-    return actual_sha == recorded_sha
+    return hashlib.sha256(data).hexdigest() == recorded_sha
 
 
 @dataclass
@@ -192,10 +204,12 @@ def current_read_call_ids(state: dict[str, Any]) -> set[str]:
         if call_id in conflicts or not _read_revision_is_current(state, read):
             continue
         batch = by_batch.get(evidence_batch_key(read))
-        needs_unknown_check = (
-            mutations.unknown > index or (batch is not None and batch.unknown >= 0)
+        same_batch_unknown = batch is not None and batch.unknown >= 0
+        file_unchanged = (
+            mutations.unknown > index
+            and not same_batch_unknown
+            and _local_file_unchanged_since_read(read)
         )
-        file_unchanged = needs_unknown_check and _local_file_unchanged_since_read(read)
         if (
             mutations.latest_for(read, file_unchanged=file_unchanged) <= index
             and (batch is None or batch.latest_for(read, file_unchanged=file_unchanged) < 0)

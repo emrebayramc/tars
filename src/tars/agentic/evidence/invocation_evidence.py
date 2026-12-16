@@ -19,12 +19,14 @@ _CURL_WORD = re.compile(r"(?<![\w.-])curl(?:\.exe)?(?![\w.-])", re.IGNORECASE)
 _CURL_SHORT_CREDENTIAL = re.compile(r"-[#012346aBfgGiIjJklLMnNOpqRsSvVZ]*([buU])")
 _CURL_AUTH_OPTIONS = {"--user", "--proxy-user", "--oauth2-bearer"}
 _SENSITIVE_SHELL_VAR_RE = re.compile(
-    r"\$\{?[A-Za-z_][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD)?|AUTH|COOKIE|CRED(?:ENTIAL)?|BEARER|PAT)[A-Za-z0-9_]*\}?",
+    r"\$\{?(?=[A-Za-z_])[A-Za-z0-9_]*"
+    r"(?:KEY|TOKEN|SECRET|PASS(?:WORD)?|AUTH|COOKIE|CRED(?:ENTIAL)?|BEARER|PAT)"
+    r"[A-Za-z0-9_]*\}?",
     re.IGNORECASE,
 )
 _SECRET_FILE_REF_RE = re.compile(
-    r"(?:^|[\s/'\"=])(?:\.env(?!\.(?:example|sample|template)\b)(?:\.[^\s'\";&|]+)?|"
-    r"\.keys|\.secrets|\.netrc|credentials(?:\.[A-Za-z0-9]+)?)(?:$|[\s'\"`;&|])",
+    r"(?:^|[\s/'\"=<`])(?:\.env(?!\.(?:example|sample|template)\b)(?:\.[^\s'\");&|]+)?|"
+    r"\.keys|\.secrets|\.netrc|credentials(?:\.[A-Za-z0-9]+)?)(?:$|[\s'\"`);&|])",
     re.IGNORECASE,
 )
 
@@ -209,6 +211,16 @@ def _request_shape(arguments: list[str]) -> tuple[str, bool]:
     )
 
 
+def _has_network_command(command: str) -> bool:
+    for segment, _ in _shell_segments(command.partition("<<")[0], separators=";&|()\n"):
+        head = _command_head(segment)
+        if head < len(segment):
+            exe = segment[head].rsplit("/", 1)[-1].lower()
+            if exe in _NETWORK_COMMANDS or exe.removesuffix(".exe") in _NETWORK_COMMANDS:
+                return True
+    return False
+
+
 def _credential_source(command: str, *, external: bool = False) -> str:
     lowered = command.lower()
     if "cookie:" in lowered or "--cookie" in lowered:
@@ -217,7 +229,7 @@ def _credential_source(command: str, *, external: bool = False) -> str:
         return "inline_authorization_header"
     if source := curl_credential_source(command):
         return source
-    if external and "$" in command:
+    if (external or _has_network_command(command)) and "$" in command:
         return "environment_or_shell_reference"
     if _SENSITIVE_SHELL_VAR_RE.search(command) or _SECRET_FILE_REF_RE.search(command):
         return "environment_or_shell_reference"

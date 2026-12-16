@@ -1,239 +1,27 @@
+"""Interactive and one-shot terminal client for TARS."""
 from __future__ import annotations
 
-import http.client
-import json
 import os
 import secrets
 import sys
 import traceback
-import urllib.parse
-import urllib.request
 import uuid
 from typing import Any
 
 import httpx
 from rich.console import Console
 
+from tars.chat_modes import AUTO_CHAT_MODE, normalize_chat_mode, resolve_chat_mode
+from tars.text_mode_client import (
+    fetch_session_approval,
+    server_reachable,
+    server_url,
+    stream_turn,
+)
 from tars.utils import normalize
 
-_DEFAULT_SERVER = "http://127.0.0.1:8787"
 _VALID_MODES = ("auto", "execute", "plan", "investigate")
 _CLI_DECISIONS = {"/approve": "approve", "/reject": "reject"}
-
-
-def _server_url() -> str:
-    return (os.environ.get("TARS_SERVER_URL") or _DEFAULT_SERVER).rstrip("/")
-
-
-def _http_turn_timeout_seconds() -> float:
-    """Must exceed server _turn_timeout_seconds (default 1800) so the client does not abort first."""
-    raw = (os.environ.get("TARS_TURN_TIMEOUT") or "").strip()
-    if raw.isdigit():
-        return float(int(raw) + 120)
-    return 1920.0
-
-
-def _auth_headers() -> dict[str, str]:
-    api_key = (os.environ.get("TARS_API_KEY") or "").strip()
-    if api_key:
-        return {"Authorization": f"Bearer {api_key}"}
-    return {}
-
-
-def _server_reachable(base_url: str) -> bool:
-    try:
-        req = urllib.request.Request(f"{base_url}/api/health", method="GET")
-        with urllib.request.urlopen(req, timeout=2) as resp:
-            return resp.status == 200
-    except (OSError, http.client.HTTPException):
-        return False
-
-
-def _cancel_remote_turn(base_url: str, session_id: str | None) -> None:
-    if not session_id:
-        return
-    try:
-        with httpx.Client(timeout=5.0) as client:
-            client.post(
-                f"{base_url}/api/sessions/{urllib.parse.quote(session_id)}/cancel",
-                headers=_auth_headers(),
-            )
-    except httpx.HTTPError:
-        return
-
-
-def _fetch_pending_approval(base_url: str, session_id: str, workspace_dir: str) -> dict | None:
-    try:
-        with httpx.Client(timeout=5.0) as client:
-            resp = client.get(
-                f"{base_url}/api/state",
-                params={"session_id": session_id, "workspace_dir": workspace_dir},
-                headers=_auth_headers(),
-            )
-            if resp.status_code != 200:
-                return None
-            data = resp.json()
-    except (httpx.HTTPError, ValueError):
-        return None
-    for msg in reversed(data.get("history") or []):
-        if not isinstance(msg, dict) or msg.get("role") != "assistant":
-            continue
-        extras = msg.get("extras") or {}
-        kind = extras.get("approval")
-        uid = msg.get("turn_uid")
-        if kind in {"plan", "tool"} and isinstance(uid, str) and uid:
-            return {"kind": kind, "target": uid}
-        return None
-    return None
-
-
-def _iter_sse_events(response: httpx.Response):
-    event_name = "message"
-    data_lines: list[str] = []
-    for raw_line in response.iter_lines():
-        line = raw_line.rstrip("\r")
-        if not line:
-            if data_lines:
-                yield event_name, "\n".join(data_lines)
-                event_name = "message"
-                data_lines = []
-            continue
-        if line.startswith(":"):
-            continue
-        if line.startswith("event:"):
-            event_name = line[6:].strip()
-        elif line.startswith("data:"):
-            data_lines.append(line[5:].lstrip(" "))
-    if data_lines:
-        yield event_name, "\n".join(data_lines)
-
-
-def _format_http_error_body(body: str) -> str:
-    try:
-        parsed = json.loads(body)
-    except ValueError:
-        return body.strip()[:500]
-    if isinstance(parsed, dict):
-        for key in ("assistant_text", "message", "error", "detail"):
-            val = parsed.get(key)
-            if isinstance(val, str) and val.strip():
-                return val.strip()
-    return body.strip()[:500]
-
-
-def _stream_turn(
-    console: Console,
-    *,
-    base_url: str,
-    user_text: str,
-    session_id: str | None,
-    workspace_dir: str,
-    mode: str = "auto",
-    approval: dict | None = None,
-) -> tuple[dict[str, Any], bool]:
-    """Stream one turn over POST /api/chat/stream, rendering live progress.
-
-    Returns (result_payload, had_error).
-    """
-    form_data: dict[str, str] = {
-        "message": "" if approval is not None else user_text,
-        "workspace_dir": os.path.abspath(workspace_dir),
-        "session_id": session_id or "",
-        "mode": mode,
-    }
-    if approval is not None:
-        form_data["approval"] = json.dumps(approval)
-
-    active_sid = session_id
-    had_new_session = not bool(session_id)
-    commentary_id: str | None = None
-    commentary_open = False
-    final_payload: dict[str, Any] = {}
-    had_error = False
-
-    def _close_commentary() -> None:
-        nonlocal commentary_open
-        if commentary_open:
-            sys.stdout.write("\n")
-            sys.stdout.flush()
-            commentary_open = False
-
-    timeout = httpx.Timeout(connect=10.0, read=_http_turn_timeout_seconds(), write=30.0, pool=10.0)
-    try:
-        with httpx.Client(timeout=timeout) as client:
-            with client.stream(
-                "POST",
-                f"{base_url}/api/chat/stream",
-                data=form_data,
-                headers=_auth_headers(),
-            ) as resp:
-                if resp.status_code >= 400:
-                    body = resp.read().decode(errors="replace")
-                    console.print(
-                        f"[red]Server error ({resp.status_code}):[/red] ",
-                        end="",
-                    )
-                    console.print(_format_http_error_body(body), markup=False, highlight=False)
-                    return {"session_id": active_sid}, True
-
-                for event, raw_data in _iter_sse_events(resp):
-                    try:
-                        payload = json.loads(raw_data)
-                    except ValueError:
-                        continue
-                    if not isinstance(payload, dict):
-                        continue
-
-                    if event == "turn_accepted":
-                        sid = payload.get("session_id")
-                        if isinstance(sid, str) and sid:
-                            active_sid = sid
-                            if had_new_session:
-                                console.print(f"[dim]Session: {sid}[/dim]")
-                                had_new_session = False
-                    elif event == "progress":
-                        line = str(payload.get("text") or "").strip()
-                        if not line or line.startswith("Thinking •") or (
-                            commentary_open and line.startswith("Thinking")
-                        ):
-                            continue
-                        _close_commentary()
-                        console.print(f"  ▸ {line}", style="dim", markup=False, highlight=False)
-                    elif event == "commentary":
-                        cid = str(payload.get("id") or "")
-                        delta = str(payload.get("delta") or "")
-                        if delta:
-                            if cid != commentary_id:
-                                _close_commentary()
-                                commentary_id = cid
-                                sys.stdout.write("  ")
-                            sys.stdout.write(delta)
-                            sys.stdout.flush()
-                            commentary_open = True
-                    elif event == "error":
-                        _close_commentary()
-                        text = str(payload.get("text") or "Turn failed.")
-                        console.print("[red]Error:[/red] ", end="")
-                        console.print(text, markup=False, highlight=False)
-                        final_payload = {**payload, "session_id": active_sid}
-                        had_error = True
-                    elif event == "done":
-                        _close_commentary()
-                        sid = payload.get("session_id")
-                        if isinstance(sid, str) and sid:
-                            active_sid = sid
-                        final_payload = {**payload, "session_id": active_sid}
-    except KeyboardInterrupt:
-        _close_commentary()
-        _cancel_remote_turn(base_url, active_sid)
-        console.print("\n[yellow]Turn cancelled.[/yellow]")
-        return {"session_id": active_sid, "cancelled": True}, True
-    finally:
-        _close_commentary()
-
-    if "session_id" not in final_payload and active_sid:
-        final_payload["session_id"] = active_sid
-    return final_payload, had_error
 
 
 def _cli_approval(text: str, pending: dict | None) -> dict | None:
@@ -246,6 +34,31 @@ def _cli_approval(text: str, pending: dict | None) -> dict | None:
     return {**pending, "decision": decision}
 
 
+def _print_questions(console: Console, questions: Any) -> None:
+    if not isinstance(questions, list) or not questions:
+        return
+    for idx, q in enumerate(questions, 1):
+        if not isinstance(q, dict):
+            continue
+        prompt = str(q.get("question") or q.get("prompt") or "").strip()
+        if prompt:
+            console.print(f"[cyan]Q{idx}:[/cyan] ", end="")
+            console.print(prompt, markup=False, highlight=False)
+        options = q.get("options")
+        if isinstance(options, list):
+            for opt in options:
+                if not isinstance(opt, dict):
+                    continue
+                opt_id = str(opt.get("id") or "").strip()
+                label = str(opt.get("label") or opt.get("text") or "").strip()
+                if opt_id and label and opt_id.lower() != label.lower():
+                    line = f"  - {opt_id}: {label}"
+                else:
+                    line = f"  - {label or opt_id}"
+                if line.strip() != "-":
+                    console.print(line, style="dim", markup=False, highlight=False)
+
+
 def _print_reply(console: Console, text: str, reply: dict) -> dict | None:
     uid = reply.get("turn_uid")
     kind = reply.get("approval")
@@ -255,15 +68,41 @@ def _print_reply(console: Console, text: str, reply: dict) -> dict | None:
         return {"kind": kind, "target": uid}
     if text:
         console.print(text, markup=False, highlight=False, emoji=False)
-    questions = reply.get("questions")
-    if isinstance(questions, list) and questions:
-        for idx, q in enumerate(questions, 1):
-            if isinstance(q, dict):
-                prompt = str(q.get("question") or q.get("prompt") or "").strip()
-                if prompt:
-                    console.print(f"[cyan]Q{idx}:[/cyan] ", end="")
-                    console.print(prompt, markup=False, highlight=False)
+    _print_questions(console, reply.get("questions"))
     return None
+
+
+def _print_recent_context(console: Console, history: list[dict[str, Any]]) -> None:
+    pairs: list[tuple[str, str]] = []
+    pending_user: str | None = None
+    for entry in reversed(history):
+        if not isinstance(entry, dict):
+            continue
+        role = entry.get("role")
+        content = " ".join(str(entry.get("content") or "").split())[:100]
+        if not content:
+            continue
+        if role == "assistant":
+            if pending_user is None:
+                pairs.append(("", content))
+            else:
+                pairs.append((pending_user, content))
+                pending_user = None
+        elif role == "user" and pending_user is None:
+            pending_user = content
+        if len(pairs) >= 3:
+            break
+    if pending_user is not None and len(pairs) < 3:
+        pairs.append((pending_user, ""))
+    if not pairs:
+        return
+    pairs.reverse()
+    console.print("\nContext", style="dim", markup=False, highlight=False)
+    for user_line, asst_line in pairs:
+        if user_line:
+            console.print(f"U: {user_line}", style="dim", markup=False, highlight=False)
+        if asst_line:
+            console.print(f"A: {asst_line}", style="dim", markup=False, highlight=False)
 
 
 def _print_help(console: Console) -> None:
@@ -312,6 +151,19 @@ def _enable_readline() -> None:
         return
 
 
+def _validate_mode(console: Console, mode: str) -> str:
+    normalized = (mode or "").strip().lower()
+    if normalized not in _VALID_MODES:
+        console.print("[red]Invalid mode:[/red] ", end="")
+        console.print(
+            f"{mode!r}. Valid: {', '.join(_VALID_MODES)}",
+            markup=False,
+            highlight=False,
+        )
+        raise SystemExit(1)
+    return normalized
+
+
 def _handle_slash_command(
     console: Console,
     text: str,
@@ -331,20 +183,29 @@ def _handle_slash_command(
     if cmd in {"/exit", "/quit"}:
         raise SystemExit(0)
     if cmd == "/session":
-        console.print(f"Session: {session_id or '(not started yet)'}")
-        console.print(f"Workspace: {os.path.abspath(working_dir)}")
-        console.print(f"Mode: {mode}")
+        console.print(f"Session: {session_id or '(not started yet)'}", markup=False, highlight=False)
+        console.print(f"Workspace: {os.path.abspath(working_dir)}", markup=False, highlight=False)
+        console.print(f"Mode: {mode}", markup=False, highlight=False)
         return True, session_id, mode
     if cmd == "/new":
         console.print("[dim]Started a new session.[/dim]")
         return True, None, mode
     if cmd == "/mode":
         if not arg:
-            console.print(f"Current mode: {mode} (valid: {', '.join(_VALID_MODES)})")
+            console.print(
+                f"Current mode: {mode} (valid: {', '.join(_VALID_MODES)})",
+                markup=False,
+                highlight=False,
+            )
             return True, session_id, mode
         target = arg.lower()
         if target not in _VALID_MODES:
-            console.print(f"[red]Invalid mode '{arg}'.[/red] Valid: {', '.join(_VALID_MODES)}")
+            console.print("[red]Invalid mode:[/red] ", end="")
+            console.print(
+                f"{arg!r}. Valid: {', '.join(_VALID_MODES)}",
+                markup=False,
+                highlight=False,
+            )
             return True, session_id, mode
         console.print(f"[dim]Mode set to {target}.[/dim]")
         return True, session_id, target
@@ -365,13 +226,15 @@ def _run_client_mode(
 ) -> None:
     console = _make_console()
     abs_wd = os.path.abspath(working_dir)
-    if mode not in _VALID_MODES:
-        console.print(f"[red]Invalid mode '{mode}'.[/red] Valid: {', '.join(_VALID_MODES)}")
-        raise SystemExit(1)
+    mode = _validate_mode(console, mode)
 
-    pending_approval: dict | None = (
-        _fetch_pending_approval(base_url, session_id, abs_wd) if session_id else None
-    )
+    pending_approval: dict | None = None
+    if session_id:
+        pending_approval, session_err = fetch_session_approval(base_url, session_id, abs_wd)
+        if session_err:
+            console.print("[red]Error:[/red] ", end="")
+            console.print(session_err, markup=False, highlight=False)
+            raise SystemExit(1)
 
     if one_shot_message is not None:
         user_text = one_shot_message.strip()
@@ -383,29 +246,41 @@ def _run_client_mode(
         except ValueError as error:
             console.print(str(error), markup=False)
             raise SystemExit(1) from error
-        result, had_error = _stream_turn(
-            console,
-            base_url=base_url,
-            user_text=user_text,
-            session_id=session_id,
-            workspace_dir=abs_wd,
-            mode=mode,
-            approval=approval,
-        )
+        try:
+            result, had_error = stream_turn(
+                console,
+                base_url=base_url,
+                user_text=user_text,
+                session_id=session_id,
+                workspace_dir=abs_wd,
+                mode=mode,
+                approval=approval,
+            )
+        except httpx.ConnectError as exc:
+            console.print("[red]Connection lost:[/red] ", end="")
+            console.print(str(exc), markup=False, highlight=False)
+            raise SystemExit(1) from exc
+        except httpx.HTTPError as exc:
+            console.print("[red]HTTP error:[/red] ", end="")
+            console.print(str(exc), markup=False, highlight=False)
+            raise SystemExit(1) from exc
         if result.get("cancelled"):
             raise SystemExit(130)
         out = str(result.get("text") or result.get("assistant_text") or "").strip()
-        if out and not had_error:
+        if (out or result.get("questions")) and not had_error:
             _print_reply(console, out, result)
         if had_error:
             raise SystemExit(1)
         return
 
     _enable_readline()
-    console.print(f"[bold green]TARS[/bold green] (connected to {base_url})")
-    console.print(f"[dim]Workspace: {abs_wd}[/dim]")
+    console.print("[bold green]TARS[/bold green] ", end="")
+    console.print(f"(connected to {base_url})", markup=False, highlight=False)
+    console.print("[dim]Workspace:[/dim] ", end="")
+    console.print(abs_wd, style="dim", markup=False, highlight=False)
     if session_id:
-        console.print(f"[dim]Resuming session: {session_id}[/dim]")
+        console.print("[dim]Resuming session:[/dim] ", end="")
+        console.print(session_id, style="dim", markup=False, highlight=False)
     console.print("[dim]Type your request, /help for commands, Ctrl+C to exit.[/dim]")
 
     while True:
@@ -433,7 +308,7 @@ def _run_client_mode(
                 console.print(str(error), markup=False)
                 continue
 
-            result, had_error = _stream_turn(
+            result, had_error = stream_turn(
                 console,
                 base_url=base_url,
                 user_text=user_text,
@@ -450,15 +325,18 @@ def _run_client_mode(
             pending_approval = _print_reply(console, out, result)
         except EOFError:
             raise SystemExit(0)
-        except httpx.ConnectError as e:
-            console.print(f"[red]Connection lost:[/red] {e}")
+        except httpx.ConnectError as exc:
+            console.print("[red]Connection lost:[/red] ", end="")
+            console.print(str(exc), markup=False, highlight=False)
             console.print("[dim]Is 'tars serve' still running?[/dim]")
-        except httpx.HTTPError as e:
-            console.print(f"[red]HTTP error:[/red] {e}")
+        except httpx.HTTPError as exc:
+            console.print("[red]HTTP error:[/red] ", end="")
+            console.print(str(exc), markup=False, highlight=False)
         except (KeyboardInterrupt, SystemExit):
             raise
-        except Exception as e:
-            console.print(f"[red]ERROR:[/red] {e}")
+        except Exception as exc:
+            console.print("[red]ERROR:[/red] ", end="")
+            console.print(str(exc), markup=False, highlight=False)
 
 
 def _run_standalone_mode(
@@ -467,6 +345,7 @@ def _run_standalone_mode(
     one_shot_message: str | None = None,
     mode: str = "auto",
 ) -> None:
+    from tars.agentic.integrations.local_browser import close_browser_session
     from tars.execution_approval import bind_approval_transition, capture_approval_transition
     from tars.hooks import load_plugins
     from tars.server.chat_state import (
@@ -485,7 +364,9 @@ def _run_standalone_mode(
     from tars.server.stream_terminal import last_assistant_terminal_payload
     from tars.telemetry import get_tracer, setup_otel
     from tars.turn import concise_exception, run_turn
-    from tars.utils import append_recent_context_block
+
+    console = _make_console()
+    mode = _validate_mode(console, mode)
 
     setup_otel(
         os.environ.get("OTEL_SERVICE_NAME") or "tars",
@@ -499,11 +380,11 @@ def _run_standalone_mode(
 
     load_plugins(working_dir)
 
-    console = _make_console()
     if one_shot_message is None:
         _enable_readline()
         console.print("[bold green]TARS[/bold green] (standalone mode)")
-        console.print(f"[dim]Workspace: {os.path.abspath(working_dir)}[/dim]")
+        console.print("[dim]Workspace:[/dim] ", end="")
+        console.print(os.path.abspath(working_dir), style="dim", markup=False, highlight=False)
         console.print("[dim]Type your request, /help for commands, Ctrl+C to exit.[/dim]")
 
     while True:
@@ -532,6 +413,7 @@ def _run_standalone_mode(
                     )
                     if handled:
                         if new_sid is None:
+                            close_browser_session(str(state.get("session_id") or ""))
                             state = _new_state(working_dir=working_dir)
                             state["session_id"] = secrets.token_urlsafe(18)
                             pending_approval = None
@@ -551,8 +433,12 @@ def _run_standalone_mode(
                     user_text = approval_command_message(approval_kind)
                     if approval_kind in {"plan", "tool"}:
                         state["_mode"] = "execute"
-                elif mode != "auto":
-                    state["_mode"] = mode
+                else:
+                    requested_mode = normalize_chat_mode(mode, default=AUTO_CHAT_MODE)
+                    state["_mode_picker"] = requested_mode
+                    state["_mode"] = resolve_chat_mode(
+                        user_text, state, requested_mode=requested_mode,
+                    )
                 pin_turn_repository(state)
                 approval_transition = capture_approval_transition(
                     state, owner_id=state["user_id"], user_text=user_text,
@@ -572,26 +458,27 @@ def _run_standalone_mode(
                 out = (state.get("assistant_text") or "").strip()
                 pending_approval = None
                 if out:
-                    display = append_recent_context_block(out, state["history"])
                     _append_assistant(state)
                     reply = last_assistant_terminal_payload(
                         state=state, session_id="", sessions=[], turn_id=state["_current_turn_id"],
                     ) or {}
-                    if reply.get("approval") in {"plan", "tool"}:
-                        display = reply["text"]
+                    display = reply["text"] if reply.get("approval") in {"plan", "tool"} else out
                     pending_approval = _print_reply(console, display, reply)
+                    if one_shot_message is None and reply.get("approval") not in {"plan", "tool"}:
+                        _print_recent_context(console, state.get("history") or [])
                 if one_shot_message is not None:
                     return
         except EOFError:
             raise SystemExit(0)
         except (KeyboardInterrupt, SystemExit):
             raise
-        except Exception as e:
+        except Exception as exc:
             full_tb = traceback.format_exc()
             state["last_exception"] = concise_exception(full_tb)
-            console.print(f"[red]ERROR:[/red] {e}")
+            console.print("[red]ERROR:[/red] ", end="")
+            console.print(str(exc), markup=False, highlight=False)
             if one_shot_message is not None:
-                raise SystemExit(1) from e
+                raise SystemExit(1) from exc
 
 
 def run_text_session(
@@ -601,8 +488,8 @@ def run_text_session(
     one_shot_message: str | None = None,
     mode: str = "auto",
 ) -> None:
-    base_url = _server_url()
-    if _server_reachable(base_url):
+    base_url = server_url()
+    if server_reachable(base_url):
         _run_client_mode(
             base_url=base_url,
             working_dir=working_dir,
@@ -611,18 +498,22 @@ def run_text_session(
             mode=mode,
         )
     else:
-        console = Console()
+        console = _make_console()
         if session_id:
+            console.print("[red]Error:[/red] ", end="")
             console.print(
-                f"[red]Error:[/red] Cannot resume session '{session_id}' without a running server "
-                f"at {base_url}. Start it with: tars serve"
+                f"Cannot resume session {session_id!r} without a running server "
+                f"at {base_url}. Start it with: tars serve",
+                markup=False,
+                highlight=False,
             )
             raise SystemExit(1)
-        console.print("[dim]No running server found, starting standalone mode.[/dim]")
-        console.print(
-            "[dim]Tip: run 'tars serve' to keep sessions in a shared backend "
-            "(editor, API and channels).[/dim]"
-        )
+        if one_shot_message is None:
+            console.print("[dim]No running server found, starting standalone mode.[/dim]")
+            console.print(
+                "[dim]Tip: run 'tars serve' to keep sessions in a shared backend "
+                "(editor, API and channels).[/dim]"
+            )
         _run_standalone_mode(
             working_dir=working_dir,
             one_shot_message=one_shot_message,

@@ -4,6 +4,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
+from tars.agentic.tools.tool_definitions_browser import BROWSER_TOOL_NAMES
 from tars.agentic.tools.tool_execution_status import mark_server_nonexecuted
 from tars.agentic.workspace.mutation_guards import _modularity_guard_edit_block
 
@@ -12,7 +13,7 @@ def execute_local_batch(batch, executable, results_map,  cwd, state,
                         capture_read_revision, turn_ref=None):
     import tars.agentic.tools.tool_dedup as _tool_dedup
     import tars.agentic.tools.tool_runtime as _tool_runtime
-    file_mutating = frozenset({"MultiFileBulkStrReplace", "Write", "Delete"})
+    serial_tools = frozenset({"MultiFileBulkStrReplace", "Write", "Delete"}) | BROWSER_TOOL_NAMES
 
     ready: list[tuple[str, str, dict[str, Any]]] = []
     for tc_id, fn_name, fn_args in executable:
@@ -36,7 +37,7 @@ def execute_local_batch(batch, executable, results_map,  cwd, state,
     serial: list[tuple[str, str, dict[str, Any]]] = []
     parallel: list[tuple[str, str, dict[str, Any]]] = []
     for item in ready:
-        (serial if item[1] in file_mutating else parallel).append(item)
+        (serial if item[1] in serial_tools else parallel).append(item)
 
     if parallel:
         for tc_id, fn_name, fn_args in parallel:

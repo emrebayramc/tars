@@ -127,6 +127,9 @@ def _delete_session_data(ctx: ServerContext, session_id: str, state: dict) -> No
     if live_state is not None:
         live_state["_session_deleted"] = True
         cancel_result_broker(live_state)
+    from tars.agentic.integrations.local_browser import close_browser_session
+
+    close_browser_session(session_id)
     ctx.sessions.pop(session_id, None)
     ctx.locks.pop(session_id, None)
     invalidate_session_list_cache()

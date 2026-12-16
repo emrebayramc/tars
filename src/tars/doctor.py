@@ -34,7 +34,9 @@ class CheckResult:
 
 
 def _configured_value(key: str, env_values: dict[str, str | None]) -> str:
-    return (os.environ.get(key) or env_values.get(key) or "").strip()
+    if key in os.environ:
+        return os.environ[key].strip()
+    return (env_values.get(key) or "").strip()
 
 
 def _provider_env_groups(model: str) -> list[tuple[str, ...]]:
@@ -49,16 +51,30 @@ def _provider_env_groups(model: str) -> list[tuple[str, ...]]:
     return [("OPENAI_API_KEY",)]
 
 
+def _optional_provider_env_keys(model: str) -> tuple[str, ...]:
+    if model.startswith("anthropic/"):
+        return ("ANTHROPIC_BASE_URL",)
+    if model.startswith("local/"):
+        return ("TARS_LOCAL_API_KEY",)
+    if model.startswith(("azure/", "qwencloud/")):
+        return ()
+    return ("OPENAI_BASE_URL",)
+
+
 def _shadowed_provider_keys(model: str, env_values: dict[str, str | None]) -> list[str]:
     keys = ["TARS_AGENTIC_MODEL"]
     for group in _provider_env_groups(model):
         keys.extend(group)
+    keys.extend(_optional_provider_env_keys(model))
     shadowed: list[str] = []
     for key in dict.fromkeys(keys):
-        shell_val = (os.environ.get(key) or "").strip()
         file_val = (env_values.get(key) or "").strip()
-        if shell_val and file_val and shell_val != file_val:
-            shadowed.append(key)
+        if not file_val or key not in os.environ:
+            continue
+        shell_val = os.environ[key].strip()
+        if shell_val != file_val:
+            label = f"{key} (empty in shell)" if not shell_val else key
+            shadowed.append(label)
     return shadowed
 
 

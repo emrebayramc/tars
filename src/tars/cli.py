@@ -76,18 +76,29 @@ def _load_env_file(env_file: str) -> None:
     if not os.path.exists(env_file):
         return
     file_values = dotenv_values(env_file)
-    shadowed = [
-        key for key, value in file_values.items()
-        if key.startswith(_PROVIDER_ENV_PREFIXES)
-        and (value or "").strip()
-        and (os.environ.get(key) or "").strip()
-        and (os.environ.get(key) or "").strip() != (value or "").strip()
-    ]
+    shadowed: list[str] = []
+    for key, value in file_values.items():
+        if not key.startswith(_PROVIDER_ENV_PREFIXES):
+            continue
+        file_val = (value or "").strip()
+        if not file_val or key not in os.environ:
+            continue
+        shell_val = os.environ[key].strip()
+        if shell_val != file_val:
+            label = f"{key} (empty in shell)" if not shell_val else key
+            shadowed.append(label)
     load_dotenv(env_file)
     if shadowed:
         console.print(
-            f"[yellow]Warning:[/yellow] {', '.join(shadowed)} in shell environment differs from "
-            f"{os.path.basename(env_file)} (shell takes precedence; unset to use {os.path.basename(env_file)})."
+            "[yellow]Warning:[/yellow] ",
+            end="",
+        )
+        console.print(
+            f"{', '.join(shadowed)} in shell environment differs from "
+            f"{os.path.basename(env_file)} (shell takes precedence; unset to use "
+            f"{os.path.basename(env_file)}).",
+            markup=False,
+            highlight=False,
         )
 
 
@@ -101,7 +112,8 @@ def _resolve_project_working_dir(project: str | None) -> str:
         console.print("[red]Error:[/red] ", end="")
         console.print(str(exc), markup=False, highlight=False)
         raise typer.Exit(code=1) from exc
-    console.print(f"[dim]Project: {ctx.name}[/dim]")
+    console.print("[dim]Project:[/dim] ", end="")
+    console.print(ctx.name, style="dim", markup=False, highlight=False)
     return ctx.path
 
 

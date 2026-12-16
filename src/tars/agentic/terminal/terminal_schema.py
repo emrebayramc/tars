@@ -14,24 +14,40 @@ TERMINAL_RESPONSE_JSON_SCHEMA: dict[str, Any] = {
     "properties": {
         "answer": {
             "type": "string",
-            "description": "Direct plain-language answer with key evidence and caveats. Do not repeat next_action or no_next_action_reason.",
+            "description": (
+                "Direct plain-language answer with key evidence and caveats. "
+                "Do not repeat next_action or no_next_action_reason."
+            ),
         },
         "next_action": {
             "type": "string",
-            "description": "One proposed follow-up action (or exact operation for approval), or '' iff next_action_kind is none.",
+            "description": (
+                "One proposed follow-up action (or exact operation for approval), "
+                "or '' iff next_action_kind is none."
+            ),
         },
         "no_next_action_reason": {
             "type": "string",
-            "description": "Concrete blocker or explicit user limit preventing an applicable follow-up; '' otherwise.",
+            "description": (
+                "Concrete blocker or explicit user limit preventing an applicable follow-up; "
+                "'' otherwise."
+            ),
         },
         "no_next_action_scope": {
             "type": ["string", "null"],
             "enum": ["current_step", "root", "user_limit", None],
-            "description": "Null when no_next_action_reason is ''. current_step: only this path is exhausted; root: blocked root with root hold (no next_work); user_limit: user asked to stop (follow_up_requested=false).",
+            "description": (
+                "Null when no_next_action_reason is ''. current_step: only this path is "
+                "exhausted; root: blocked root with root hold (no next_work); user_limit: "
+                "user asked to stop (follow_up_requested=false)."
+            ),
         },
         "follow_up_requested": {
             "type": "boolean",
-            "description": "True if an applicable direct user instruction or standing preference asks for a next TARS action.",
+            "description": (
+                "True if an applicable direct user instruction or standing preference "
+                "asks for a next TARS action."
+            ),
         },
         "next_action_prerequisite": {
             "type": "string",
@@ -40,12 +56,20 @@ TERMINAL_RESPONSE_JSON_SCHEMA: dict[str, Any] = {
         "status": {
             "type": "string",
             "enum": list(TERMINAL_STATUSES),
-            "description": "Current request state: working continues this turn; completed fulfills the request; needs_input awaits a real user decision; blocked marks an unmet external prerequisite with no authorized alternative.",
+            "description": (
+                "Current request state: working continues this turn; completed fulfills the "
+                "request; needs_input awaits a real user decision; blocked marks an unmet "
+                "external prerequisite with no authorized alternative."
+            ),
         },
         "execution_scope": {
             "type": "string",
             "enum": ["answer", "step", "goal"],
-            "description": "goal: authorized to pursue outcome across approaches (keep working if feasible); step: bounded experiment/review; answer: explanation/status only (leave work_selection null).",
+            "description": (
+                "goal: authorized to pursue outcome across approaches (keep working if feasible); "
+                "step: bounded experiment/review; answer: explanation/status only "
+                "(leave work_selection null)."
+            ),
         },
         "blocker_call_id": {
             "type": "string",
@@ -54,34 +78,57 @@ TERMINAL_RESPONSE_JSON_SCHEMA: dict[str, Any] = {
         "next_action_kind": {
             "type": "string",
             "enum": ["execute", "wait", "input", "approval", "none"],
-            "description": "execute: runnable now on selection; wait: unmet external prerequisite; input: open user decision/info; approval: explicit permission; none: no follow-up (next_action='').",
+            "description": (
+                "execute: runnable now on selection; wait: unmet external prerequisite; "
+                "input: open user decision/info; approval: explicit permission; "
+                "none: no follow-up (next_action='')."
+            ),
         },
         "next_action_scope": {
             "type": "string",
             "enum": ["continuation", "correction", "new_goal"],
-            "description": "continuation: same goal/limits; correction: changed limit/strategy; new_goal: distinct outcome.",
+            "description": (
+                "continuation: same goal/limits; correction: changed limit/strategy; "
+                "new_goal: distinct outcome."
+            ),
         },
         "next_action_basis": {
             "type": ["string", "null"],
             "enum": ["required_work", "additional_confidence", "behavior_change", None],
-            "description": "Null unless next_action_kind is execute (or input with behavior_change). Distinguishes unmet requirement, optional extra confidence, or behavior change.",
+            "description": (
+                "Null unless next_action_kind is execute (or input with behavior_change). "
+                "Distinguishes unmet requirement, optional extra confidence, or behavior change."
+            ),
         },
         "constraint_selection": {
             **constraint_selection_schema(),
-            "description": "Changed source-quoted restrictions/standing preferences at the committed revision, or null when unchanged.",
+            "description": (
+                "Changed source-quoted restrictions/standing preferences at the committed "
+                "revision, or null when unchanged."
+            ),
         },
         "work_selection": {
             **work_selection_schema(),
-            "description": "Atomic evidence-backed milestone completion and next-step selection at the committed revision, or null when unchanged/outside execute mode. Complete children before parents; never cite skill/planning calls.",
+            "description": (
+                "Atomic evidence-backed milestone completion and next-step selection at the "
+                "committed revision, or null when unchanged/outside execute mode. Complete "
+                "children before parents; never cite skill/planning calls."
+            ),
         },
         "review_scope_action": {
             "type": "string",
             "enum": ["none", "end"],
-            "description": "end exits the PR-review phase (use with working in review-and-fix cycles); none keeps it.",
+            "description": (
+                "end exits the PR-review phase (use with working in review-and-fix cycles); "
+                "none keeps it."
+            ),
         },
         "delivery_assessment": {
             **delivery_assessment_schema(),
-            "description": "Cumulative assessment of the usable root deliverable (holds, working_context, counts linked to source_call_ids), or null for unrelated chat.",
+            "description": (
+                "Cumulative assessment of the usable root deliverable (holds, working_context, "
+                "counts linked to source_call_ids), or null for unrelated chat."
+            ),
         },
     },
     "required": ["answer", "status", "execution_scope", "blocker_call_id", "follow_up_requested", "next_action_basis",

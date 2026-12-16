@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import os
 import socket
 import ssl
@@ -13,8 +14,12 @@ import time
 import urllib.parse
 from typing import Any
 
+_log = logging.getLogger("tars.agentic.integrations.cdp_client")
+
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _MAX_LOG_LINES = 500
+_MAX_FRAME_BYTES = 128 * 1024 * 1024
+_UNSET = object()
 
 
 class CDPError(RuntimeError):
@@ -34,59 +39,109 @@ class _WebSocket:
             path = f"{path}?{parsed.query}"
 
         raw = socket.create_connection((parsed.hostname, port), timeout=timeout)
-        if parsed.scheme == "wss":
-            ctx = ssl.create_default_context()
-            raw = ctx.wrap_socket(raw, server_hostname=parsed.hostname)
-        self._sock = raw
-        self._sock.settimeout(timeout)
-        self._buf = bytearray()
+        try:
+            if parsed.scheme == "wss":
+                ctx = ssl.create_default_context()
+                raw = ctx.wrap_socket(raw, server_hostname=parsed.hostname)
+            self._sock = raw
+            self._sock.settimeout(timeout)
+            self._buf = bytearray()
+            self._fragments: list[bytes] = []
+            self._closed = False
 
-        key = base64.b64encode(os.urandom(16)).decode("ascii")
-        host_header = f"{parsed.hostname}:{port}" if parsed.port else parsed.hostname
-        request = (
-            f"GET {path} HTTP/1.1\r\n"
-            f"Host: {host_header}\r\n"
-            "Upgrade: websocket\r\n"
-            "Connection: Upgrade\r\n"
-            f"Sec-WebSocket-Key: {key}\r\n"
-            "Sec-WebSocket-Version: 13\r\n\r\n"
-        ).encode("ascii")
-        self._sock.sendall(request)
+            key = base64.b64encode(os.urandom(16)).decode("ascii")
+            host = f"[{parsed.hostname}]" if ":" in parsed.hostname else parsed.hostname
+            host_header = f"{host}:{port}" if parsed.port else host
+            request = (
+                f"GET {path} HTTP/1.1\r\n"
+                f"Host: {host_header}\r\n"
+                "Upgrade: websocket\r\n"
+                "Connection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\n"
+                "Sec-WebSocket-Version: 13\r\n\r\n"
+            ).encode("ascii")
+            self._sock.sendall(request)
 
-        header_end = -1
-        while header_end < 0:
-            chunk = self._sock.recv(4096)
-            if not chunk:
-                raise CDPError("CDP WebSocket closed during handshake")
-            self._buf.extend(chunk)
-            header_end = self._buf.find(b"\r\n\r\n")
-            if len(self._buf) > 65536 and header_end < 0:
-                raise CDPError("CDP WebSocket handshake header too large")
+            header_end = -1
+            while header_end < 0:
+                chunk = self._sock.recv(4096)
+                if not chunk:
+                    raise CDPError("CDP WebSocket closed during handshake")
+                self._buf.extend(chunk)
+                header_end = self._buf.find(b"\r\n\r\n")
+                if len(self._buf) > 65536 and header_end < 0:
+                    raise CDPError("CDP WebSocket handshake header too large")
 
-        header_bytes = bytes(self._buf[:header_end])
-        del self._buf[: header_end + 4]
-        lines = header_bytes.decode("latin1").split("\r\n")
-        if not lines or " 101 " not in lines[0]:
-            raise CDPError(f"CDP WebSocket handshake rejected: {lines[0] if lines else ''}")
-        expected = base64.b64encode(hashlib.sha1((key + _WS_GUID).encode("ascii")).digest()).decode("ascii")
-        headers = {
-            k.strip().lower(): v.strip()
-            for line in lines[1:]
-            if ":" in line
-            for k, v in [line.split(":", 1)]
-        }
-        if headers.get("sec-websocket-accept") != expected:
-            raise CDPError("CDP WebSocket handshake accept mismatch")
+            header_bytes = bytes(self._buf[:header_end])
+            del self._buf[: header_end + 4]
+            lines = header_bytes.decode("latin1").split("\r\n")
+            status_parts = lines[0].split(" ", 2) if lines else []
+            if (
+                len(status_parts) < 2
+                or not status_parts[0].startswith("HTTP/")
+                or status_parts[1] != "101"
+            ):
+                raise CDPError(f"CDP WebSocket handshake rejected: {lines[0] if lines else ''}")
+            expected = base64.b64encode(
+                hashlib.sha1((key + _WS_GUID).encode("ascii")).digest()
+            ).decode("ascii")
+            headers = {
+                k.strip().lower(): v.strip()
+                for line in lines[1:]
+                if ":" in line
+                for k, v in [line.split(":", 1)]
+            }
+            if headers.get("sec-websocket-accept") != expected:
+                raise CDPError("CDP WebSocket handshake accept mismatch")
+        except BaseException:
+            raw.close()
+            raise
 
-    def _read_exact(self, n: int) -> bytes:
-        while len(self._buf) < n:
-            chunk = self._sock.recv(max(4096, n - len(self._buf)))
+    def _fill_buffer(self, min_bytes: int, deadline: float) -> None:
+        while len(self._buf) < min_bytes:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("CDP WebSocket read timed out")
+            self._sock.settimeout(remaining)
+            chunk = self._sock.recv(max(4096, min_bytes - len(self._buf)))
             if not chunk:
                 raise CDPError("CDP WebSocket connection closed")
             self._buf.extend(chunk)
-        out = bytes(self._buf[:n])
-        del self._buf[:n]
-        return out
+
+    def _read_frame(self, deadline: float) -> tuple[bool, int, bytes]:
+        """Parse one complete frame without consuming `_buf` until all bytes arrive."""
+        self._fill_buffer(2, deadline)
+        b1, b2 = self._buf[0], self._buf[1]
+        pos = 2
+        fin = bool(b1 & 0x80)
+        opcode = b1 & 0x0F
+        masked = bool(b2 & 0x80)
+        length = b2 & 0x7F
+        if length == 126:
+            self._fill_buffer(pos + 2, deadline)
+            length = struct.unpack("!H", self._buf[pos : pos + 2])[0]
+            pos += 2
+        elif length == 127:
+            self._fill_buffer(pos + 8, deadline)
+            length = struct.unpack("!Q", self._buf[pos : pos + 8])[0]
+            pos += 8
+        if length > _MAX_FRAME_BYTES:
+            raise CDPError(f"CDP WebSocket frame exceeds size limit ({length} bytes)")
+        mask = b""
+        if masked:
+            self._fill_buffer(pos + 4, deadline)
+            mask = bytes(self._buf[pos : pos + 4])
+            pos += 4
+        if length:
+            self._fill_buffer(pos + length, deadline)
+            payload = bytes(self._buf[pos : pos + length])
+            pos += length
+        else:
+            payload = b""
+        del self._buf[:pos]
+        if masked:
+            payload = bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
+        return fin, opcode, payload
 
     def _send_frame(self, opcode: int, payload: bytes) -> None:
         mask = os.urandom(4)
@@ -108,22 +163,9 @@ class _WebSocket:
         self._send_frame(0x1, text.encode("utf-8"))
 
     def recv_text(self, *, timeout: float) -> str:
-        self._sock.settimeout(timeout)
-        fragments: list[bytes] = []
+        deadline = time.monotonic() + max(0.0, timeout)
         while True:
-            b1, b2 = self._read_exact(2)
-            fin = bool(b1 & 0x80)
-            opcode = b1 & 0x0F
-            masked = bool(b2 & 0x80)
-            length = b2 & 0x7F
-            if length == 126:
-                length = struct.unpack("!H", self._read_exact(2))[0]
-            elif length == 127:
-                length = struct.unpack("!Q", self._read_exact(8))[0]
-            mask = self._read_exact(4) if masked else b""
-            payload = self._read_exact(length) if length else b""
-            if masked:
-                payload = bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
+            fin, opcode, payload = self._read_frame(deadline)
             if opcode == 0x8:
                 raise CDPError("CDP WebSocket closed by browser")
             if opcode == 0x9:
@@ -132,19 +174,24 @@ class _WebSocket:
             if opcode == 0xA:
                 continue
             if opcode in {0x0, 0x1, 0x2}:
-                fragments.append(payload)
+                self._fragments.append(payload)
                 if fin:
-                    return b"".join(fragments).decode("utf-8", errors="replace")
+                    text = b"".join(self._fragments).decode("utf-8", errors="replace")
+                    self._fragments.clear()
+                    return text
 
     def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
         try:
-            self._send_frame(0x8, b"")
-        except OSError:
-            pass
-        try:
+            if self._sock.fileno() != -1:
+                try:
+                    self._send_frame(0x8, b"")
+                except OSError as exc:
+                    _log.debug("CDP WebSocket close frame skipped: %s", exc)
+        finally:
             self._sock.close()
-        except OSError:
-            pass
 
 
 def _push_bounded(lines: list[str], line: str) -> None:
@@ -154,7 +201,7 @@ def _push_bounded(lines: list[str], line: str) -> None:
 
 
 class CDPClient:
-    """Synchronous JSON-RPC client for a single Chrome DevTools page target."""
+    """Synchronous JSON-RPC client for a Chrome DevTools browser or page target."""
 
     def __init__(self, ws_url: str, *, timeout: float = 15.0) -> None:
         self.ws_url = ws_url
@@ -162,16 +209,34 @@ class CDPClient:
         self._lock = threading.Lock()
         self._next_id = 1
         self._closed = False
+        self.session_id: str | None = None
+        self.load_events = 0
         self.console_lines: list[str] = []
         self.network_lines: list[str] = []
         self.observed_urls: set[str] = set()
-        self._request_methods: dict[str, str] = {}
+        self._request_info: dict[str, tuple[str, str]] = {}
 
     @property
     def closed(self) -> bool:
         return self._closed
 
-    def _record_event(self, method: str, params: dict[str, Any]) -> None:
+    def clear_tab_state(self) -> None:
+        self.load_events = 0
+        self.console_lines.clear()
+        self.network_lines.clear()
+        self.observed_urls.clear()
+        self._request_info.clear()
+
+    def _record_event(self, method: str, params: dict[str, Any], event_session: str | None) -> None:
+        if method == "Target.detachedFromTarget":
+            if self.session_id and params.get("sessionId") == self.session_id:
+                self.session_id = None
+            return
+        if self.session_id is not None and event_session != self.session_id:
+            return
+        if method in {"Page.loadEventFired", "Page.frameStoppedLoading"}:
+            self.load_events += 1
+            return
         ts = time.strftime("%H:%M:%S")
         if method == "Runtime.consoleAPICalled":
             kind = str(params.get("type") or "log")
@@ -202,11 +267,11 @@ class CDPClient:
             req_id = str(params.get("requestId") or "")
             req = params.get("request") or {}
             req_method = str(req.get("method") or "GET")
-            if req_id:
-                self._request_methods[req_id] = req_method
-                if len(self._request_methods) > 1000:
-                    self._request_methods.pop(next(iter(self._request_methods)))
             url = str(req.get("url") or "")
+            if req_id:
+                self._request_info[req_id] = (req_method, url)
+                if len(self._request_info) > 1000:
+                    self._request_info.pop(next(iter(self._request_info)))
             if url.startswith(("http://", "https://")):
                 self.observed_urls.add(url)
         elif method == "Network.responseReceived":
@@ -214,15 +279,30 @@ class CDPClient:
             resp = params.get("response") or {}
             status = resp.get("status", "?")
             url = str(resp.get("url") or "")
-            req_method = self._request_methods.get(req_id, "GET")
-            if url.startswith(("http://", "https://")):
-                self.observed_urls.add(url)
-            _push_bounded(self.network_lines, f"{ts} {status} {req_method} {url}")
+            req_method, req_url = self._request_info.get(req_id, ("GET", url))
+            display_url = url or req_url
+            if display_url.startswith(("http://", "https://")):
+                self.observed_urls.add(display_url)
+            _push_bounded(self.network_lines, f"{ts} {status} {req_method} {display_url}")
         elif method == "Network.loadingFailed":
             req_id = str(params.get("requestId") or "")
             err = str(params.get("errorText") or "failed")
-            req_method = self._request_methods.get(req_id, "GET")
-            _push_bounded(self.network_lines, f"{ts} FAILED {req_method} ({err})")
+            req_method, req_url = self._request_info.get(req_id, ("GET", ""))
+            suffix = f" {req_url}" if req_url else ""
+            _push_bounded(self.network_lines, f"{ts} FAILED {req_method}{suffix} ({err})")
+
+    def _parse_message(self, raw: str) -> dict[str, Any]:
+        try:
+            message = json.loads(raw)
+        except ValueError as exc:
+            self._closed = True
+            self._ws.close()
+            raise CDPError(f"CDP received invalid JSON frame: {exc}") from exc
+        if not isinstance(message, dict):
+            self._closed = True
+            self._ws.close()
+            raise CDPError("CDP received non-object JSON frame")
+        return message
 
     def call(
         self,
@@ -230,17 +310,22 @@ class CDPClient:
         params: dict[str, Any] | None = None,
         *,
         timeout: float = 20.0,
+        session_id: Any = _UNSET,
     ) -> dict[str, Any]:
         with self._lock:
             if self._closed:
                 raise CDPError("Browser connection is closed; call browser_connect again.")
             msg_id = self._next_id
             self._next_id += 1
-            payload = {"id": msg_id, "method": method, "params": params or {}}
+            payload: dict[str, Any] = {"id": msg_id, "method": method, "params": params or {}}
+            effective_sid = self.session_id if session_id is _UNSET else session_id
+            if effective_sid:
+                payload["sessionId"] = effective_sid
             try:
                 self._ws.send_text(json.dumps(payload))
             except OSError as exc:
                 self._closed = True
+                self._ws.close()
                 raise CDPError(f"CDP send failed: {exc}") from exc
 
             deadline = time.monotonic() + timeout
@@ -254,15 +339,15 @@ class CDPClient:
                     raise CDPError(f"CDP call '{method}' timed out after {timeout:.1f}s") from exc
                 except (OSError, CDPError) as exc:
                     self._closed = True
+                    self._ws.close()
                     raise CDPError(f"CDP connection lost during '{method}': {exc}") from exc
-                try:
-                    message = json.loads(raw)
-                except ValueError:
-                    continue
-                if not isinstance(message, dict):
-                    continue
+                message = self._parse_message(raw)
                 if "method" in message and "id" not in message:
-                    self._record_event(str(message["method"]), message.get("params") or {})
+                    self._record_event(
+                        str(message["method"]),
+                        message.get("params") or {},
+                        message.get("sessionId"),
+                    )
                     continue
                 if message.get("id") == msg_id:
                     if "error" in message:
@@ -275,7 +360,7 @@ class CDPClient:
     def drain_events(self, *, duration: float = 0.08) -> None:
         with self._lock:
             if self._closed:
-                return
+                raise CDPError("Browser connection is closed; call browser_connect again.")
             deadline = time.monotonic() + duration
             while True:
                 remaining = deadline - time.monotonic()
@@ -285,17 +370,20 @@ class CDPClient:
                     raw = self._ws.recv_text(timeout=remaining)
                 except TimeoutError:
                     return
-                except (OSError, CDPError):
+                except (OSError, CDPError) as exc:
                     self._closed = True
-                    return
-                try:
-                    message = json.loads(raw)
-                except ValueError:
-                    continue
-                if isinstance(message, dict) and "method" in message and "id" not in message:
-                    self._record_event(str(message["method"]), message.get("params") or {})
+                    self._ws.close()
+                    raise CDPError(f"CDP connection lost while reading events: {exc}") from exc
+                message = self._parse_message(raw)
+                if "method" in message and "id" not in message:
+                    self._record_event(
+                        str(message["method"]),
+                        message.get("params") or {},
+                        message.get("sessionId"),
+                    )
 
     def close(self) -> None:
         with self._lock:
             self._closed = True
+            self.session_id = None
             self._ws.close()
