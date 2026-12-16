@@ -488,19 +488,21 @@ def close_browser_session(session_id: str) -> None:
         return
     with _SESSIONS_LOCK:
         sess = _SESSIONS.pop(session_id, None)
+        if sess is not None:
+            sess.retired = True
     if sess is not None:
         with sess.lock:
-            sess.retired = True
             sess.close()
 
 
 def close_all_browser_sessions() -> None:
     with _SESSIONS_LOCK:
         sessions = list(_SESSIONS.values())
+        for sess in sessions:
+            sess.retired = True
         _SESSIONS.clear()
     for sess in sessions:
         with sess.lock:
-            sess.retired = True
             sess.close()
 
 
@@ -508,10 +510,10 @@ atexit.register(close_all_browser_sessions)
 
 
 def session_for_state(state: dict[str, Any] | None) -> BrowserSession:
-    if isinstance(state, dict) and state.get("_session_deleted"):
-        raise CDPError("Session was deleted; browser tools cannot start.")
     key = str((state or {}).get("session_id") or (state or {}).get("id") or "default")
     with _SESSIONS_LOCK:
+        if isinstance(state, dict) and state.get("_session_deleted"):
+            raise CDPError("Session was deleted; browser tools cannot start.")
         sess = _SESSIONS.get(key)
         if sess is None or sess.retired:
             sess = BrowserSession()

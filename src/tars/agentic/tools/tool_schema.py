@@ -172,6 +172,9 @@ def _prehydrate_continuation_tool_packs(
         return []
     enabled = _requested_tool_packs(state)
     default_enabled = _default_enabled_packs(state)
+    from tars.agentic.objective.objective_tool import tree_controls_read_only
+
+    disallowed = {"editing", "planning"} if tree_controls_read_only(state) else set()
     added: list[str] = []
     for field in ("used_packs", "explicitly_requested_packs", "reused_continuation_packs"):
         for pack in previous.get(field, []):
@@ -179,6 +182,7 @@ def _prehydrate_continuation_tool_packs(
                 pack in _TOOL_PACK_CATALOG
                 and pack not in enabled
                 and pack not in default_enabled
+                and pack not in disallowed
                 and pack not in added
             ):
                 added.append(pack)
@@ -232,28 +236,36 @@ def _tool_schema_pack_for_name(name: str) -> str | None:
 
 
 def _default_enabled_packs(state: dict[str, Any] | None) -> set[str]:
-    if not isinstance(state, dict):
+    if not isinstance(state, dict) or state.get("_review_task"):
         return set()
-    if state.get("_review_task") or tree_controls_read_only(state):
-        return set()
-    storage = _objective_storage_for_state(state)
-    if storage is not None:
-        from tars.agentic.objective.objective_admission import answer_only_scope
-
-        tree = storage.runtime(state.get("session_id") or state.get("id")).resume()
-        if answer_only_scope(state, tree):
-            return set()
-    profile = _tool_schema_profile_for_state(state)
-    if profile == "full":
-        return set(_TOOL_PACK_CATALOG)
-    if profile == "core":
-        return {"editing", "planning"}
+    from tars.agentic.objective.objective_admission import answer_only_scope
+    from tars.agentic.objective.objective_runtime import ObjectiveRuntimeError
+    from tars.agentic.objective.objective_storage import storage_for_state
+    from tars.agentic.objective.objective_tool import tree_controls_read_only
     from tars.agentic.primary.primary_turn_scope import primary_scope_for_state
 
     primary = primary_scope_for_state(state)
-    execute_mode = str(state.get("_mode") or state.get("chat_mode") or "execute") == "execute"
+    storage = storage_for_state(state)
+    if not primary and storage is not None:
+        sid = state.get("session_id") or state.get("id")
+        if isinstance(sid, str) and sid.strip():
+            try:
+                tree = storage.runtime(sid).resume()
+            except ObjectiveRuntimeError:
+                return set()
+            if answer_only_scope(state, tree):
+                return set()
+    read_only = tree_controls_read_only(state) and storage is not None
+    profile = _tool_schema_profile_for_state(state)
+    if profile == "full":
+        return (set(_TOOL_PACK_CATALOG) - {"editing", "planning"}) if read_only else set(_TOOL_PACK_CATALOG)
+    if profile == "core":
+        return set() if read_only else {"editing", "planning"}
+    if read_only:
+        return set()
     if not primary:
-        return {"editing", "planning"} if execute_mode else {"planning"}
+        return {"editing", "planning"}
+    execute_mode = str(state.get("_mode") or state.get("chat_mode") or "execute") == "execute"
     return {"editing"} if execute_mode else set()
 
 

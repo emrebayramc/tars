@@ -195,6 +195,8 @@ def stream_turn(
     commentary_open = False
     final_payload: dict[str, Any] = {}
     received_terminal = False
+    admitted = False
+    done_error = False
     had_error = False
 
     def _close_commentary() -> None:
@@ -228,7 +230,11 @@ def stream_turn(
                     body = resp.read().decode(errors="replace")
                     console.print(f"[red]Server error ({resp.status_code}):[/red] ", end="")
                     console.print(format_http_error_body(body), markup=False, highlight=False)
-                    return {"session_id": active_sid}, True
+                    return {
+                        "session_id": active_sid,
+                        "http_status": resp.status_code,
+                        "admitted": False,
+                    }, True
 
                 for event, raw_data in iter_sse_events(resp):
                     try:
@@ -247,14 +253,17 @@ def stream_turn(
                         continue
 
                     if event == "admission_progress":
+                        admitted = True
                         _record_sid(payload.get("session_id"))
                         line = str(payload.get("text") or "").strip()
                         if line:
                             _close_commentary()
                             console.print(f"  ▸ {line}", style="dim", markup=False, highlight=False)
                     elif event == "turn_accepted":
+                        admitted = True
                         _record_sid(payload.get("session_id"))
                     elif event == "progress":
+                        admitted = True
                         line = str(payload.get("text") or "").strip()
                         if not line or line.startswith("Thinking •") or (
                             commentary_open and line.startswith("Thinking")
@@ -263,6 +272,7 @@ def stream_turn(
                         _close_commentary()
                         console.print(f"  ▸ {line}", style="dim", markup=False, highlight=False)
                     elif event == "commentary":
+                        admitted = True
                         cid = str(payload.get("id") or "")
                         delta = str(payload.get("delta") or "")
                         if delta:
@@ -296,6 +306,7 @@ def stream_turn(
                             ).strip()
                             console.print("[red]Error:[/red] ", end="")
                             console.print(err_text, markup=False, highlight=False)
+                            done_error = True
                             had_error = True
     except KeyboardInterrupt:
         _close_commentary()
@@ -305,7 +316,7 @@ def stream_turn(
         else:
             console.print("\n[yellow]Turn interrupted locally; cancellation unconfirmed:[/yellow] ", end="")
             console.print(detail, markup=False, highlight=False)
-        return {"session_id": active_sid, "cancelled": True}, True
+        return {"session_id": active_sid, "cancelled": True, "admitted": admitted}, True
     finally:
         _close_commentary()
 
@@ -316,4 +327,7 @@ def stream_turn(
         had_error = True
     if "session_id" not in final_payload and active_sid:
         final_payload["session_id"] = active_sid
+    final_payload["admitted"] = admitted
+    if done_error:
+        final_payload["done_error"] = True
     return final_payload, had_error

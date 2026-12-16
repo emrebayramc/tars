@@ -27,18 +27,14 @@ def _file_fingerprint(path: Path) -> tuple[int, str] | None:
     try:
         before = os.fstat(fd)
         if not stat.S_ISREG(before.st_mode) or before.st_size > _MAX_FINGERPRINT_BYTES:
-            os.close(fd)
             return None
-        fh = os.fdopen(fd, "rb")
-    except OSError:
-        os.close(fd)
-        return None
-    try:
-        with fh:
+        with open(fd, "rb", closefd=False) as fh:
             data = fh.read(before.st_size + 1)
-            after = os.fstat(fh.fileno())
+            after = os.fstat(fd)
     except OSError:
         return None
+    finally:
+        os.close(fd)
     if len(data) != before.st_size or _stat_version(before) != _stat_version(after):
         return None
     return (before.st_size, hashlib.sha256(data).hexdigest())

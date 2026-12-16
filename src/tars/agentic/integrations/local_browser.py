@@ -54,6 +54,7 @@ def _wait_for_navigation(
     *,
     before_loads: int,
     expect_load_event: bool = True,
+    loader_id: str = "",
     timeout: float = 10.0,
 ) -> None:
     client = session.require_tab_client()
@@ -61,7 +62,10 @@ def _wait_for_navigation(
     if expect_load_event:
         while time.monotonic() < deadline:
             client.drain_events(duration=0.1)
-            if client.load_events > before_loads:
+            if loader_id:
+                if loader_id in client.finished_loader_ids:
+                    break
+            elif client.load_events > before_loads:
                 break
     while time.monotonic() < deadline:
         try:
@@ -120,14 +124,7 @@ def _is_non_public_ip(ip_text: str) -> bool:
     addr = ipaddress.ip_address(ip_text.split("%", 1)[0])
     if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
         addr = addr.ipv4_mapped
-    return (
-        addr.is_private
-        or addr.is_loopback
-        or addr.is_link_local
-        or addr.is_reserved
-        or addr.is_multicast
-        or addr.is_unspecified
-    )
+    return (not addr.is_global) or addr.is_multicast
 
 
 def _is_private_or_loopback_host(host: str) -> bool:
@@ -149,12 +146,55 @@ def _is_private_or_loopback_host(host: str) -> bool:
     return False
 
 
+def _resolve_pinned_request(
+    url: str, *, allow_private: bool,
+) -> tuple[str, str, dict[str, Any]]:
+    """Resolve and validate host once, returning (pinned_url, host_header, extensions)."""
+    try:
+        parsed = urllib.parse.urlsplit(url)
+    except ValueError as exc:
+        raise CDPError(f"Invalid download URL: {url}") from exc
+    scheme = parsed.scheme.lower()
+    host = parsed.hostname
+    if scheme not in {"http", "https"} or not host:
+        raise CDPError(f"Invalid HTTP(S) download URL: {url}")
+    port = parsed.port or (443 if scheme == "https" else 80)
+    lowered = host.lower().rstrip(".")
+    if not allow_private and (lowered == "localhost" or lowered.endswith(".localhost")):
+        raise CDPError(f"Blocked download to private/loopback host: {url}")
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise CDPError(f"Could not resolve download host '{host}': {exc}") from exc
+    ips = [str(info[4][0]) for info in infos if info[4]]
+    if not ips:
+        raise CDPError(f"Download host '{host}' resolved to no addresses.")
+    if not allow_private:
+        for ip_text in ips:
+            if _is_non_public_ip(ip_text):
+                raise CDPError(f"Blocked download to non-public host '{host}' ({ip_text}).")
+    ipv4 = next((ip for ip in ips if ":" not in ip), None)
+    pinned_ip = (ipv4 or ips[0]).split("%", 1)[0]
+    ip_host = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
+    default_port = 443 if scheme == "https" else 80
+    pinned_netloc = f"{ip_host}:{port}" if port != default_port else ip_host
+    pinned_url = urllib.parse.urlunsplit(
+        (scheme, pinned_netloc, parsed.path, parsed.query, ""),
+    )
+    orig_host = f"[{host}]" if ":" in host else host
+    host_header = f"{orig_host}:{port}" if parsed.port else orig_host
+    extensions: dict[str, Any] = {"sni_hostname": host} if scheme == "https" else {}
+    return pinned_url, host_header, extensions
+
+
 def _repo_download_path(raw_path: str, cwd: str) -> tuple[Path, Path]:
     if not raw_path or not raw_path.strip():
         raise CDPError("browser_download requires a repository-relative path.")
     candidate = Path(raw_path.strip())
     if candidate.is_absolute():
         raise CDPError("browser_download path must be repository-relative, not absolute.")
+    if ".." in candidate.parts:
+        raise CDPError("browser_download path must not contain '..' segments.")
     repo_root = Path(cwd).resolve()
     raw_target = repo_root / candidate
     if raw_target.is_symlink() or raw_target.exists():
@@ -198,35 +238,49 @@ def _download_to_repo(
         raise CDPError("Provide either url or selector/text to browser_download, not both.")
     if not raw_url and not selector and not text:
         raise CDPError("browser_download requires url, selector, or text.")
+    page_url = str(session.eval_js("window.location.href") or "").strip()
     if raw_url:
         url = raw_url
         if not url.startswith(("http://", "https://")):
             raise CDPError("browser_download url must start with http:// or https://.")
         if url not in client.observed_urls:
             raise CDPError(f"URL was not observed in the current browser session: {url}")
+        baseline_url = page_url if page_url.startswith(("http://", "https://")) else url
     else:
         url = str(
             session.eval_js(find_link_href_js(selector or None, text or None)) or ""
         ).strip()
         if not url.startswith(("http://", "https://")):
             raise CDPError("No matching http(s) download link found for selector/text.")
+        if page_url.startswith("https://") and url.startswith("http://"):
+            raise CDPError(f"Blocked insecure HTTPS-to-HTTP download link: {url}")
+        baseline_url = page_url if page_url.startswith(("http://", "https://")) else ""
 
-    initial_origin = _url_origin(url)
-    initial_is_private = _is_private_or_loopback_host(initial_origin[1])
+    baseline_origin = _url_origin(baseline_url) if baseline_url else ("", "", 0)
+    allow_private = (
+        _is_private_or_loopback_host(baseline_origin[1])
+        if baseline_origin[1]
+        else False
+    )
     current_url = url
     total_bytes = 0
-    with httpx.Client(timeout=30.0, follow_redirects=False) as http_client:
+    with httpx.Client(timeout=30.0, follow_redirects=False, trust_env=False) as http_client:
         for _ in range(_MAX_REDIRECTS + 1):
             cur_origin = _url_origin(current_url)
-            same_origin = cur_origin == initial_origin
-            headers = {}
+            pinned_url, host_header, extensions = _resolve_pinned_request(
+                current_url, allow_private=allow_private,
+            )
+            same_origin = bool(baseline_origin[1]) and cur_origin == baseline_origin
+            headers = {"Host": host_header}
             if same_origin or current_url in client.observed_urls:
                 cookie_hdr = _cookie_header_for_url(
                     client, current_url, same_origin=same_origin,
                 )
                 if cookie_hdr:
                     headers["Cookie"] = cookie_hdr
-            with http_client.stream("GET", current_url, headers=headers) as resp:
+            with http_client.stream(
+                "GET", pinned_url, headers=headers, extensions=extensions,
+            ) as resp:
                 if resp.status_code in {301, 302, 303, 307, 308}:
                     location = resp.headers.get("location")
                     if not location:
@@ -238,11 +292,6 @@ def _download_to_repo(
                         raise CDPError(f"Blocked redirect to non-HTTP(S) URL: {next_url}")
                     if current_url.startswith("https://") and next_url.startswith("http://"):
                         raise CDPError(f"Blocked insecure HTTPS-to-HTTP redirect: {next_url}")
-                    next_host = _url_origin(next_url)[1]
-                    if not initial_is_private and _is_private_or_loopback_host(next_host):
-                        raise CDPError(
-                            f"Blocked redirect from public host to private/loopback host: {next_url}"
-                        )
                     current_url = next_url
                     continue
                 resp.raise_for_status()
@@ -250,30 +299,29 @@ def _download_to_repo(
                 resolved_parent = target.parent.resolve()
                 if not resolved_parent.is_relative_to(repo_root):
                     raise CDPError("browser_download parent resolved outside the repository.")
+                final_target = resolved_parent / target.name
                 staged_path = resolved_parent / f".tars_dl_{secrets.token_hex(8)}.tmp"
                 fd = os.open(staged_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
                 try:
                     try:
-                        out_fh = os.fdopen(fd, "wb")
-                    except BaseException:
+                        with open(fd, "wb", closefd=False) as out:
+                            for chunk in resp.iter_bytes(chunk_size=65536):
+                                total_bytes += len(chunk)
+                                if total_bytes > _MAX_DOWNLOAD_BYTES:
+                                    limit_mib = _MAX_DOWNLOAD_BYTES // (1024 * 1024)
+                                    raise CDPError(f"Download exceeded {limit_mib} MiB limit.")
+                                out.write(chunk)
+                    finally:
                         os.close(fd)
-                        raise
-                    with out_fh as out:
-                        for chunk in resp.iter_bytes(chunk_size=65536):
-                            total_bytes += len(chunk)
-                            if total_bytes > _MAX_DOWNLOAD_BYTES:
-                                limit_mib = _MAX_DOWNLOAD_BYTES // (1024 * 1024)
-                                raise CDPError(f"Download exceeded {limit_mib} MiB limit.")
-                            out.write(chunk)
                     try:
-                        os.link(staged_path, target)
+                        os.link(staged_path, final_target)
                     except FileExistsError as exc:
                         raise CDPError(
                             f"browser_download destination already exists: {raw_dest}"
                         ) from exc
                 finally:
                     staged_path.unlink(missing_ok=True)
-                return f"Downloaded {total_bytes} bytes from {current_url} to {target}"
+                return f"Downloaded {total_bytes} bytes from {current_url} to {final_target}"
     raise CDPError(f"Too many redirects (>{_MAX_REDIRECTS}) while downloading {url}")
 
 
@@ -297,7 +345,7 @@ def execute_local_browser_tool(
     except CDPError as exc:
         return f"ERROR: {exc}"
     with session.lock:
-        if session.retired:
+        if session.retired or (isinstance(state, dict) and state.get("_session_deleted")):
             return "ERROR: Browser session was closed; retry if the session is still active."
         try:
             if name == "browser_connect":
@@ -344,16 +392,19 @@ def execute_local_browser_tool(
                 if not url.startswith(("http://", "https://", "about:")):
                     raise CDPError(f"URL must start with http:// or https://: {url}")
                 client = session.require_tab_client()
+                client.drain_events(duration=0.05)
                 before_loads = client.load_events
                 nav = client.call("Page.navigate", {"url": url}, timeout=20.0)
                 if nav.get("errorText"):
                     raise CDPError(f"Navigation failed: {nav['errorText']}")
                 if nav.get("frameId"):
                     client.main_frame_id = str(nav["frameId"])
+                loader_id = str(nav.get("loaderId") or "")
                 _wait_for_navigation(
                     session,
                     before_loads=before_loads,
-                    expect_load_event=bool(nav.get("loaderId")),
+                    expect_load_event=bool(loader_id),
+                    loader_id=loader_id,
                     timeout=12.0,
                 )
                 return format_snapshot(_safe_snapshot(session))

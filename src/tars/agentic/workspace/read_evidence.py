@@ -139,18 +139,14 @@ def _local_file_unchanged_since_read(read: dict[str, Any]) -> bool:
     try:
         before = os.fstat(fd)
         if not stat.S_ISREG(before.st_mode) or before.st_size != recorded_size:
-            os.close(fd)
             return False
-        fh = os.fdopen(fd, "rb")
-    except OSError:
-        os.close(fd)
-        return False
-    try:
-        with fh:
+        with open(fd, "rb", closefd=False) as fh:
             data = fh.read(recorded_size + 1)
-            after = os.fstat(fh.fileno())
+            after = os.fstat(fd)
     except OSError:
         return False
+    finally:
+        os.close(fd)
     if (
         len(data) != recorded_size
         or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)

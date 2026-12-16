@@ -157,7 +157,7 @@ class _WebSocket:
             header.extend(struct.pack("!Q", length))
         header.extend(mask)
         masked = bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
-        self._sock.settimeout(max(0.5, timeout))
+        self._sock.settimeout(max(0.05, timeout))
         self._sock.sendall(bytes(header) + masked)
 
     def send_text(self, text: str, *, timeout: float = 15.0) -> None:
@@ -170,7 +170,11 @@ class _WebSocket:
             if opcode == 0x8:
                 raise CDPError("CDP WebSocket closed by browser")
             if opcode == 0x9:
-                self._send_frame(0xA, payload, timeout=max(0.5, deadline - time.monotonic()))
+                pong_timeout = max(0.05, min(5.0, deadline - time.monotonic()))
+                try:
+                    self._send_frame(0xA, payload, timeout=pong_timeout)
+                except OSError as exc:
+                    raise CDPError(f"CDP WebSocket pong send failed: {exc}") from exc
                 continue
             if opcode == 0xA:
                 continue
@@ -212,6 +216,8 @@ class CDPClient:
         self._closed = False
         self.session_id: str | None = None
         self.main_frame_id: str | None = None
+        self.current_loader_id: str | None = None
+        self.finished_loader_ids: set[str] = set()
         self.nav_started_events = 0
         self.load_events = 0
         self.console_lines: list[str] = []
@@ -225,12 +231,21 @@ class CDPClient:
 
     def clear_tab_state(self) -> None:
         self.main_frame_id = None
+        self.current_loader_id = None
+        self.finished_loader_ids.clear()
         self.nav_started_events = 0
         self.load_events = 0
         self.console_lines.clear()
         self.network_lines.clear()
         self.observed_urls.clear()
         self._request_info.clear()
+
+    def _mark_loader_finished(self) -> None:
+        self.load_events += 1
+        if self.current_loader_id:
+            if len(self.finished_loader_ids) >= 64:
+                self.finished_loader_ids.clear()
+            self.finished_loader_ids.add(self.current_loader_id)
 
     def _record_event(self, method: str, params: dict[str, Any], event_session: str | None) -> None:
         if method == "Target.detachedFromTarget":
@@ -245,6 +260,9 @@ class CDPClient:
                 fid = str(frame.get("id") or "")
                 if fid:
                     self.main_frame_id = fid
+                lid = str(frame.get("loaderId") or "")
+                if lid:
+                    self.current_loader_id = lid
                 url = str(frame.get("url") or "")
                 if url.startswith(("http://", "https://")):
                     self.observed_urls.add(url)
@@ -255,12 +273,12 @@ class CDPClient:
                 self.nav_started_events += 1
             return
         if method == "Page.loadEventFired":
-            self.load_events += 1
+            self._mark_loader_finished()
             return
         if method == "Page.frameStoppedLoading":
             fid = str(params.get("frameId") or "")
             if self.main_frame_id and fid == self.main_frame_id:
-                self.load_events += 1
+                self._mark_loader_finished()
             return
         ts = time.strftime("%H:%M:%S")
         if method == "Runtime.consoleAPICalled":
@@ -368,11 +386,18 @@ class CDPClient:
                     raise CDPError(f"CDP connection lost during '{method}': {exc}") from exc
                 message = self._parse_message(raw)
                 if "method" in message and "id" not in message:
-                    self._record_event(
-                        str(message["method"]),
-                        message.get("params") or {},
-                        message.get("sessionId"),
-                    )
+                    event_method = str(message["method"])
+                    event_params = message.get("params") or {}
+                    self._record_event(event_method, event_params, message.get("sessionId"))
+                    if (
+                        effective_sid
+                        and event_method == "Target.detachedFromTarget"
+                        and event_params.get("sessionId") == effective_sid
+                    ):
+                        raise CDPError(
+                            f"Browser tab detached during '{method}'; "
+                            "reconnect or select another tab."
+                        )
                     continue
                 if message.get("id") == msg_id:
                     if "error" in message:

@@ -21,6 +21,10 @@ def sanitize_tab_url(raw_url: str) -> str:
         return raw_url
     if parsed.scheme not in {"http", "https"}:
         return raw_url
+    host = parsed.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
+    netloc = f"{host}:{parsed.port}" if parsed.port else host
     pairs = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
     redacted = [
         (k, "REDACTED" if _SENSITIVE_QUERY_RE.match(k) else v)
@@ -28,7 +32,7 @@ def sanitize_tab_url(raw_url: str) -> str:
     ]
     return urllib.parse.urlunsplit((
         parsed.scheme,
-        parsed.netloc,
+        netloc,
         parsed.path,
         urllib.parse.urlencode(redacted),
         "",

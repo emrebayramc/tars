@@ -318,7 +318,11 @@ def _run_client_mode(
             )
             session_id = result.get("session_id") or session_id
             if had_error:
-                if result.get("cancelled") or approval is not None or result.get("session_id"):
+                if (
+                    result.get("cancelled")
+                    or result.get("admitted")
+                    or result.get("done_error")
+                ):
                     pending_approval = None
                 continue
 

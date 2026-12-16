@@ -124,13 +124,11 @@ def create_file(path, content):
         if staged_path is None:
             raise FileExistsError(f"Could not allocate temporary file in {path.parent}")
         try:
-            staged_fh = os.fdopen(fd, "w", encoding="utf-8", newline="")
-        except BaseException:
+            with open(fd, "w", encoding="utf-8", newline="", closefd=False) as staged:
+                staged.write(content)
+                staged.flush()
+        finally:
             os.close(fd)
-            raise
-        with staged_fh as staged:
-            staged.write(content)
-            staged.flush()
         os.link(staged_path, path)
     finally:
         if staged_path is not None:

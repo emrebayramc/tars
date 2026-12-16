@@ -45,14 +45,9 @@ def project_plan_approval(state: dict[str, Any], message: dict[str, Any]) -> dic
     extras = message.get("extras")
     if not isinstance(extras, dict) or extras.get("approval") != "plan":
         return message
-    pending = state.get("_pending_plan")
-    uid = message.get("turn_uid")
-    pending_uid = pending.get("turn_uid") if isinstance(pending, dict) else None
-    is_current = isinstance(pending, dict) and (
-        (isinstance(uid, str) and bool(uid) and pending_uid == uid)
-        or (not pending_uid and pending.get("turn_id") is not None)
-    )
-    if is_current:
+    from tars.server.confirmation import current_plan_approval
+
+    if current_plan_approval(state, message.get("turn_uid")) is not None:
         return message
     return {
         **message,
