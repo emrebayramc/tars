@@ -187,6 +187,7 @@ class BrowserSession:
     profile_dir: str | None = None
     active_tab_id: str | None = None
     client: CDPClient | None = None
+    retired: bool = False
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def close(self) -> None:
@@ -221,12 +222,32 @@ class BrowserSession:
             return False
         return self.client is not None and not self.client.closed
 
-    def attach_tab(self, target_id: str) -> None:
+    def _seed_current_tab_state(self, fallback_url: str | None = None) -> None:
+        if self.client is None:
+            return
+        if fallback_url and fallback_url.startswith(("http://", "https://")):
+            self.client.observed_urls.add(fallback_url)
+        try:
+            tree = self.client.call("Page.getFrameTree", timeout=5.0)
+        except CDPError as exc:
+            _log.debug("Page.getFrameTree skipped on attach: %s", exc)
+            return
+        frame = (tree.get("frameTree") or {}).get("frame")
+        if isinstance(frame, dict):
+            fid = str(frame.get("id") or "")
+            if fid:
+                self.client.main_frame_id = fid
+            url = str(frame.get("url") or "")
+            if url.startswith(("http://", "https://")):
+                self.client.observed_urls.add(url)
+
+    def attach_tab(self, target_id: str, *, current_url: str | None = None) -> None:
         if not self.is_alive() or self.client is None:
             raise CDPError("No browser connected. Call browser_connect first.")
         if self.page_direct:
             _enable_page_domains(self.client, session_id=None, is_workspace=False)
             self.active_tab_id = target_id
+            self._seed_current_tab_state(current_url)
             return
         if self.active_tab_id == target_id and self.client.session_id:
             return
@@ -268,6 +289,7 @@ class BrowserSession:
         self.client.session_id = new_sid
         self.client.clear_tab_state()
         self.active_tab_id = target_id
+        self._seed_current_tab_state(current_url)
 
     def _launch_workspace_browser(
         self,
@@ -340,7 +362,7 @@ class BrowserSession:
                 targets = _list_targets_over_cdp(self.client, page_direct=False)
                 if targets:
                     if not self.client.session_id:
-                        self.attach_tab(targets[0]["id"])
+                        self.attach_tab(targets[0]["id"], current_url=targets[0].get("url"))
                     return targets
             proc, profile_dir, client, targets = self._launch_workspace_browser()
             try:
@@ -367,6 +389,7 @@ class BrowserSession:
             self.profile_dir = profile_dir
             self.client = client
             self.active_tab_id = targets[0]["id"]
+            self._seed_current_tab_state(targets[0].get("url"))
             return targets
 
         if source == "cdp":
@@ -385,7 +408,7 @@ class BrowserSession:
             self.page_direct = page_direct
             self.client = new_client
             if len(targets) == 1:
-                self.attach_tab(targets[0]["id"])
+                self.attach_tab(targets[0]["id"], current_url=targets[0].get("url"))
             return targets
 
         if source == "chrome":
@@ -422,7 +445,7 @@ class BrowserSession:
             self.page_direct = False
             self.client = new_client
             if len(targets) == 1:
-                self.attach_tab(targets[0]["id"])
+                self.attach_tab(targets[0]["id"], current_url=targets[0].get("url"))
             return targets
 
         raise CDPError(f"Unknown browser source: {source!r}")
@@ -467,6 +490,7 @@ def close_browser_session(session_id: str) -> None:
         sess = _SESSIONS.pop(session_id, None)
     if sess is not None:
         with sess.lock:
+            sess.retired = True
             sess.close()
 
 
@@ -476,6 +500,7 @@ def close_all_browser_sessions() -> None:
         _SESSIONS.clear()
     for sess in sessions:
         with sess.lock:
+            sess.retired = True
             sess.close()
 
 
@@ -483,10 +508,12 @@ atexit.register(close_all_browser_sessions)
 
 
 def session_for_state(state: dict[str, Any] | None) -> BrowserSession:
+    if isinstance(state, dict) and state.get("_session_deleted"):
+        raise CDPError("Session was deleted; browser tools cannot start.")
     key = str((state or {}).get("session_id") or (state or {}).get("id") or "default")
     with _SESSIONS_LOCK:
         sess = _SESSIONS.get(key)
-        if sess is None:
+        if sess is None or sess.retired:
             sess = BrowserSession()
             _SESSIONS[key] = sess
         return sess

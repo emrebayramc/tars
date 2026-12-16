@@ -171,10 +171,16 @@ def _prehydrate_continuation_tool_packs(
     if not current_root or previous.get("root_id") != current_root:
         return []
     enabled = _requested_tool_packs(state)
+    default_enabled = _default_enabled_packs(state)
     added: list[str] = []
     for field in ("used_packs", "explicitly_requested_packs", "reused_continuation_packs"):
         for pack in previous.get(field, []):
-            if pack in _TOOL_PACK_CATALOG and pack not in enabled and pack not in added:
+            if (
+                pack in _TOOL_PACK_CATALOG
+                and pack not in enabled
+                and pack not in default_enabled
+                and pack not in added
+            ):
                 added.append(pack)
     if added:
         turn_scratch(state)["_requested_tool_packs"] = [*enabled, *added]
@@ -228,6 +234,15 @@ def _tool_schema_pack_for_name(name: str) -> str | None:
 def _default_enabled_packs(state: dict[str, Any] | None) -> set[str]:
     if not isinstance(state, dict):
         return set()
+    if state.get("_review_task") or tree_controls_read_only(state):
+        return set()
+    storage = _objective_storage_for_state(state)
+    if storage is not None:
+        from tars.agentic.objective.objective_admission import answer_only_scope
+
+        tree = storage.runtime(state.get("session_id") or state.get("id")).resume()
+        if answer_only_scope(state, tree):
+            return set()
     profile = _tool_schema_profile_for_state(state)
     if profile == "full":
         return set(_TOOL_PACK_CATALOG)
@@ -236,9 +251,9 @@ def _default_enabled_packs(state: dict[str, Any] | None) -> set[str]:
     from tars.agentic.primary.primary_turn_scope import primary_scope_for_state
 
     primary = primary_scope_for_state(state)
-    if not primary:
-        return {"editing", "planning"}
     execute_mode = str(state.get("_mode") or state.get("chat_mode") or "execute") == "execute"
+    if not primary:
+        return {"editing", "planning"} if execute_mode else {"planning"}
     return {"editing"} if execute_mode else set()
 
 

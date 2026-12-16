@@ -74,7 +74,7 @@ def _print_reply(console: Console, text: str, reply: dict) -> dict | None:
 
 def _print_recent_context(console: Console, history: list[dict[str, Any]]) -> None:
     pairs: list[tuple[str, str]] = []
-    pending_user: str | None = None
+    pending_assistant: str | None = None
     for entry in reversed(history):
         if not isinstance(entry, dict):
             continue
@@ -83,17 +83,16 @@ def _print_recent_context(console: Console, history: list[dict[str, Any]]) -> No
         if not content:
             continue
         if role == "assistant":
-            if pending_user is None:
-                pairs.append(("", content))
-            else:
-                pairs.append((pending_user, content))
-                pending_user = None
-        elif role == "user" and pending_user is None:
-            pending_user = content
+            if pending_assistant is not None:
+                pairs.append(("", pending_assistant))
+            pending_assistant = content
+        elif role == "user":
+            pairs.append((content, pending_assistant or ""))
+            pending_assistant = None
         if len(pairs) >= 3:
             break
-    if pending_user is not None and len(pairs) < 3:
-        pairs.append((pending_user, ""))
+    if pending_assistant is not None and len(pairs) < 3:
+        pairs.append(("", pending_assistant))
     if not pairs:
         return
     pairs.reverse()
@@ -319,6 +318,8 @@ def _run_client_mode(
             )
             session_id = result.get("session_id") or session_id
             if had_error:
+                if result.get("cancelled") or approval is not None or result.get("session_id"):
+                    pending_approval = None
                 continue
 
             out = str(result.get("text") or result.get("assistant_text") or "").strip()
@@ -353,12 +354,17 @@ def _run_standalone_mode(
         _apply_user_message,
         _new_state,
         approve_pending_plan,
+        clear_pending_plan,
         pending_plan_approval_error,
     )
     from tars.server.confirmation import (
         approval_command_message,
         parse_approval_decision,
         resolve_approval,
+    )
+    from tars.server.question_answers import (
+        commit_question_resolution,
+        resolve_pending_question_answers,
     )
     from tars.server.repository_context import pin_turn_repository
     from tars.server.stream_terminal import last_assistant_terminal_payload
@@ -419,9 +425,13 @@ def _run_standalone_mode(
                             pending_approval = None
                         continue
 
+                pending_plan = state.get("_pending_plan")
                 try:
                     approval = parse_approval_decision(_cli_approval(user_text, pending_approval))
                     approval_kind = resolve_approval(state, approval, "" if approval else user_text)
+                    resolved_question_answers = resolve_pending_question_answers(
+                        state, None, "" if approval else user_text,
+                    )
                     if approval_kind == "plan" and (plan_error := pending_plan_approval_error(state)):
                         raise ValueError(plan_error)
                 except ValueError as error:
@@ -436,18 +446,33 @@ def _run_standalone_mode(
                 else:
                     requested_mode = normalize_chat_mode(mode, default=AUTO_CHAT_MODE)
                     state["_mode_picker"] = requested_mode
-                    state["_mode"] = resolve_chat_mode(
-                        user_text, state, requested_mode=requested_mode,
-                    )
+                    if resolved_question_answers and requested_mode == AUTO_CHAT_MODE:
+                        prior_mode = str(state.get("_mode") or "execute")
+                        state["_mode"] = (
+                            prior_mode
+                            if prior_mode in {"execute", "plan", "investigate", "video"}
+                            else "execute"
+                        )
+                    else:
+                        state["_mode"] = resolve_chat_mode(
+                            user_text, state, requested_mode=requested_mode,
+                        )
+                if approval_kind is None and isinstance(pending_plan, dict):
+                    clear_pending_plan(state)
+                if resolved_question_answers:
+                    commit_question_resolution(state, resolved_question_answers)
                 pin_turn_repository(state)
                 approval_transition = capture_approval_transition(
                     state, owner_id=state["user_id"], user_text=user_text,
                 )
-                _apply_user_message(state, user_text, [])
+                _apply_user_message(
+                    state, user_text, [], question_answers=resolved_question_answers,
+                )
                 state["_turn_token"] = str(uuid.uuid4())
                 bind_approval_transition(state, approval_transition)
                 if approval_kind == "plan" and not approve_pending_plan(state):
                     raise RuntimeError("The pending plan changed before it could be approved.")
+                pending_approval = None
                 decision = run_turn(state, user_text)
 
                 if decision:
@@ -456,7 +481,6 @@ def _run_standalone_mode(
                         raise SystemExit(0)
 
                 out = (state.get("assistant_text") or "").strip()
-                pending_approval = None
                 if out:
                     _append_assistant(state)
                     reply = last_assistant_terminal_payload(
@@ -467,6 +491,8 @@ def _run_standalone_mode(
                     if one_shot_message is None and reply.get("approval") not in {"plan", "tool"}:
                         _print_recent_context(console, state.get("history") or [])
                 if one_shot_message is not None:
+                    if not out or out.lstrip().startswith("ERROR:"):
+                        raise SystemExit(1)
                     return
         except EOFError:
             raise SystemExit(0)

@@ -143,7 +143,7 @@ class _WebSocket:
             payload = bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
         return fin, opcode, payload
 
-    def _send_frame(self, opcode: int, payload: bytes) -> None:
+    def _send_frame(self, opcode: int, payload: bytes, *, timeout: float = 15.0) -> None:
         mask = os.urandom(4)
         length = len(payload)
         header = bytearray([0x80 | (opcode & 0x0F)])
@@ -157,10 +157,11 @@ class _WebSocket:
             header.extend(struct.pack("!Q", length))
         header.extend(mask)
         masked = bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
+        self._sock.settimeout(max(0.5, timeout))
         self._sock.sendall(bytes(header) + masked)
 
-    def send_text(self, text: str) -> None:
-        self._send_frame(0x1, text.encode("utf-8"))
+    def send_text(self, text: str, *, timeout: float = 15.0) -> None:
+        self._send_frame(0x1, text.encode("utf-8"), timeout=timeout)
 
     def recv_text(self, *, timeout: float) -> str:
         deadline = time.monotonic() + max(0.0, timeout)
@@ -169,7 +170,7 @@ class _WebSocket:
             if opcode == 0x8:
                 raise CDPError("CDP WebSocket closed by browser")
             if opcode == 0x9:
-                self._send_frame(0xA, payload)
+                self._send_frame(0xA, payload, timeout=max(0.5, deadline - time.monotonic()))
                 continue
             if opcode == 0xA:
                 continue
@@ -187,7 +188,7 @@ class _WebSocket:
         try:
             if self._sock.fileno() != -1:
                 try:
-                    self._send_frame(0x8, b"")
+                    self._send_frame(0x8, b"", timeout=1.0)
                 except OSError as exc:
                     _log.debug("CDP WebSocket close frame skipped: %s", exc)
         finally:
@@ -210,6 +211,8 @@ class CDPClient:
         self._next_id = 1
         self._closed = False
         self.session_id: str | None = None
+        self.main_frame_id: str | None = None
+        self.nav_started_events = 0
         self.load_events = 0
         self.console_lines: list[str] = []
         self.network_lines: list[str] = []
@@ -221,6 +224,8 @@ class CDPClient:
         return self._closed
 
     def clear_tab_state(self) -> None:
+        self.main_frame_id = None
+        self.nav_started_events = 0
         self.load_events = 0
         self.console_lines.clear()
         self.network_lines.clear()
@@ -234,8 +239,28 @@ class CDPClient:
             return
         if self.session_id is not None and event_session != self.session_id:
             return
-        if method in {"Page.loadEventFired", "Page.frameStoppedLoading"}:
+        if method == "Page.frameNavigated":
+            frame = params.get("frame")
+            if isinstance(frame, dict) and not frame.get("parentId"):
+                fid = str(frame.get("id") or "")
+                if fid:
+                    self.main_frame_id = fid
+                url = str(frame.get("url") or "")
+                if url.startswith(("http://", "https://")):
+                    self.observed_urls.add(url)
+            return
+        if method == "Page.frameStartedLoading":
+            fid = str(params.get("frameId") or "")
+            if not self.main_frame_id or fid == self.main_frame_id:
+                self.nav_started_events += 1
+            return
+        if method == "Page.loadEventFired":
             self.load_events += 1
+            return
+        if method == "Page.frameStoppedLoading":
+            fid = str(params.get("frameId") or "")
+            if self.main_frame_id and fid == self.main_frame_id:
+                self.load_events += 1
             return
         ts = time.strftime("%H:%M:%S")
         if method == "Runtime.consoleAPICalled":
@@ -322,7 +347,7 @@ class CDPClient:
             if effective_sid:
                 payload["sessionId"] = effective_sid
             try:
-                self._ws.send_text(json.dumps(payload))
+                self._ws.send_text(json.dumps(payload), timeout=timeout)
             except OSError as exc:
                 self._closed = True
                 self._ws.close()

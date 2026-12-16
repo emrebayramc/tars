@@ -40,11 +40,32 @@ def project_tool_approval(state: dict[str, Any], message: dict[str, Any]) -> dic
     }
 
 
+def project_plan_approval(state: dict[str, Any], message: dict[str, Any]) -> dict[str, Any]:
+    """Strip stale plan approval markers once _pending_plan is cleared or superseded."""
+    extras = message.get("extras")
+    if not isinstance(extras, dict) or extras.get("approval") != "plan":
+        return message
+    pending = state.get("_pending_plan")
+    uid = message.get("turn_uid")
+    pending_uid = pending.get("turn_uid") if isinstance(pending, dict) else None
+    is_current = isinstance(pending, dict) and (
+        (isinstance(uid, str) and bool(uid) and pending_uid == uid)
+        or (not pending_uid and pending.get("turn_id") is not None)
+    )
+    if is_current:
+        return message
+    return {
+        **message,
+        "extras": {key: value for key, value in extras.items() if key != "approval"},
+    }
+
+
 def session_history_view(history: list[Any] | None, *, state=None) -> list[Any]:
     messages = []
     for message in history or []:
         if state is not None and isinstance(message, dict):
             message = project_tool_approval(state, message)
+            message = project_plan_approval(state, message)
         extras = message.get("extras") if isinstance(message, dict) else None
         if isinstance(extras, dict) and "delivery_assessment" in extras:
             message = {

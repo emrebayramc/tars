@@ -16,17 +16,33 @@ _NETWORK_COMMANDS = frozenset({
     "invoke-restmethod",
 })
 _CURL_WORD = re.compile(r"(?<![\w.-])curl(?:\.exe)?(?![\w.-])", re.IGNORECASE)
+_NETWORK_CMD_WORD_RE = re.compile(
+    r"(?<![\w.-])(?:curl|wget|http|https|httpie|invoke-webrequest|invoke-restmethod)"
+    r"(?:\.exe)?(?![\w.-])",
+    re.IGNORECASE,
+)
 _CURL_SHORT_CREDENTIAL = re.compile(r"-[#012346aBfgGiIjJklLMnNOpqRsSvVZ]*([buU])")
 _CURL_AUTH_OPTIONS = {"--user", "--proxy-user", "--oauth2-bearer"}
 _SENSITIVE_SHELL_VAR_RE = re.compile(
-    r"\$\{?(?=[A-Za-z_])[A-Za-z0-9_]*"
-    r"(?:KEY|TOKEN|SECRET|PASS(?:WORD)?|AUTH|COOKIE|CRED(?:ENTIAL)?|BEARER|PAT)"
-    r"[A-Za-z0-9_]*\}?",
+    r"\$\{?(?:env:)?(?:"
+    r"(?:[A-Za-z_][A-Za-z0-9_]*_)?(?:"
+    r"API_?KEY|ACCESS_?KEY|SECRET_?KEY|PRIVATE_?KEY|SIGNING_?KEY|CLIENT_?KEY|KEY|"
+    r"PASS(?:WORD|WD|PHRASE)?|AUTH(?:ORIZATION)?|CRED(?:ENTIAL)?S?|PAT"
+    r")(?:_[A-Za-z0-9_]*)?"
+    r"|[A-Za-z_][A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|"
+    r"COOKIE|BEARER|CREDENTIAL|APIKEY)[A-Za-z0-9_]*"
+    r"|(?:TOKEN|SECRET|COOKIE|BEARER)[A-Za-z0-9_]*"
+    r")\}?(?![A-Za-z0-9_])",
     re.IGNORECASE,
 )
 _SECRET_FILE_REF_RE = re.compile(
-    r"(?:^|[\s/'\"=<`])(?:\.env(?!\.(?:example|sample|template)\b)(?:\.[^\s'\");&|]+)?|"
+    r"(?:^|[\s/'\"=<`\\])(?:\.env(?!\.(?:example|sample|template)\b)(?:\.[^\s'\");&|]+)?|"
     r"\.keys|\.secrets|\.netrc|credentials(?:\.[A-Za-z0-9]+)?)(?:$|[\s'\"`);&|])",
+    re.IGNORECASE,
+)
+_CREDENTIAL_CMD_SUBST_RE = re.compile(
+    r"\$\([^)]*\b(?:gh\s+auth\s+token|get-access-token|get-login-password|"
+    r"find-generic-password|find-internet-password|op\s+read|pass\s+show)\b",
     re.IGNORECASE,
 )
 
@@ -212,12 +228,31 @@ def _request_shape(arguments: list[str]) -> tuple[str, bool]:
 
 
 def _has_network_command(command: str) -> bool:
-    for segment, _ in _shell_segments(command.partition("<<")[0], separators=";&|()\n"):
-        head = _command_head(segment)
-        if head < len(segment):
-            exe = segment[head].rsplit("/", 1)[-1].lower()
-            if exe in _NETWORK_COMMANDS or exe.removesuffix(".exe") in _NETWORK_COMMANDS:
-                return True
+    if not _NETWORK_CMD_WORD_RE.search(command):
+        return False
+    pending = [command]
+    seen: set[str] = set()
+    while pending:
+        source = pending.pop()
+        if source in seen:
+            continue
+        seen.add(source)
+        segments = _shell_segments(source, separators=";&|()\n")
+        if not segments:
+            return True
+        for segment, _ in segments:
+            for token in segment:
+                if token == "--":
+                    break
+                exe = token.rsplit("/", 1)[-1].rsplit("\\", 1)[-1].lower()
+                if exe in _NETWORK_COMMANDS or exe.removesuffix(".exe") in _NETWORK_COMMANDS:
+                    return True
+                if (
+                    len(token) < len(source)
+                    and any(ch.isspace() for ch in token)
+                    and _NETWORK_CMD_WORD_RE.search(token)
+                ):
+                    pending.append(token)
     return False
 
 
@@ -231,7 +266,11 @@ def _credential_source(command: str, *, external: bool = False) -> str:
         return source
     if (external or _has_network_command(command)) and "$" in command:
         return "environment_or_shell_reference"
-    if _SENSITIVE_SHELL_VAR_RE.search(command) or _SECRET_FILE_REF_RE.search(command):
+    if (
+        _SENSITIVE_SHELL_VAR_RE.search(command)
+        or _SECRET_FILE_REF_RE.search(command)
+        or _CREDENTIAL_CMD_SUBST_RE.search(command)
+    ):
         return "environment_or_shell_reference"
     return "none_detected"
 

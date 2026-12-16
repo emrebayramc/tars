@@ -72,6 +72,8 @@ class ProjectManager:
         as_path = Path(name).expanduser().resolve()
         if as_path.is_dir():
             return as_path
+        if _looks_like_path(name):
+            return None
 
         home = Path.home()
         search_dirs = [

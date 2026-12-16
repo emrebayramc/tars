@@ -7,7 +7,21 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 _is_registered_project() {
   local name="$1"
   local reg="$HOME/.tars/projects.json"
-  [[ -f "$reg" ]] && grep -Fq "\"$name\":" "$reg" 2>/dev/null
+  local py="$ROOT/.venv/bin/python"
+  [[ -f "$reg" ]] || return 1
+  if [[ ! -x "$py" ]]; then
+    py="$(command -v python3 || true)"
+  fi
+  [[ -n "$py" ]] || return 1
+  "$py" - "$reg" "$name" <<'PY'
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as fh:
+        data = json.load(fh)
+except (OSError, ValueError):
+    raise SystemExit(1)
+raise SystemExit(0 if isinstance(data, dict) and sys.argv[2] in data else 1)
+PY
 }
 
 _resolve_project_arg() {

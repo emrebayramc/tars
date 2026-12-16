@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import base64
 import fnmatch
+import ipaddress
 import os
 import secrets
+import socket
 import time
 import urllib.error
 import urllib.parse
@@ -91,29 +93,95 @@ def _wait_for_url_match(
     return False, current
 
 
-def _repo_download_path(raw_path: str, cwd: str) -> Path:
+def _safe_snapshot(session: BrowserSession, *, timeout: float = 5.0) -> dict[str, Any]:
+    client = session.require_tab_client()
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            snap = session.eval_js(SNAPSHOT_JS, timeout=10.0)
+            if isinstance(snap, dict):
+                return snap
+            raise CDPError("Browser returned an invalid page snapshot.")
+        except CDPError as exc:
+            if client.closed or not _is_transient_nav_error(exc) or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.1)
+
+
+def _url_origin(url: str) -> tuple[str, str, int]:
+    parsed = urllib.parse.urlsplit(url)
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower()
+    port = parsed.port or (443 if scheme == "https" else 80)
+    return scheme, host, port
+
+
+def _is_non_public_ip(ip_text: str) -> bool:
+    addr = ipaddress.ip_address(ip_text.split("%", 1)[0])
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    return (
+        addr.is_private
+        or addr.is_loopback
+        or addr.is_link_local
+        or addr.is_reserved
+        or addr.is_multicast
+        or addr.is_unspecified
+    )
+
+
+def _is_private_or_loopback_host(host: str) -> bool:
+    lowered = host.strip().lower().rstrip(".")
+    if not lowered or lowered == "localhost" or lowered.endswith(".localhost"):
+        return True
+    try:
+        return _is_non_public_ip(lowered)
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(lowered, None, type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+    for info in infos:
+        sockaddr = info[4]
+        if sockaddr and _is_non_public_ip(str(sockaddr[0])):
+            return True
+    return False
+
+
+def _repo_download_path(raw_path: str, cwd: str) -> tuple[Path, Path]:
     if not raw_path or not raw_path.strip():
         raise CDPError("browser_download requires a repository-relative path.")
     candidate = Path(raw_path.strip())
     if candidate.is_absolute():
         raise CDPError("browser_download path must be repository-relative, not absolute.")
     repo_root = Path(cwd).resolve()
-    target = (repo_root / candidate).resolve()
+    raw_target = repo_root / candidate
+    if raw_target.is_symlink() or raw_target.exists():
+        raise CDPError(f"browser_download destination already exists: {raw_path}")
+    cur = repo_root
+    for part in candidate.parts[:-1]:
+        cur = cur / part
+        if cur.is_symlink() and not cur.resolve().is_relative_to(repo_root):
+            raise CDPError("browser_download path traverses a symlink outside the repository.")
+    target = raw_target.resolve()
     if not target.is_relative_to(repo_root) or target == repo_root:
         raise CDPError("browser_download path must stay inside the repository directory.")
     if target.exists() or target.is_symlink():
         raise CDPError(f"browser_download destination already exists: {raw_path}")
-    return target
+    return repo_root, target
 
 
-def _cookie_header_for_url(client: CDPClient, url: str) -> str:
+def _cookie_header_for_url(client: CDPClient, url: str, *, same_origin: bool) -> str:
     res = client.call("Network.getCookies", {"urls": [url]}, timeout=5.0)
     cookies = res.get("cookies") or []
-    pairs = [
-        f"{c['name']}={c['value']}"
-        for c in cookies
-        if isinstance(c, dict) and c.get("name")
-    ]
+    pairs = []
+    for c in cookies:
+        if not isinstance(c, dict) or not c.get("name"):
+            continue
+        if not same_origin and str(c.get("sameSite") or "").lower() == "strict":
+            continue
+        pairs.append(f"{c['name']}={c['value']}")
     return "; ".join(pairs)
 
 
@@ -122,7 +190,7 @@ def _download_to_repo(
 ) -> str:
     client = session.require_tab_client()
     raw_dest = str(args.get("path") or "")
-    target = _repo_download_path(raw_dest, cwd)
+    repo_root, target = _repo_download_path(raw_dest, cwd)
     raw_url = str(args.get("url") or "").strip()
     selector = str(args.get("selector") or "").strip()
     text = str(args.get("text") or "").strip()
@@ -143,14 +211,21 @@ def _download_to_repo(
         if not url.startswith(("http://", "https://")):
             raise CDPError("No matching http(s) download link found for selector/text.")
 
+    initial_origin = _url_origin(url)
+    initial_is_private = _is_private_or_loopback_host(initial_origin[1])
     current_url = url
     total_bytes = 0
     with httpx.Client(timeout=30.0, follow_redirects=False) as http_client:
         for _ in range(_MAX_REDIRECTS + 1):
+            cur_origin = _url_origin(current_url)
+            same_origin = cur_origin == initial_origin
             headers = {}
-            cookie_hdr = _cookie_header_for_url(client, current_url)
-            if cookie_hdr:
-                headers["Cookie"] = cookie_hdr
+            if same_origin or current_url in client.observed_urls:
+                cookie_hdr = _cookie_header_for_url(
+                    client, current_url, same_origin=same_origin,
+                )
+                if cookie_hdr:
+                    headers["Cookie"] = cookie_hdr
             with http_client.stream("GET", current_url, headers=headers) as resp:
                 if resp.status_code in {301, 302, 303, 307, 308}:
                     location = resp.headers.get("location")
@@ -163,14 +238,27 @@ def _download_to_repo(
                         raise CDPError(f"Blocked redirect to non-HTTP(S) URL: {next_url}")
                     if current_url.startswith("https://") and next_url.startswith("http://"):
                         raise CDPError(f"Blocked insecure HTTPS-to-HTTP redirect: {next_url}")
+                    next_host = _url_origin(next_url)[1]
+                    if not initial_is_private and _is_private_or_loopback_host(next_host):
+                        raise CDPError(
+                            f"Blocked redirect from public host to private/loopback host: {next_url}"
+                        )
                     current_url = next_url
                     continue
                 resp.raise_for_status()
                 target.parent.mkdir(parents=True, exist_ok=True)
-                staged_path = target.parent / f".tars_dl_{secrets.token_hex(8)}.tmp"
+                resolved_parent = target.parent.resolve()
+                if not resolved_parent.is_relative_to(repo_root):
+                    raise CDPError("browser_download parent resolved outside the repository.")
+                staged_path = resolved_parent / f".tars_dl_{secrets.token_hex(8)}.tmp"
                 fd = os.open(staged_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
                 try:
-                    with os.fdopen(fd, "wb") as out:
+                    try:
+                        out_fh = os.fdopen(fd, "wb")
+                    except BaseException:
+                        os.close(fd)
+                        raise
+                    with out_fh as out:
                         for chunk in resp.iter_bytes(chunk_size=65536):
                             total_bytes += len(chunk)
                             if total_bytes > _MAX_DOWNLOAD_BYTES:
@@ -204,8 +292,13 @@ def execute_local_browser_tool(
     call_id: str,
 ) -> str:
     """Execute a browser_* tool locally via headless Chromium/CDP."""
-    session = session_for_state(state)
+    try:
+        session = session_for_state(state)
+    except CDPError as exc:
+        return f"ERROR: {exc}"
     with session.lock:
+        if session.retired:
+            return "ERROR: Browser session was closed; retry if the session is still active."
         try:
             if name == "browser_connect":
                 source = str(args.get("source") or "workspace").strip().lower()
@@ -231,7 +324,7 @@ def execute_local_browser_tool(
                     raise CDPError(
                         f"Tab '{tab_id}' not found.\n{format_tabs(targets, session.active_tab_id)}"
                     )
-                session.attach_tab(match["id"])
+                session.attach_tab(match["id"], current_url=match.get("url"))
                 title = match.get("title") or "(untitled)"
                 safe_url = sanitize_tab_url(str(match.get("url") or ""))
                 return f"Selected tab {tab_id}: {title} — {safe_url}"
@@ -255,21 +348,24 @@ def execute_local_browser_tool(
                 nav = client.call("Page.navigate", {"url": url}, timeout=20.0)
                 if nav.get("errorText"):
                     raise CDPError(f"Navigation failed: {nav['errorText']}")
+                if nav.get("frameId"):
+                    client.main_frame_id = str(nav["frameId"])
                 _wait_for_navigation(
                     session,
                     before_loads=before_loads,
                     expect_load_event=bool(nav.get("loaderId")),
                     timeout=12.0,
                 )
-                return format_snapshot(session.eval_js(SNAPSHOT_JS))
+                return format_snapshot(_safe_snapshot(session))
 
             if name == "browser_snapshot":
                 session.require_tab_client().drain_events(duration=0.05)
-                return format_snapshot(session.eval_js(SNAPSHOT_JS))
+                return format_snapshot(_safe_snapshot(session))
 
             if name == "browser_click":
                 client = session.require_tab_client()
                 before_url = str(session.eval_js("window.location.href") or "")
+                before_starts = client.nav_started_events
                 before_loads = client.load_events
                 res = session.eval_js(click_js(args.get("selector"), args.get("text")))
                 if not isinstance(res, dict) or not res.get("ok"):
@@ -284,11 +380,15 @@ def execute_local_browser_tool(
                             f"(still {cur})."
                         )
                 client.drain_events(duration=0.15)
-                if client.load_events > before_loads or wait_for_url:
+                nav_started = client.nav_started_events > before_starts
+                if nav_started or client.load_events > before_loads or wait_for_url:
                     _wait_for_navigation(
-                        session, before_loads=before_loads, expect_load_event=False, timeout=5.0,
+                        session,
+                        before_loads=before_loads,
+                        expect_load_event=nav_started and client.load_events == before_loads,
+                        timeout=8.0,
                     )
-                snap = session.eval_js(SNAPSHOT_JS)
+                snap = _safe_snapshot(session)
                 after_url = str(snap.get("url") or "")
                 if args.get("snapshot") or after_url != before_url:
                     return format_snapshot(snap) + url_note
@@ -301,6 +401,8 @@ def execute_local_browser_tool(
             if name == "browser_type":
                 client = session.require_tab_client()
                 before_url = str(session.eval_js("window.location.href") or "")
+                before_starts = client.nav_started_events
+                before_loads = client.load_events
                 res = session.eval_js(
                     type_js(
                         args.get("selector"), args.get("text"),
@@ -319,7 +421,15 @@ def execute_local_browser_tool(
                             f"(still {cur})."
                         )
                 client.drain_events(duration=0.2)
-                snap = session.eval_js(SNAPSHOT_JS)
+                nav_started = client.nav_started_events > before_starts
+                if nav_started or client.load_events > before_loads or wait_for_url:
+                    _wait_for_navigation(
+                        session,
+                        before_loads=before_loads,
+                        expect_load_event=nav_started and client.load_events == before_loads,
+                        timeout=8.0,
+                    )
+                snap = _safe_snapshot(session)
                 after_url = str(snap.get("url") or "")
                 if args.get("snapshot") or after_url != before_url:
                     return format_snapshot(snap) + url_note
@@ -335,7 +445,7 @@ def execute_local_browser_tool(
                 delta_y = 600 if raw_delta is None else int(raw_delta)
                 session.eval_js(f"window.scrollBy(0, {delta_y})")
                 session.require_tab_client().drain_events(duration=0.1)
-                return format_snapshot(session.eval_js(SNAPSHOT_JS))
+                return format_snapshot(_safe_snapshot(session))
 
             if name == "browser_screenshot":
                 client = session.require_tab_client()
@@ -354,7 +464,7 @@ def execute_local_browser_tool(
                 out_path = (out_dir / stamp).resolve()
                 out_path.write_bytes(raw)
                 data_url = f"data:image/png;base64,{encoded}"
-                snap = session.eval_js(SNAPSHOT_JS)
+                snap = _safe_snapshot(session)
                 try:
                     receipt = image_receipt(data_url, str(out_path))
                 except ValueError as exc:

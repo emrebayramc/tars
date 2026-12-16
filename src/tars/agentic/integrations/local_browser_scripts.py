@@ -15,7 +15,10 @@ _SENSITIVE_QUERY_RE = re.compile(
 
 def sanitize_tab_url(raw_url: str) -> str:
     """Strip fragments and redact sensitive query params from tab URLs."""
-    parsed = urllib.parse.urlsplit(raw_url)
+    try:
+        parsed = urllib.parse.urlsplit(raw_url)
+    except ValueError:
+        return raw_url
     if parsed.scheme not in {"http", "https"}:
         return raw_url
     pairs = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
@@ -51,8 +54,10 @@ SNAPSHOT_JS = r"""(() => {
     }
     const parentLabel = el.closest("label");
     if (parentLabel) return clean(parentLabel.innerText || parentLabel.textContent, 80);
+    const isPw = el.tagName.toLowerCase() === "input"
+      && (el.type || el.getAttribute("type") || "").toLowerCase() === "password";
     const fallback = el.getAttribute("placeholder") || el.getAttribute("name");
-    return clean(fallback || el.innerText || el.value, 80);
+    return clean(fallback || el.innerText || (isPw ? "" : el.value), 80);
   };
   const headings = Array.from(document.querySelectorAll("h1,h2,h3"))
     .filter(visible)
@@ -128,7 +133,9 @@ def click_js(selector: str | None, text: str | None) -> str:
       target.scrollIntoView({{ block: "center", inline: "nearest" }});
       target.focus?.();
       target.click();
-      const label = (target.innerText || target.value || "").trim().slice(0, 80);
+      const isPw = target.tagName.toLowerCase() === "input"
+        && (target.type || target.getAttribute("type") || "").toLowerCase() === "password";
+      const label = (target.innerText || (isPw ? "" : target.value) || "").trim().slice(0, 80);
       return {{ ok: true, tag: target.tagName.toLowerCase(), label }};
     }})()"""
 

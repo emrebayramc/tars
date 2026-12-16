@@ -295,8 +295,9 @@ def inspect_environment(
         model_check = _model_check(env_values)
         checks.append(model_check)
         model = _configured_value("TARS_AGENTIC_MODEL", env_values)
-        if model:
-            shadowed = _shadowed_provider_keys(model, env_values)
+        effective_model = model or (env_values.get("TARS_AGENTIC_MODEL") or "").strip()
+        if effective_model:
+            shadowed = _shadowed_provider_keys(effective_model, env_values)
             if shadowed:
                 checks.append(
                     CheckResult(

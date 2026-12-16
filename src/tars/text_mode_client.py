@@ -19,9 +19,11 @@ def server_url() -> str:
     return (os.environ.get("TARS_SERVER_URL") or _DEFAULT_SERVER).rstrip("/")
 
 
-def http_turn_timeout_seconds() -> float:
+def http_turn_timeout_seconds() -> float | None:
     """Must exceed server _turn_timeout_seconds (default 1800) so the client does not abort first."""
     raw = (os.environ.get("TARS_TURN_TIMEOUT") or "").strip()
+    if raw == "0":
+        return None
     if raw.isdigit():
         return float(int(raw) + 120)
     return 1920.0
@@ -77,44 +79,43 @@ def cancel_remote_turn(base_url: str, session_id: str | None) -> tuple[bool, str
 def fetch_session_approval(
     base_url: str, session_id: str, workspace_dir: str,
 ) -> tuple[dict | None, str | None]:
-    """Validate an existing session without minting a new one, and return any pending approval."""
-    quoted = urllib.parse.quote(session_id, safe="")
+    """Validate an existing session via server repository scoping and read any pending approval."""
     try:
-        with httpx.Client(timeout=5.0) as client:
-            check = client.get(
-                f"{base_url}/api/sessions/{quoted}/state",
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.post(
+                f"{base_url}/api/sessions/select",
+                json={"session_id": session_id, "workspace_dir": workspace_dir},
                 headers=auth_headers(),
             )
-            if check.status_code == 404:
+            if resp.status_code == 404:
                 return None, f"Session '{session_id}' not found on server."
-            if check.status_code in {401, 403}:
-                return None, f"Not authorized to resume session '{session_id}' (HTTP {check.status_code})."
-            if check.status_code >= 400:
-                detail = format_http_error_body(check.text)
-                return None, f"Failed to inspect session '{session_id}' (HTTP {check.status_code}): {detail}"
-
-            resp = client.get(
-                f"{base_url}/api/state",
-                params={"session_id": session_id},
-                headers=auth_headers(),
-            )
+            if resp.status_code in {401, 403}:
+                try:
+                    err_body = resp.json()
+                except ValueError:
+                    err_body = {}
+                if isinstance(err_body, dict) and err_body.get("owner_mismatch") is False:
+                    return (
+                        None,
+                        f"Session '{session_id}' belongs to a different repository/workspace "
+                        f"than '{workspace_dir}'. Pass -p with the session's workspace or omit -s.",
+                    )
+                return (
+                    None,
+                    f"Not authorized to resume session '{session_id}' (HTTP {resp.status_code}).",
+                )
             if resp.status_code >= 400:
                 detail = format_http_error_body(resp.text)
-                return None, f"Failed to load session '{session_id}' (HTTP {resp.status_code}): {detail}"
+                return (
+                    None,
+                    f"Failed to load session '{session_id}' (HTTP {resp.status_code}): {detail}",
+                )
             data = resp.json()
     except (httpx.HTTPError, ValueError) as exc:
         return None, f"Failed to inspect session '{session_id}': {exc}"
 
     if not isinstance(data, dict) or data.get("session_id") != session_id:
         return None, f"Server did not return state for session '{session_id}'."
-
-    session_wd = str(data.get("working_dir") or "").strip()
-    if session_wd and os.path.realpath(session_wd) != os.path.realpath(workspace_dir):
-        return (
-            None,
-            f"Session '{session_id}' belongs to workspace '{session_wd}', not '{workspace_dir}'. "
-            f"Pass -p '{session_wd}' or start a new session.",
-        )
 
     history = data.get("history") or []
     if not isinstance(history, list) or not history:
@@ -125,10 +126,8 @@ def fetch_session_approval(
     extras = last.get("extras") or {}
     kind = extras.get("approval")
     uid = last.get("turn_uid")
-    if kind == "tool" and data.get("pending") == "pending_tool" and isinstance(uid, str) and uid:
-        return {"kind": "tool", "target": uid}, None
-    if kind == "plan" and isinstance(uid, str) and uid:
-        return {"kind": "plan", "target": uid}, None
+    if kind in {"tool", "plan"} and isinstance(uid, str) and uid:
+        return {"kind": kind, "target": uid}, None
     return None, None
 
 
@@ -159,7 +158,9 @@ def _done_payload_has_error(payload: dict[str, Any]) -> bool:
     err = payload.get("error")
     if isinstance(err, str) and err.strip():
         return True
-    if err and not isinstance(err, bool):
+    if err:
+        return True
+    if payload.get("rejected_queued_message_id"):
         return True
     text = str(payload.get("text") or payload.get("assistant_text") or "").lstrip()
     return text.startswith("ERROR:")
