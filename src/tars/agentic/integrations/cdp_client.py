@@ -42,6 +42,7 @@ class _WebSocket:
         try:
             if parsed.scheme == "wss":
                 ctx = ssl.create_default_context()
+                ctx.minimum_version = ssl.TLSVersion.TLSv1_2
                 raw = ctx.wrap_socket(raw, server_hostname=parsed.hostname)
             self._sock = raw
             self._sock.settimeout(timeout)
