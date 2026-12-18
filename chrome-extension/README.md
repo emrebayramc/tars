@@ -10,7 +10,8 @@ HTTPS origins; legacy sharing keeps using `activeTab`.
 1. Use a version of TARS that offers `browser_connect(source="extension")`.
    Restart the local backend after updating. For the terminal, run `tars serve`
    and `tars text --stream` **on the same computer as Chrome**. The desktop
-   editor runs its bridge on the editor extension host.
+   editor runs its bridge on the editor extension host; restart Desktop after updating
+   it, and reload the unpacked Chrome extension after updating extension files.
 2. Extract the extension ZIP, or use `chrome-extension/` from this checkout.
    In Chrome 116 or later, open `chrome://extensions`, enable **Developer mode**,
    choose **Load unpacked** and select the folder containing `manifest.json`.
@@ -88,6 +89,8 @@ selected handle. Only a normal, non-incognito session window is supported.
 Approved-origin open/navigation, read and scroll do not need repeated panel approval.
 Optionally enable **Allow ordinary, labelled text fills without a prompt**: this
 applies only after the existing visible-target, field and page checks succeed.
+Leave it unchecked to require **Allow once** for every otherwise permitted fill;
+unchecked does not disable ordinary typing or permit silent fills.
 Fills emit input/change events and can autosave or cause site actions; opt in only
 for trusted sites. Unlabelled/uncertain fills, Enter and every click still require
 **Allow once**. Sensitive, hidden, specialized and credential fields remain blocked.
@@ -99,7 +102,9 @@ reading anything. Unapproved redirects block that tab without returning its URL,
 title or contents; list handles or open another approved tab to continue. Redirects
 are not prevented at the network layer. Navigation outcomes are not asserted.
 Closing the panel, Stop, permission loss, window loss, connection expiry or an
-uncertain dispatched action ends the connection. Unknown outcomes are never retried.
+uncertain dispatched action ends the connection. Snapshot failures during navigation
+remain command-local while the window and site permissions are valid; no page data
+is returned from a failed scope check. Unknown write outcomes are never retried.
 Stopping cannot undo an already dispatched action. TARS operator policy remains
 binding; panel consent is not a waiver of server/tool authorization.
 
@@ -159,7 +164,16 @@ expects `{}`. It runs before managed open/navigation/selection and after target
 preparation before any click/fill execution, including opted-in fills. The final
 bound tab/target checks run again after authorization. `/result` remains
 `{token, id, ok, text}` with an empty reply. IDs are never replayed; expiry, polling,
-response limits and stop protocol are retained. No new wire command is introduced.
+response limits and stop protocol are retained. Both connection owners expire after
+40 seconds without polling (measured from pairing or the latest accepted poll's
+start/completion), independently of the ten-minute activity deadline. A disconnected
+outstanding poll ends the connection. No new wire command is introduced.
+
+Extension click/type results acknowledge dispatch, not page messages, validation or
+final navigation. Only `snapshot: true` requests a best-effort follow-up snapshot;
+URL changes do not trigger one automatically. Scroll returns only an acknowledgment.
+Use `browser_snapshot` separately for later page observations, never replay a write
+to obtain a missing snapshot.
 
 ### Legacy integration
 

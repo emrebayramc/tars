@@ -106,6 +106,16 @@ class ManagedActions extends ActionRunner {
       }
       if (command.name === 'browser_select_tab') await this.session.boundTab(command.args.tab_id);
     } catch (error) { return { ok: false, text: error.message, fatal: false }; }
+    if (command.name === 'browser_snapshot') {
+      try { return await this.execute(command); }
+      catch (error) {
+        // Reads have no uncertain write outcome. Keep other handles usable after
+        // navigation races, but still end the connection on window/permission loss.
+        try { await this.session.assertConnected(); }
+        catch (connectionError) { return { ok: false, text: connectionError.message }; }
+        return { ok: false, text: error.message, fatal: false };
+      }
+    }
     return super.run(command);
   }
 

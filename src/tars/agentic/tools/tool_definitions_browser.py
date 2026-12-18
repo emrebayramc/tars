@@ -36,8 +36,9 @@ BROWSER_TOOL_DEFINITIONS = [
         "managed HTTPS origins and ordinary-fill consent; model options cannot grant or widen access. "
         "Managed sessions start with no tabs: navigate with tab_id='new' to open/select one. "
         "Managed reads/navigation and consented ordinary fills use initial consent; sensitive/consequential "
-        "actions retain confirmation, and secret fields stay blocked. Managed fills are blocked unless "
-        "enabled in human consent. Operator approval policies still apply. Legacy click/type/navigation "
+        "actions retain confirmation, and secret fields stay blocked. Without ordinary-fill consent, "
+        "managed typing requires Allow once; consent only skips prompts for eligible labelled fills without Enter. "
+        "Operator approval policies still apply. Legacy click/type/navigation "
         "require confirmation within 25s (29s action deadline). Idle expiry 10 minutes, polling expiry 40s. "
         "Extension supports tabs/select/snapshot/scroll/click/type/navigate, not wait_for_url. "
         "Use exactly one selector or text. Never retry unknown outcomes or switch profiles unasked. "
@@ -100,8 +101,11 @@ BROWSER_TOOL_DEFINITIONS = [
     ),
     _browser_tool(
         "browser_click",
-        "Click by selector or visible text. Returns the URL and any page messages or form validation; "
-        "returns a full snapshot if the URL changes. Extension requires exactly one selector or text; "
+        "Click by selector or visible text. CDP/workspace returns the URL, page messages or form validation "
+        "and a snapshot on URL changes. Extension returns only a dispatch acknowledgment, not a verified "
+        "page outcome; snapshot=true requests a best-effort filtered snapshot, never an automatic one. "
+        "Use browser_snapshot to observe subsequent changes; do not repeat an uncertain action. "
+        "Extension requires exactly one selector or text; "
         "consequential actions retain human confirmation and never bypass operator approval policy.",
         {
             "selector": {"type": "string", "description": "CSS selector to click"},
@@ -118,10 +122,13 @@ BROWSER_TOOL_DEFINITIONS = [
     ),
     _browser_tool(
         "browser_type",
-        "Fill an input by selector or label. Returns the URL and any page messages or form validation; "
-        "returns a full snapshot if the URL changes. Extension requires exactly one selector or text; "
-        "managed fills require human allowFills consent, otherwise they are blocked. Consented ordinary "
-        "fills avoid per-action confirmation. Sensitive or "
+        "Fill an input by selector or label. CDP/workspace returns the URL, page messages or form validation "
+        "and a snapshot on URL changes. Extension returns only text/event dispatch acknowledgments, not "
+        "verified page outcomes or native submission; snapshot=true requests a best-effort filtered snapshot. "
+        "No automatic snapshot on URL changes. Use browser_snapshot for subsequent observations. "
+        "Extension requires exactly one selector or text; managed typing without ordinary-fill consent "
+        "requires Allow once. Consent skips prompts only for eligible labelled ordinary fills without Enter. "
+        "Fills can trigger site autosave/actions. Sensitive or "
         "consequential actions retain confirmation; secret fields remain blocked.",
         {
             "selector": {"type": "string", "description": "CSS selector for the input"},
@@ -141,7 +148,8 @@ BROWSER_TOOL_DEFINITIONS = [
     ),
     _browser_tool(
         "browser_scroll",
-        "Scroll the browser tab and return the updated page snapshot.",
+        "Scroll the browser tab. CDP/workspace returns an updated snapshot; extension returns only "
+        "a scroll acknowledgment. Call browser_snapshot separately to observe the extension page.",
         {"delta_y": {"type": "integer", "description": "Vertical scroll delta; positive scrolls down"}},
     ),
     _browser_tool(

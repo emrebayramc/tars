@@ -1,7 +1,7 @@
 import { executeBrowserToolInSession } from "./browserAutomation";
 import { browserState, recordBrowserSource, type BrowserState } from "./browserSession";
 import { ExtensionBrowserBridge } from "./extensionBrowserBridge";
-import { assertExtensionBrowserTool, extensionActionNeedsConfirmation } from "./extensionBrowserActions";
+import { assertExtensionBrowserTool } from "./extensionBrowserActions";
 import { executionTimeoutMsForCall } from "./remoteToolExecutionWatchdog";
 
 async function connectExtension(state: BrowserState): Promise<string> {
@@ -55,9 +55,9 @@ async function executeInSession(
     assertExtensionBrowserTool(name);
     const bridge = state.extension;
     if (!bridge || bridge.isClosed) throw new Error("TARS for Chrome disconnected. Reconnect explicitly; no other browser source was used.");
-    const confirms = extensionActionNeedsConfirmation(name);
-    // Chrome confirms the resolved target; navigation/open still authorizes before acting.
-    const timeout = Math.min(executionTimeoutMsForCall({ name, args, call_id: "" }), confirms ? 35_000 : 29_000);
+    // Chrome's 25-second confirmation window fits the same 29-second action
+    // deadline as Python; navigation/open/selection still authorize before acting.
+    const timeout = Math.min(executionTimeoutMsForCall({ name, args, call_id: "" }), 29_000);
     return bridge.execute(name, args, timeout, verifyActive);
   }
   if (name === "browser_navigate" && args.tab_id !== undefined) {

@@ -57,7 +57,7 @@ TARS for Chrome's use of data received from Chrome APIs follows the Chrome Web S
 
 ## Your controls, permission persistence and deletion
 
-Choose **Decline** to refuse a prompted action. Choose **Stop connection**, close the panel, or disable or remove the extension to stop the connection. Connection loss, expiry or an uncertain dispatched action also ends it; idle connections expire after ten minutes. Stopping cannot undo an action already dispatched. After an interrupted action, check the website before requesting another; unknown outcomes are not automatically retried.
+Choose **Decline** to refuse a prompted action. Choose **Stop connection**, close the panel, or disable or remove the extension to stop the connection. Connection loss, expiry or an uncertain dispatched action also ends it; idle connections expire after ten minutes, and both terminal and Desktop connections expire after 40 seconds without extension polling. Stopping cannot undo an action already dispatched. After an interrupted action, check the website before requesting another; unknown outcomes are not automatically retried.
 
 In legacy mode, closing, replacing or moving the shared tab, switching tabs in its window, leaving its original origin or removing permission also ends sharing. New tabs and origins are never shared automatically. In managed mode, closing, moving or replacing a registered tab removes its handle, window loss ends the connection, and loss of required site permission ends it. Switching active tabs alone does not end it; an out-of-scope redirect blocks that tab rather than granting access to the new site.
 

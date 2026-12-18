@@ -13,7 +13,7 @@ export function assertExtensionBrowserTool(name: string): void {
 
 export function extensionBrowserArgs(
   name: string, args: Record<string, unknown>, origin: string,
-  managedOrigins?: readonly string[], allowFills = false,
+  managedOrigins?: readonly string[],
 ): Record<string, unknown> {
   assertExtensionBrowserTool(name);
   const allowed = fields[name];
@@ -52,7 +52,6 @@ export function extensionBrowserArgs(
     }
     boolean("snapshot");
     if (name === "browser_type") {
-      if (managedOrigins && !allowFills) throw new Error("BLOCKED: Field filling was not enabled in managed Chrome consent.");
       if (typeof args.value !== "string") throw new Error("BLOCKED: browser_type requires a string value (which may be empty).");
       string("value", 4000);
       boolean("press_enter");
@@ -85,6 +84,7 @@ export function extensionBrowserArgs(
   return result;
 }
 
-export function extensionActionNeedsConfirmation(name: string): boolean {
-  return ["browser_click", "browser_type", "browser_navigate"].includes(name);
+export function extensionActionNeedsConfirmation(name: string, managed = false): boolean {
+  return ["browser_click", "browser_type", "browser_navigate"].includes(name)
+    || (managed && name === "browser_select_tab");
 }

@@ -296,7 +296,10 @@ class ChromeExtensionBridge:
             self.last_use = time.monotonic()
             if self.extension_origin:
                 if self.managed_origins:
-                    fills = "Ordinary fills are consented." if self.allow_fills else "Field filling is not enabled."
+                    fills = (
+                        "Eligible ordinary fills may skip panel confirmation."
+                        if self.allow_fills else "Ordinary fills require Allow once in Chrome."
+                    )
                     return (
                         "Connected to a managed Chrome session. No tabs are created by pairing. "
                         "Use browser_tabs for inventory; browser_navigate(url=..., tab_id='new') "
@@ -458,8 +461,6 @@ class ChromeExtensionBridge:
             elif tab_id != "shared":
                 raise CDPError("Only the explicitly shared tab ID 'shared' may be selected.")
         if name == "browser_type":
-            if self.managed_origins and not self.allow_fills:
-                raise CDPError("Field filling was not enabled in managed Chrome consent.")
             if "value" not in clean:
                 raise CDPError("browser_type requires value.")
         if name in {"browser_click", "browser_type"}:

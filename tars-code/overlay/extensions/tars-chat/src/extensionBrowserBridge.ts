@@ -43,6 +43,7 @@ export class ExtensionBrowserBridge {
   private expiresAt = 0;
   private expiry?: ReturnType<typeof setTimeout>;
   private idle?: ReturnType<typeof setTimeout>;
+  private pollLiveness?: ReturnType<typeof setTimeout>;
   private poll?: Poll;
   private action?: Action;
   private pairingDisplayed = false;
@@ -100,9 +101,17 @@ export class ExtensionBrowserBridge {
     });
     await this.started;
     if (this.closed) throw new Error("The browser session stopped before pairing.");
-    if (this.connected) return this.managedOrigins
-      ? "TARS for Chrome is connected in managed mode. Only session-created tabs are available; use browser_tabs or browser_navigate with tab_id: new."
-      : "TARS for Chrome is connected to the shared tab (tab_id: shared).";
+    if (this.connected) {
+      const lifecycle = " Confirmation window: 25 seconds; action deadline: at most 29 seconds. "
+        + "Connection expires after 10 minutes idle or 40 seconds without extension polling.";
+      if (!this.managedOrigins) return "TARS for Chrome is connected to the shared tab (tab_id: shared)." + lifecycle;
+      return "TARS for Chrome is connected in managed mode. Only session-created tabs are available; "
+        + "use browser_tabs or browser_navigate with tab_id: new. Select only returned managed handles. "
+        + "Permitted origins: " + this.managedOrigins.join(", ") + ". "
+        + (this.allowFills ? "Eligible ordinary fills may skip panel confirmation. " : "Ordinary fills require Allow once in Chrome. ")
+        + "Clicks and Enter retain confirmation; secret fields stay blocked. Operator policies still apply."
+        + lifecycle;
+    }
     if (!this.pairingDisplayed) {
       this.pairingDisplayed = true;
       // Host-native modal only: never send the credential to the chat webview or tool result.
@@ -110,7 +119,7 @@ export class ExtensionBrowserBridge {
         modal: true,
         detail: `Enter this code in TARS for Chrome, then choose Share this tab or opt in to managed tabs:\n\n${this.port}.${this.code}\n\n`
           + "Shared mode exposes only that tab. Managed mode starts with no tabs and can open and select session-created tabs "
-          + "only on the HTTPS origins you approve in Chrome. Field filling requires separate managed consent; action approvals still apply. "
+          + "only on the HTTPS origins you approve in Chrome. Ordinary fills require Allow once unless you consent to eligible fills without a prompt; field blocks and tool approvals still apply. "
           + "Expires two minutes after the pairing request. Do not copy it to chat.",
       }, "Done", "Cancel pairing").then(choice => {
         if (!this.closed && !this.connected && choice !== "Done") {
@@ -128,6 +137,11 @@ export class ExtensionBrowserBridge {
     this.closed = true;
     clearTimeout(this.expiry);
     clearTimeout(this.idle);
+    clearTimeout(this.pollLiveness);
+    this.managedOrigins = undefined;
+    this.allowFills = false;
+    this.origin = undefined;
+    this.extensionOrigin = undefined;
     this.code = "";
     this.token = undefined;
     const action = this.action;
@@ -147,6 +161,11 @@ export class ExtensionBrowserBridge {
     this.idle = setTimeout(() => this.close("The shared tab was idle for 10 minutes. Reconnect explicitly."), 600_000);
   }
 
+  private pollingAlive(): void {
+    clearTimeout(this.pollLiveness);
+    this.pollLiveness = setTimeout(() => this.close("The extension polling connection timed out. Reconnect explicitly."), 40_000);
+  }
+
   private authenticated(token: unknown, origin: string): boolean {
     return !this.closed && origin === this.extensionOrigin && typeof token === "string"
       && /^[0-9a-f]{64}$/.test(token) && !!this.token
@@ -162,6 +181,7 @@ export class ExtensionBrowserBridge {
     clearTimeout(poll.timer);
     // Mark before writing: a lost response must never replay a browser action.
     action.delivered = true;
+    this.pollingAlive();
     poll.response.once("close", () => {
       if (!poll.response.writableFinished) this.close("The action delivery was interrupted. No action was retried.");
     });
@@ -171,8 +191,9 @@ export class ExtensionBrowserBridge {
   execute(name: string, args: Record<string, unknown>, timeout: number, verifyActive?: () => Promise<boolean>): Promise<string> {
     if (!this.connected) throw new Error("TARS for Chrome is not paired. Share a tab or reconnect explicitly.");
     if (this.action) throw new Error("A Chrome extension action is already pending. It was not replaced.");
-    // Scope and fill permission come only from authenticated Chrome pairing, never model arguments.
-    args = extensionBrowserArgs(name, args, this.sharedOrigin, this.managedOrigins, this.allowFills);
+    // Scope comes only from authenticated pairing; Chrome applies fill consent
+    // to prompt skipping, never to field eligibility or tool authorization.
+    args = extensionBrowserArgs(name, args, this.sharedOrigin, this.managedOrigins);
     this.touch();
     return new Promise((resolve, reject) => {
       const action: Action = {
@@ -218,6 +239,7 @@ export class ExtensionBrowserBridge {
       this.code = "";
       clearTimeout(this.expiry);
       this.touch();
+      this.pollingAlive();
       response.once("close", () => {
         if (!response.writableFinished) this.close("Pairing response was interrupted. Reconnect explicitly.");
       });
@@ -228,14 +250,20 @@ export class ExtensionBrowserBridge {
     if (request.url === "/next") {
       if (!exactKeys(body, ["token"])) { sendExtensionJson(response, 400); return; }
       if (this.poll) { sendExtensionJson(response, 409); return; }
+      this.pollingAlive();
       const poll: Poll = { response, timer: setTimeout(() => {
         if (this.poll !== poll) return;
         this.poll = undefined;
+        this.pollingAlive();
         sendExtensionJson(response, 200);
       }, 12_000) };
       this.poll = poll;
       response.once("close", () => {
-        if (this.poll === poll) { this.poll = undefined; clearTimeout(poll.timer); }
+        if (this.poll === poll) {
+          this.poll = undefined;
+          clearTimeout(poll.timer);
+          this.close("The extension disconnected during polling. Reconnect explicitly.");
+        }
       });
       this.deliver();
       return;
@@ -249,7 +277,7 @@ export class ExtensionBrowserBridge {
     const action = this.action;
     if (request.url === "/authorize") {
       if (!exactKeys(body, ["token", "id"]) || !action?.delivered || action.id !== body.id
-        || !extensionActionNeedsConfirmation(action.name) || action.authorized || !action.verifyActive
+        || !extensionActionNeedsConfirmation(action.name, !!this.managedOrigins) || action.authorized || !action.verifyActive
         || !(await action.verifyActive()) || this.closed || this.action !== action || action.authorized) {
         sendExtensionJson(response, 409); return;
       }
@@ -259,7 +287,7 @@ export class ExtensionBrowserBridge {
     }
     if (!exactKeys(body, ["token", "id", "ok", "text"]) || !action?.delivered
       || typeof body.id !== "string" || body.id !== action.id || typeof body.ok !== "boolean"
-      || (body.ok && extensionActionNeedsConfirmation(action.name) && !action.authorized)
+      || (body.ok && extensionActionNeedsConfirmation(action.name, !!this.managedOrigins) && !action.authorized)
       || typeof body.text !== "string" || Buffer.byteLength(body.text, "utf8") > MAX_EXTENSION_OUTPUT
       || body.text.includes(this.token!)) {
       sendExtensionJson(response, 400); return;

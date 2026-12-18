@@ -119,7 +119,8 @@ prompts; switching active tabs does not change TARS's selected tab. Unapproved
 redirects block page access, not network traffic.
 
 **Allow ordinary, labelled text fills without a prompt** is a separate opt-in for
-permitted non-private fields. Fills emit input/change events and may autosave or
+permitted non-private fields. Leave it unchecked to require **Allow once** for each
+otherwise permitted fill. Fills emit input/change events and may autosave or
 trigger website actions without submission. Every click, Enter and uncertain fill
 still needs **Allow once**; credential and sensitive fields remain blocked. Site
 consent does not waive TARS tool approval or operator policy. Do not supply secrets.
