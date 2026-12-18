@@ -3,10 +3,10 @@ import { ActionRunner } from './actions.js';
 import { ALL_HTTPS_PATTERNS, MANAGED_SCOPE, scopedUrl } from './origins.js';
 
 export class ManagedSession extends SharingSession {
-  constructor(windowId, allowFills, pairing, channel, view) {
+  constructor(windowId, autoActions, pairing, channel, view) {
     super({ id: null, windowId }, pairing, channel, view);
     this.managed = true;
-    this.allowFills = allowFills;
+    this.autoActions = autoActions;
     this.tabs = new Map();
     this.handle = null;
     this.sequence = 0;
@@ -14,7 +14,7 @@ export class ManagedSession extends SharingSession {
   }
 
   pairingBody() {
-    return { code: this.code, managedScope: MANAGED_SCOPE, allowFills: this.allowFills };
+    return { code: this.code, managedScope: MANAGED_SCOPE, autoActions: this.autoActions };
   }
 
   acceptPairing(body) {
@@ -87,7 +87,7 @@ export class ManagedSession extends SharingSession {
     this.tabs.clear();
     this.handle = null;
     this.tabId = null;
-    this.allowFills = false;
+    this.autoActions = false;
   }
 }
 
@@ -137,6 +137,11 @@ class ManagedActions extends ActionRunner {
       const handle = command.args.tab_id;
       await session.boundTab(handle);
       await session.authorize(command.id);
+      if (!session.autoActions && !await this.approve(command,
+        { target: handle }, session.controller.signal)) {
+        return { ok: false, text: 'Action declined or approval expired.', fatal: false };
+      }
+      await session.authorize(command.id);
       const { tab, origin } = await session.boundTab(handle);
       await chrome.tabs.update(tab.id, { active: true });
       session.handle = handle;
@@ -149,6 +154,11 @@ class ManagedActions extends ActionRunner {
       const url = session.navigationUrl(command.args);
       const opening = command.args.tab_id === 'new';
       if (!opening) await session.assertBound();
+      await session.authorize(command.id);
+      if (!session.autoActions && !await this.approve(command,
+        { target: url.origin }, session.controller.signal)) {
+        return { ok: false, text: 'Action declined or approval expired.', fatal: false };
+      }
       await session.authorize(command.id);
       await session.assertConnected();
       if (opening) {

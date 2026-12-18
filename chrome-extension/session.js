@@ -84,7 +84,7 @@ export class SharingSession {
     this.installListeners();
     this.setup = (async () => {
       await this.assertConnected();
-      await this.channel.request('claim', { tabId: this.tabId, managed: this.managed === true });
+      if (this.channel) await this.channel.request('claim', { tabId: this.tabId, managed: this.managed === true });
       await this.assertConnected();
       const body = await post(this.endpoint, '/pair', this.pairingBody(), this.controller.signal);
       this.code = null;
@@ -93,7 +93,7 @@ export class SharingSession {
       }
       this.token = body.token;
       // Register even an incompatible managed reply so teardown can revoke its token.
-      await this.channel.request('paired', { endpoint: this.endpoint, token: this.token });
+      if (this.channel) await this.channel.request('paired', { endpoint: this.endpoint, token: this.token });
       this.acceptPairing(body);
     })();
     try {
@@ -139,7 +139,7 @@ export class SharingSession {
           token: this.token, id: command.id, ok: result.ok, text: result.text.slice(0, 12000),
         }, this.controller.signal));
         this.view.status(result.ok ? 'Action reported. Waiting for TARS…' : result.text);
-        if (!result.ok && result.fatal !== false) throw new Error(result.text);
+        // A rejected action is not a disconnected session; never retry it.
       }
     } catch (error) {
       if (!this.stopped) await this.stop(error.message || 'Sharing failed.');
@@ -157,7 +157,11 @@ export class SharingSession {
       // Wait for any delivered pairing response to register its token before release.
       try { await this.setup; } catch { /* The original failure is shown in the panel. */ }
       let finalReason = reason;
-      try { await this.channel.request('release'); }
+      try {
+        if (this.channel) await this.channel.request('release');
+        else if (this.token) requireEmpty(await post(this.endpoint, '/stop',
+          { token: this.token }, new AbortController().signal));
+      }
       catch { finalReason += ' Server stop was not confirmed.'; }
       this.token = null;
       this.seen.clear();

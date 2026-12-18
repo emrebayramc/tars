@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "TARS for Chrome",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Explicit tab sharing and opt-in scoped automation with your local TARS server.",
   "minimum_chrome_version": "116",
-  "permissions": ["activeTab", "scripting", "sidePanel", "storage", "nativeMessaging"],
+  "permissions": ["activeTab", "scripting", "sidePanel", "storage", "nativeMessaging", "alarms"],
   "host_permissions": ["http://127.0.0.1/*"],
   "optional_host_permissions": ["https://*/*"],
   "background": {"service_worker": "worker.js", "type": "module"},

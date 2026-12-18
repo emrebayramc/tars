@@ -4,7 +4,7 @@ import { parsePairing, isObject } from './protocol.js';
 const key = 'tarsDevice';
 const host = 'com.tars.chrome';
 
-// Only the trusted panel owns native requests. Codes and tab registries stay ephemeral.
+// The worker owns native requests. Codes and tab registries stay ephemeral.
 export class DeviceConnection {
   constructor(view) {
     this.view = view;
@@ -24,14 +24,14 @@ export class DeviceConnection {
   async load() {
     await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
     const stored = (await chrome.storage.local.get(key))[key];
-    let message = 'Ready. Connect this Mac once for HTTPS access, or wait for a TARS session if reconnect is enabled.';
+    let message = 'Connect once for Mini-TARS 0.5.0.';
     if (stored !== undefined) {
-      if (!isObject(stored) || !/^[0-9a-f]{64}$/.test(stored.deviceId) ||
+      if (!isObject(stored) || typeof stored.deviceId !== 'string' || !/^[0-9a-f]{64}$/.test(stored.deviceId) ||
           stored.consent !== true || typeof stored.enabled !== 'boolean' ||
-          typeof stored.allowFills !== 'boolean') {
+          (typeof stored.autoActions !== 'boolean' && typeof stored.allowFills !== 'boolean')) {
         throw new Error('Saved device settings are invalid. Clear this extension’s local data to reset.');
       }
-      if (!Object.hasOwn(stored, 'scope') && Array.isArray(stored.origins) &&
+      if (!Object.hasOwn(stored, 'scope') && typeof stored.allowFills === 'boolean' && Array.isArray(stored.origins) &&
           stored.origins.length >= 1 && stored.origins.length <= 8 &&
           stored.origins.every(origin => typeof origin === 'string') &&
           new Set(stored.origins).size === stored.origins.length) {
@@ -50,14 +50,21 @@ export class DeviceConnection {
         }
         // Per-site consent cannot be upgraded to all HTTPS access.
         await chrome.storage.local.remove(key);
-        message = 'Connect once again to grant HTTPS access. Your old per-site connection was removed.';
+        message = 'Connect once for Mini-TARS 0.5.0.';
       } else {
         if (stored.scope !== MANAGED_SCOPE || Object.hasOwn(stored, 'origins') ||
-            Object.keys(stored).some(name => !['deviceId', 'scope', 'allowFills', 'consent', 'enabled'].includes(name))) {
+            Object.keys(stored).some(name => !['deviceId', 'scope', 'allowFills', 'autoActions', 'consent', 'enabled'].includes(name))) {
           throw new Error('Saved device settings are invalid. Clear this extension’s local data to reset.');
         }
-        this.record = { deviceId: stored.deviceId, scope: MANAGED_SCOPE,
-          allowFills: stored.allowFills, consent: true, enabled: stored.enabled };
+        if (Object.hasOwn(stored, 'allowFills')) {
+          if (typeof stored.allowFills !== 'boolean' || Object.hasOwn(stored, 'autoActions')) {
+            throw new Error('Saved device settings are invalid. Clear this extension’s local data to reset.');
+          }
+          await chrome.storage.local.remove(key);
+        } else {
+          this.record = { deviceId: stored.deviceId, scope: MANAGED_SCOPE,
+            autoActions: stored.autoActions, consent: true, enabled: stored.enabled };
+        }
       }
     }
     if (this.closed) return;
@@ -127,23 +134,23 @@ export class DeviceConnection {
     }
   }
 
-  async connect(allowFills, permissionRequest) {
+  async connect(autoActions = true) {
     if (this.busy || this.record?.enabled || this.closed) return;
     const epoch = this.invalidate();
     this.pending++;
     this.render('Grant HTTPS permissions, then confirm this device in the TARS Mac host once.');
     try {
-      if (!await permissionRequest) throw new Error('HTTPS permissions were not granted.');
+      await this.permissions();
       if (!this.current(epoch)) return;
       const deviceId = this.record?.deviceId || Array.from(crypto.getRandomValues(new Uint8Array(32)),
         byte => byte.toString(16).padStart(2, '0')).join('');
-      this.record = { deviceId, scope: MANAGED_SCOPE, allowFills, consent: true, enabled: false };
+      this.record = { deviceId, scope: MANAGED_SCOPE, autoActions, consent: true, enabled: false };
       this.render('Confirm all HTTPS access in the TARS Mac host…');
       await this.save();
       if (!this.current(epoch)) return;
       await this.permissions();
       if (!this.current(epoch)) return;
-      await this.native({ action: 'connect', deviceId, scope: MANAGED_SCOPE, allowFills }, epoch);
+      await this.native({ action: 'connect', deviceId, scope: MANAGED_SCOPE, autoActions }, epoch);
       if (!this.current(epoch)) return;
       this.record.enabled = true;
       await this.save();
@@ -152,10 +159,42 @@ export class DeviceConnection {
       if (this.current(epoch)) {
         if (this.record) this.record.enabled = false;
         this.render(error.message);
+        throw error;
       }
     } finally {
       this.pending--;
       if (!this.closed) { this.render(); this.schedule(); }
+    }
+  }
+
+  async setMode(autoActions) {
+    if (typeof autoActions !== 'boolean') throw new Error('Invalid action mode.');
+    if (!this.record || this.busy || this.forgetting) throw new Error('Connect a device first, or wait for the current operation.');
+    if (autoActions === this.record.autoActions) return;
+    if (!autoActions) {
+      this.record.autoActions = false;
+      const persisted = this.save();
+      this.view.mode(false);
+      await persisted;
+      this.render();
+      return;
+    }
+    const epoch = this.invalidate();
+    const record = this.record;
+    this.pending++;
+    this.render('Confirm automatic actions in the TARS Mac host…');
+    try {
+      await this.permissions();
+      await this.native({ action: 'connect', deviceId: record.deviceId,
+        scope: MANAGED_SCOPE, autoActions: true }, epoch);
+      if (!this.current(epoch) || this.record !== record) return;
+      record.autoActions = true;
+      await this.save();
+      this.view.mode(true);
+    } finally {
+      this.pending--;
+      this.render();
+      this.schedule();
     }
   }
 
@@ -184,7 +223,7 @@ export class DeviceConnection {
       this.render('Reconnect enabled. Waiting for a TARS session…');
       this.schedule();
     } catch (error) {
-      if (this.current(epoch)) { this.record.enabled = false; this.render(error.message); }
+      if (this.current(epoch)) { this.record.enabled = false; this.render(error.message); throw error; }
     } finally {
       this.pending--;
       if (!this.closed) { this.render(); this.schedule(); }
@@ -223,7 +262,9 @@ export class DeviceConnection {
           remove: 'The Mac host forgot this device, but clearing its saved Chrome settings failed. Saved reconnect is disabled.',
         }[stage];
         const teardown = stage === 'disconnect' ? '' : `${stopped || 'Current connection stopped locally.'} `;
-        this.render(`${teardown}${failure} Device identity retained; retry Forget device.`);
+        const message = `${teardown}${failure} Device identity retained; retry Forget device.`;
+        this.render(message);
+        throw new Error(message);
       }
     } finally {
       this.forgetting = false;
@@ -244,11 +285,11 @@ export class DeviceConnection {
     const record = this.record;
     this.pending++;
     try {
-      if (this.view.active()) return;
       await this.permissions();
+      if (this.view.active()) return;
       if (!this.current(epoch)) return;
       const response = await this.native({ action: 'poll', deviceId: record.deviceId,
-        scope: MANAGED_SCOPE, allowFills: record.allowFills }, epoch);
+        scope: MANAGED_SCOPE, autoActions: record.autoActions }, epoch);
       if (!this.current(epoch)) { response.pairingCode = null; return; }
       if (response.pairingCode) {
         let pairing;
