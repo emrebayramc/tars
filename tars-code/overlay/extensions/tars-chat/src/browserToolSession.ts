@@ -1,7 +1,7 @@
 import { executeBrowserToolInSession } from "./browserAutomation";
 import { browserState, recordBrowserSource, type BrowserState } from "./browserSession";
 import { ExtensionBrowserBridge } from "./extensionBrowserBridge";
-import { assertExtensionBrowserTool, extensionActionNeedsConfirmation, extensionBrowserArgs } from "./extensionBrowserActions";
+import { assertExtensionBrowserTool } from "./extensionBrowserActions";
 import { executionTimeoutMsForCall } from "./remoteToolExecutionWatchdog";
 
 async function connectExtension(state: BrowserState): Promise<string> {
@@ -55,12 +55,13 @@ async function executeInSession(
     assertExtensionBrowserTool(name);
     const bridge = state.extension;
     if (!bridge || bridge.isClosed) throw new Error("TARS for Chrome disconnected. Reconnect explicitly; no other browser source was used.");
-    const origin = bridge.sharedOrigin;
-    const actionArgs = extensionBrowserArgs(name, args, origin);
-    const confirms = extensionActionNeedsConfirmation(name);
-    // The panel confirms the resolved DOM target on the shared tab.
-    const timeout = Math.min(executionTimeoutMsForCall({ name, args, call_id: "" }), confirms ? 35_000 : 29_000);
-    return bridge.execute(name, actionArgs, timeout, verifyActive);
+    // Chrome's 25-second confirmation window fits the same 29-second action
+    // deadline as Python; navigation/open/selection still authorize before acting.
+    const timeout = Math.min(executionTimeoutMsForCall({ name, args, call_id: "" }), 29_000);
+    return bridge.execute(name, args, timeout, verifyActive);
+  }
+  if (name === "browser_navigate" && args.tab_id !== undefined) {
+    throw new Error("BLOCKED: Navigation tab_id is supported only by managed Chrome. No tab was opened or navigated.");
   }
   return executeBrowserToolInSession(state, name, args, workspaceDir, confirmWorkspaceSwitch);
 }

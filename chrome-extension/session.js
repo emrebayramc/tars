@@ -72,24 +72,34 @@ export class SharingSession {
     this.listen(chrome.permissions.onRemoved, () => end('Sharing ended: extension permission removed.'));
   }
 
+  async assertConnected() { return this.assertBound(); }
+
+  pairingBody() { return { code: this.code, origin: this.origin }; }
+
+  acceptPairing(body) {
+    if (Object.keys(body).some(key => key !== 'token')) throw new Error('Invalid pairing response.');
+  }
+
   async start() {
     this.installListeners();
     this.setup = (async () => {
-      await this.assertBound();
-      await this.channel.request('claim', { tabId: this.tabId });
-      await this.assertBound();
-      const body = await post(this.endpoint, '/pair', { code: this.code, origin: this.origin }, this.controller.signal);
+      await this.assertConnected();
+      await this.channel.request('claim', { tabId: this.tabId, managed: this.managed === true });
+      await this.assertConnected();
+      const body = await post(this.endpoint, '/pair', this.pairingBody(), this.controller.signal);
       this.code = null;
-      if (typeof body.token !== 'string' || !body.token || body.token.length > 8192 ||
-          Object.keys(body).some(key => key !== 'token')) throw new Error('Invalid pairing response.');
+      if (typeof body.token !== 'string' || !body.token || body.token.length > 8192) {
+        throw new Error('Invalid pairing response.');
+      }
       this.token = body.token;
-      // Register the token before continuing so the worker can stop a closed panel.
+      // Register even an incompatible managed reply so teardown can revoke its token.
       await this.channel.request('paired', { endpoint: this.endpoint, token: this.token });
+      this.acceptPairing(body);
     })();
     try {
       await this.setup;
-      await this.assertBound();
-      this.view.shared(this.origin);
+      await this.assertConnected();
+      this.view.shared(this.managed ? this.origins.join('\n') : this.origin, this.managed);
       void this.poll();
     } catch (error) {
       await this.stop(error.message);
@@ -115,7 +125,7 @@ export class SharingSession {
   async poll() {
     try {
       while (!this.stopped) {
-        await this.assertBound();
+        await this.assertConnected();
         const body = await post(this.endpoint, '/next', { token: this.token }, this.controller.signal);
         const command = commandFrom(body);
         if (!command) { await this.idle(); continue; }
@@ -124,12 +134,12 @@ export class SharingSession {
         }
         this.seen.add(command.id);
         const result = await this.runner.run(command);
-        await this.assertBound();
+        await this.assertConnected();
         requireEmpty(await post(this.endpoint, '/result', {
           token: this.token, id: command.id, ok: result.ok, text: result.text.slice(0, 12000),
         }, this.controller.signal));
         this.view.status(result.ok ? 'Action reported. Waiting for TARS…' : result.text);
-        if (!result.ok) throw new Error(result.text);
+        if (!result.ok && result.fatal !== false) throw new Error(result.text);
       }
     } catch (error) {
       if (!this.stopped) await this.stop(error.message || 'Sharing failed.');
@@ -151,6 +161,7 @@ export class SharingSession {
       catch { finalReason += ' Server stop was not confirmed.'; }
       this.token = null;
       this.seen.clear();
+      this.clearManaged?.();
       this.view.stopped(finalReason);
     })();
     return this.stopping;

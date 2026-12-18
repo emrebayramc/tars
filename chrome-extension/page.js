@@ -186,7 +186,12 @@ export function pageCommand(request) {
     plan.observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
     globalThis[stateKey] = plan;
     plan.timer = setTimeout(clearPlan, 25000);
-    return { text: 'Prepared.', expires: plan.expires, target: element ? redact(label(element)) || element.localName : url, selector: element ? selectorFor(element) : '' };
+    // Only a resolved, labelled ordinary control can use the explicit fill grant.
+    // Enter and unlabelled/uncertain controls still need a one-action confirmation.
+    const routineFill = request.name === 'browser_type' && !request.args.press_enter &&
+      Boolean(label(element)) && safeControl(element);
+    return { text: 'Prepared.', expires: plan.expires, target: element ? redact(label(element)) || element.localName : url,
+      selector: element ? selectorFor(element) : '', routineFill };
   }
   if (request.phase === 'execute') {
     const plan = globalThis[stateKey];
