@@ -40,8 +40,8 @@
     var id = sessionId();
     if (!id || !backendScope || restoring) return;
     var key = draftKey(id);
-    if (input.value) drafts[key] = input.value;
-    else delete drafts[key];
+    // Keep an empty entry authoritative over older saved drafts.
+    drafts[key] = input.value;
     persist();
   }
 
@@ -82,9 +82,22 @@
       shownSessionId = null;
       showDraft('');
       restore();
+    } else if (message.type === 'loadSession' && message.loading !== true && message.sessionId && backendScope) {
+      var id = String(message.sessionId);
+      if (Object.prototype.hasOwnProperty.call(drafts, id)) {
+        var key = draftKey(id);
+        if (!Object.prototype.hasOwnProperty.call(drafts, key)) drafts[key] = drafts[id];
+        delete drafts[id];
+        persist();
+        if (id === sessionId()) shownSessionId = null;
+      }
+      restore();
     } else if (message.type === 'repositoryDeleted') {
       var ids = Array.isArray(message.sessionIds) ? message.sessionIds.map(String) : [];
-      ids.forEach(function(id) { delete drafts[draftKey(id)]; });
+      ids.forEach(function(id) {
+        delete drafts[draftKey(id)];
+        delete drafts[id];
+      });
       persist();
       if (ids.indexOf(sessionId()) !== -1) {
         shownSessionId = null;

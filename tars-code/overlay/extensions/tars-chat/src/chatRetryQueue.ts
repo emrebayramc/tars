@@ -79,33 +79,24 @@ function stripHtmlToPlainText(body: string): string {
       out.push(body[i++]);
       continue;
     }
+    if (body[i + 1] === ">") {
+      out.push("<>");
+      i += 2;
+      continue;
+    }
     const closeIdx = body.indexOf(">", i + 1);
     if (closeIdx === -1) {
       out.push(body.slice(i));
       break;
     }
-    if (body.startsWith("<!--", i)) {
-      const endComment = body.indexOf("-->", i + 4);
-      i = endComment === -1 ? body.length : endComment + 3;
-      out.push(" ");
-      continue;
-    }
     let nameStart = i + 1;
-    const closingTag = body[nameStart] === "/";
-    if (closingTag) nameStart++;
+    while (nameStart < closeIdx && /\s/.test(body[nameStart])) nameStart++;
     let nameEnd = nameStart;
-    if (/[a-z]/i.test(body[nameStart] || "")) {
-      while (nameEnd < closeIdx && /[a-z0-9:-]/i.test(body[nameEnd])) nameEnd++;
-    }
-    const declaration = /^<!doctype(?:\s|>)/i.test(body.slice(i, closeIdx + 1));
-    if (!declaration && (nameEnd === nameStart || !isTagNameDelimiter(body[nameEnd]))) {
-      out.push(body[i++]);
-      continue;
-    }
+    while (nameEnd < closeIdx && !isTagNameDelimiter(body[nameEnd])) nameEnd++;
     const tagName = lower.slice(nameStart, nameEnd);
     out.push(" ");
     i = closeIdx + 1;
-    if (!closingTag && (tagName === "script" || tagName === "style")) {
+    if (tagName === "script" || tagName === "style") {
       const endNeedle = `</${tagName}`;
       let searchFrom = i;
       let matchedEnd = -1;

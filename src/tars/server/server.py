@@ -135,6 +135,7 @@ def make_app(*, working_dir: str) -> FastAPI:
         except WorkspaceRequestError as exc:
             return done_response({
                 "ok": False, "text": exc.detail, "session_id": session_id,
+                "request_id": str(uuid.uuid4()),
                 "rejected_queued_message_id": queued_message_id,
             })
         sid, state, _ = await asyncio.to_thread(

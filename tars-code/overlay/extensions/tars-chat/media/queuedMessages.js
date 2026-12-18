@@ -33,7 +33,7 @@
   function beginDispatch(messages, sessionId) {
     var index = firstIndex(messages, sessionId);
     if (index === -1 || messages[index].sending || messages[index].retryBlocked ||
-        messages[index].migrationRetryBlocked) return null;
+        messages[index].migrationRetryBlocked || messages[index].backendUnverified) return null;
     var item = messages[index];
     if (!item.id) item.id = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
     item.sending = true;
@@ -55,7 +55,7 @@
     });
     if (!item) return false;
     item.sending = false;
-    item.retryBlocked = !!retryBlocked;
+    item.retryBlocked = !!(retryBlocked || item.migrationRetryBlocked || item.backendUnverified);
     return true;
   }
 
