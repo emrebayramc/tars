@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 
 import { emptyWatchCursor, type SurfaceState } from "./watchState";
+import { closeExtensionBrowserSessions } from "./browserSession";
 import type { SessionSummary } from "./sessionMessages";
 import { updatePanelTitleForSession } from "./panelController";
 import { refreshEditorChatPanelTitles, resolveSessionTitle } from "./sessionTitleController";
@@ -70,6 +71,13 @@ export function createSurfaceStateController(options: SurfaceStateControllerOpti
       state.watchAbort = undefined;
     }
     surfaceStates.delete(webview);
+    releaseUnseenSession(state?.currentSessionId);
+  }
+
+  function releaseUnseenSession(sessionId: string | undefined): void {
+    if (sessionId && ![...surfaceStates.values()].some(state => state.currentSessionId === sessionId)) {
+      closeExtensionBrowserSessions(sessionId);
+    }
   }
 
   function isSurfaceDisposed(webview: vscode.Webview): boolean {
@@ -111,6 +119,7 @@ export function createSurfaceStateController(options: SurfaceStateControllerOpti
       state.watchResumeCursor = emptyWatchCursor();
     }
     state.currentSessionId = sessionId;
+    if (previousSessionId !== sessionId) releaseUnseenSession(previousSessionId);
     state.sessionCookie = `tars_session=${sessionId}`;
     options.setGlobalSession(state.sessionCookie, sessionId);
     options.persistLastSessionId(sessionId);

@@ -18,10 +18,7 @@ def terminal_contract_repair_input(content, state, error, emit):
         return None
     issue = error.details.get("issue")
     invalid_reference = issue in REPAIRABLE_CITATION_ISSUES
-    bad_citation = (
-        issue == "ineligible_observation"
-        and error.details.get("tool") in NON_OUTCOME_EVIDENCE_TOOLS
-    )
+    bad_citation = issue == "ineligible_observation"
     bad_decision = issue in {
         "missing_root_decision", "missing_follow_up_reason",
         "invalid_root_criterion", "invalid_root_decision", "missing_review_snapshot",
@@ -185,6 +182,14 @@ def terminal_contract_repair_input(content, state, error, emit):
             "If no available result proves the criterion, omit that completion; "
             "do not change the criterion to accept the answer as a substitute."
         )
+    elif bad_citation and error.details.get("tool") not in NON_OUTCOME_EVIDENCE_TOOLS:
+        repair_context = content
+        correction = (
+            f"The result of {error.details.get('tool')} ({error.details.get('source_call_id')}) "
+            "cannot prove completion. Report what happened without claiming the action succeeded. "
+            "Withdraw that completion or cite an existing successful observation. Do not retry "
+            "declined, blocked or interrupted actions. If the outcome is unavailable, report blocked."
+        )
     elif bad_citation:
         correction = (
             "Your terminal work_selection cited a planning/control result "
@@ -288,6 +293,8 @@ def terminal_contract_repair_input(content, state, error, emit):
         if stale else
         "Your answer was not published. Correct any claim based on a failed execution. "
         if failed else
+        "Your answer was not published. Correct the unsupported result. "
+        if bad_citation and error.details.get("tool") not in NON_OUTCOME_EVIDENCE_TOOLS else
         "Your answer was not published. Correct the proposed handoff. "
         if issue in _CHOICE_ISSUES else
         "Your answer was not published; its text is preserved. Reissue the same "

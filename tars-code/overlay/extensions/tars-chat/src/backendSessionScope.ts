@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 
 import { backendModeForUrl, onDidChangeApiKey, resolveApiKey } from "./backendConfig";
 import { clearQueuedChatForBackend } from "./chatRetryQueue";
+import { closeExtensionBrowserSessions } from "./browserSession";
 import { buildLoadSessionMessage, emptyLoadSessionMessage, type SessionStatePayload, type SessionSummary } from "./sessionMessages";
 import { emptyWatchCursor, type SurfaceState } from "./watchState";
 
@@ -76,6 +77,7 @@ export async function resetBackendSessionScope(options: {
   setLastKnownSessions: (sessions: SessionSummary[]) => void;
   clearGlobal: () => void;
 }): Promise<void> {
+  closeExtensionBrowserSessions();
   const interrupted = options.activeAborts.size;
   for (const abort of options.activeAborts.values()) abort.abort();
   options.activeAborts.clear();

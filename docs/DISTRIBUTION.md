@@ -1,7 +1,18 @@
 # Distribution
 
-TARS ships two things: a Python package, built locally, and desktop editor
-builds, published as GitHub Releases by `.github/workflows/distribute.yml`.
+TARS ships a local Python package, desktop editor builds published as GitHub
+Releases by `.github/workflows/distribute.yml`, and a separate Chrome extension.
+
+## Chrome extension
+
+The unpacked [Chrome extension](../chrome-extension/README.md) has no build step.
+Package only its committed directory from the reviewed main revision, with
+`manifest.json` at the ZIP root. Use a distinct `chrome-v<manifest version>`
+tag and `--latest=false` to keep desktop update links on desktop releases.
+
+```bash
+git archive --format=zip --output=tars-for-chrome.zip HEAD:chrome-extension
+```
 
 ## Python package
 

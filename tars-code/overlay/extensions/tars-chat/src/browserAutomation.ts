@@ -4,7 +4,7 @@ import * as path from "path";
 
 import { chromeDebugEndpoint } from "./browserConnection";
 import { ChromeTabConnection } from "./chromeTabConnection";
-import { browserState, loadChromium, recordBrowserSource, workspaceContext, type BrowserState } from "./browserSession";
+import { loadChromium, recordBrowserSource, workspaceContext, type BrowserState } from "./browserSession";
 import { executionTimeoutMsForCall } from "./remoteToolExecutionWatchdog";
 import { downloadBrowserResource, recordBrowserObservedResource } from "./browserDownloads";
 
@@ -534,23 +534,7 @@ async function executeBrowserToolOnce(
   return `ERROR: Unknown browser tool: ${name}`;
 }
 
-export async function executeBrowserTool(
-  name: string,
-  args: Record<string, any>,
-  workspaceDir: string,
-  sessionId?: string,
-  confirmWorkspaceSwitch?: ConfirmWorkspaceSwitch,
-): Promise<string> {
-  const state = browserState(workspaceDir, sessionId);
-  const run = state.pending?.then(
-    () => executeBrowserToolInSession(state, name, args, workspaceDir, confirmWorkspaceSwitch),
-    () => executeBrowserToolInSession(state, name, args, workspaceDir, confirmWorkspaceSwitch),
-  ) || executeBrowserToolInSession(state, name, args, workspaceDir, confirmWorkspaceSwitch);
-  state.pending = run.then(() => undefined, () => undefined);
-  return run;
-}
-
-async function executeBrowserToolInSession(
+export async function executeBrowserToolInSession(
   state: BrowserState,
   name: string,
   args: Record<string, any>,

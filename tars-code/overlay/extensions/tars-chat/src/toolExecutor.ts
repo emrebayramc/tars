@@ -4,7 +4,7 @@ import * as path from "path";
 import { startupExecutionPolicy, validateExecutionAuthorization, canonicalOperand, type ExecutionAuthorization } from './executionPolicy';
 import { acceptOperation, appendOperationJournal, operationIdentity } from './operationJournal';
 
-import { executeBrowserTool } from "./browserAutomation";
+import { executeBrowserTool } from "./browserToolSession";
 import { browserBatchBlock } from "./browserBatch";
 import { confirmWorkspaceBrowserSwitch } from "./browserSourceConfirmation";
 import { executeSemanticSearch } from "./codebaseIndex";
@@ -277,21 +277,22 @@ async function executeToolImpl(
 		case "browser_screenshot":
 		case "browser_download":
 		case "browser_console":
-		case "browser_network":
-			return executeBrowserTool(name, args, cwd, metadata.sessionId, async () => {
-				const { sessionId, refreshLease, isCurrent } = metadata;
+		case "browser_network": {
+			const { sessionId, refreshLease, isCurrent } = metadata;
+			const verifyActive = async () => {
 				if (!sessionId || (!auth && !refreshLease) || isCurrent?.() === false) return false;
-				return confirmWorkspaceBrowserSwitch(sessionId, async () => {
-					if (isCurrent?.() === false) return false;
-					if (auth) {
-						await auth.refresh?.();
-						validateExecutionAuthorization(auth, tc, cwd);
-					} else {
-						await refreshLease?.(tc.call_id);
-					}
-					return isCurrent?.() !== false;
-				});
-			});
+				if (auth) {
+					await auth.refresh?.();
+					validateExecutionAuthorization(auth, tc, cwd);
+				} else {
+					await refreshLease?.(tc.call_id);
+				}
+				return isCurrent?.() !== false;
+			};
+			return executeBrowserTool(name, args, cwd, sessionId,
+				() => sessionId && (auth || refreshLease) && isCurrent?.() !== false
+					? confirmWorkspaceBrowserSwitch(sessionId, verifyActive) : Promise.resolve(false), verifyActive);
+		}
 		case "AskQuestion":
 			return JSON.stringify({
 				status: "skipped",

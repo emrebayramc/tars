@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import { backendScopeId } from "./backendSessionScope";
 import { backendModeForUrl } from "./backendConfig";
 import { cancelWorkspaceBrowserSwitches } from "./browserSourceConfirmation";
+import { closeExtensionBrowserSessions } from "./browserSession";
 
 import { createCancellationCoordinator } from "./cancellationCoordinator";
 import { cancelQueuedChatForSession } from "./chatRetryQueue";
@@ -301,6 +302,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     const cancelKey = sidAtCancel || "__default__";
     const started = cancellationCoordinator.run(cancelKey, async () => {
       cancelWorkspaceBrowserSwitches(sidAtCancel);
+      closeExtensionBrowserSessions(sidAtCancel);
       // Start the backend cancellation before local process cleanup. Killing a
       // process group can block the extension host long enough for a replacement
       // message to queue behind the still-running backend turn.
