@@ -231,6 +231,7 @@ def _run_client_mode(
     mode = _validate_mode(console, mode)
 
     pending_approval: dict | None = None
+
     def new_session() -> str | None:
         if model is None:
             return None

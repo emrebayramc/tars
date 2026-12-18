@@ -45,7 +45,7 @@ def terminal_contract_repair_input(content, state, error, emit):
         return None
     kind = data.get("next_action_kind") or "none"
     resume_work = data.get("execution_scope") == "goal" and issue in {
-        "unfinished_authorized_work", "missing_root_completion", "unscoped_no_next_action",
+        "unfinished_authorized_work", "missing_root_completion", "unscoped_no_next_action", "failed_execution",
     }
     if resume_work:
         if scratch.get("_terminal_control_repair_only"):
@@ -147,6 +147,14 @@ def terminal_contract_repair_input(content, state, error, emit):
         correction = (
             "For an informational answer leave work_selection null, set review_scope_action "
             "to none and return a final decision; the inherited work stays where it is."
+        )
+    elif failed and resume_work:
+        repair_context = content
+        correction = (
+            f"Rejected execution citations: {json.dumps(failures, ensure_ascii=True)}. "
+            "Withdraw unsupported completions. Use a successful observation proving the same criterion "
+            "or continue authorized work to resolve the failure. Check external effects first; never "
+            "repeat a side effect just to obtain evidence. A failed call alone is not a blocker."
         )
     elif stale:
         repair_context = content

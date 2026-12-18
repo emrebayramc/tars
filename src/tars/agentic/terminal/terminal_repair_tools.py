@@ -20,7 +20,7 @@ def controls_only(state):
 def read_repair_tools(state, tools):
     scratch = turn_scratch(state)
     repair = scratch.get("_completion_citation_repair")
-    if not repair or _steering_replaces_repair(state, scratch):
+    if not repair or _steering_replaces_repair(state, scratch) or repair.get("can_resume"):
         return tools
     return [tool for tool in tools if tool.get("name") == "Read"] if any(
         f["issue"] == "stale_read" for f in repair["failures"]
