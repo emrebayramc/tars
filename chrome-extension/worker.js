@@ -14,7 +14,7 @@ async function release(port) {
   if (owner?.port !== port) return;
   const previous = owner;
   owner = null;
-  await chrome.action.setBadgeText({ tabId: previous.tabId, text: '' }).catch(() => {});
+  await chrome.action.setBadgeText({ ...(previous.tabId === null ? {} : { tabId: previous.tabId }), text: '' }).catch(() => {});
   if (!previous.token) return;
   try {
     requireEmpty(await post(previous.endpoint, '/stop', { token: previous.token }, new AbortController().signal));
@@ -40,7 +40,9 @@ chrome.runtime.onConnect.addListener(port => {
       }
       if (message.type === 'claim') {
         if (owner) throw new Error('Stop the existing sharing session first.');
-        if (!Number.isInteger(message.tabId)) throw new Error('Invalid tab.');
+        if (!(message.managed === true && message.tabId === null) && !Number.isInteger(message.tabId)) {
+          throw new Error('Invalid tab.');
+        }
         owner = { port, tabId: message.tabId, token: null, endpoint: null };
       } else if (message.type === 'paired') {
         if (owner?.port !== port || owner.token) throw new Error('Sharing lease lost.');
@@ -50,8 +52,9 @@ chrome.runtime.onConnect.addListener(port => {
         }
         owner.endpoint = message.endpoint;
         owner.token = message.token;
-        await chrome.action.setBadgeBackgroundColor({ tabId: owner.tabId, color: '#087F6B' });
-        await chrome.action.setBadgeText({ tabId: owner.tabId, text: 'ON' });
+        const target = owner.tabId === null ? {} : { tabId: owner.tabId };
+        await chrome.action.setBadgeBackgroundColor({ ...target, color: '#087F6B' });
+        await chrome.action.setBadgeText({ ...target, text: 'ON' });
       } else if (message.type === 'release') {
         await release(port);
       } else {

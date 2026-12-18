@@ -349,6 +349,8 @@ def execute_local_browser_tool(
             return "ERROR: Browser session was closed; retry if the session is still active."
         try:
             if name == "browser_connect":
+                if set(args) - {"source", "user_data_dir", "cdp_endpoint", "timeout_class", "timeout_seconds"}:
+                    raise CDPError("Unsupported browser_connect options; grants come only from human pairing.")
                 source = str(args.get("source") or "workspace").strip().lower()
                 if source == "extension" and not ((state or {}).get("session_id") or (state or {}).get("id")):
                     raise CDPError("Extension pairing requires a TARS session.")
@@ -388,6 +390,8 @@ def execute_local_browser_tool(
                 return f"Selected tab {tab_id}: {title} — {safe_url}"
 
             if name == "browser_navigate":
+                if "tab_id" in args:
+                    raise CDPError("Navigation tab_id is supported only by managed extension sessions; no navigation performed.")
                 req_ep = str(args.get("cdp_endpoint") or "").strip()
                 if req_ep and (not session.is_alive() or session.endpoint != req_ep):
                     targets = session.connect(source="cdp", cdp_endpoint=req_ep)

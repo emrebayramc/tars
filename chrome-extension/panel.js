@@ -1,6 +1,8 @@
 import { PanelChannel } from './channel.js';
 import { parsePairing } from './protocol.js';
 import { SharingSession, currentShareableTab } from './session.js';
+import { ManagedSession } from './managed.js';
+import { managedOrigins, hostPatterns } from './origins.js';
 
 const $ = id => document.getElementById(id);
 let session = null;
@@ -32,7 +34,8 @@ function approve(command, prepared, signal) {
   settleApproval(false);
   $('details').replaceChildren();
   detail('Action', command.name.replace('browser_', ''));
-  detail('Shared origin', session.origin);
+  detail(session.managed ? 'Managed handle / origin' : 'Shared origin',
+    session.managed ? `${session.handle} / ${session.origin}` : session.origin);
   detail('Resolved target', prepared.target);
   if (prepared.selector) detail('Resolved selector', prepared.selector);
   if (command.args.selector) detail('Requested selector', command.args.selector);
@@ -67,11 +70,12 @@ const channel = new PanelChannel(() => {
 
 const view = {
   approve, status,
-  shared(origin) {
+  shared(origin, managed = false) {
     $('badge').textContent = 'ON';
     $('badge').classList.add('on');
     $('site').textContent = origin;
-    status('Sharing this tab only. Waiting for TARS…');
+    status(managed ? 'Managed sites approved. No existing tabs shared. Waiting for TARS…' :
+      'Sharing this tab only. Waiting for TARS…');
   },
   stopping(reason) {
     settleApproval(false);
@@ -86,6 +90,7 @@ const view = {
     busy = false;
     $('pair-form').hidden = false;
     $('pairing').value = '';
+    $('allow-fills').checked = false;
     $('stop').hidden = true;
     $('stop').disabled = false;
     $('share').disabled = channel.closed;
@@ -101,12 +106,25 @@ $('pair-form').addEventListener('submit', async event => {
   try {
     const pairing = parsePairing($('pairing').value);
     $('pairing').value = '';
-    const tab = await currentShareableTab();
-    session = new SharingSession(tab, pairing, channel, view);
+    if ($('managed-mode').checked) {
+      const origins = managedOrigins($('origins').value);
+      const allowFills = $('allow-fills').checked;
+      // Call directly during the submit gesture, before any asynchronous work.
+      const granted = await chrome.permissions.request({ origins: hostPatterns(origins) });
+      if (!granted) throw new Error('Approved site permissions were not granted.');
+      const window = await chrome.windows.getCurrent();
+      if (!Number.isInteger(window.id) || window.incognito || window.type !== 'normal') {
+        throw new Error('Use a normal, non-incognito Chrome window.');
+      }
+      session = new ManagedSession(window.id, origins, allowFills, pairing, channel, view);
+    } else {
+      const tab = await currentShareableTab();
+      session = new SharingSession(tab, pairing, channel, view);
+    }
     pairing.code = null;
     $('pair-form').hidden = true;
     $('stop').hidden = false;
-    $('site').textContent = session.origin;
+    $('site').textContent = session.managed ? session.origins.join('\n') : session.origin;
     status('Pairing with your local server…');
     await session.start();
   } catch (error) {
@@ -118,6 +136,12 @@ $('pair-form').addEventListener('submit', async event => {
       status(error.message || 'Could not start sharing.');
     }
   }
+});
+$('managed-mode').addEventListener('change', () => {
+  const managed = $('managed-mode').checked;
+  $('managed-options').hidden = !managed;
+  $('origins').required = managed;
+  $('share').textContent = managed ? 'Connect approved sites' : 'Share this tab';
 });
 $('stop').addEventListener('click', () => { if (session) void session.stop(); });
 $('allow').addEventListener('click', () => settleApproval(true));

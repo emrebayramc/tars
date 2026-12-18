@@ -23,7 +23,7 @@ const data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
 const code = ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding));
 const app = Application.currentApplication();
 app.includeStandardAdditions = true;
-const result = app.displayDialog('Enter this code in TARS for Chrome, then choose Share this tab:\n\n' + code + '\n\nExpires two minutes after the pairing request. Do not copy it to chat.', {
+const result = app.displayDialog('Enter this code in TARS for Chrome, then consent to tab sharing or managed origins and optional ordinary fills:\n\n' + code + '\n\nExpires two minutes after the pairing request. Do not copy it to chat.', {
   withTitle: 'TARS private Chrome pairing', buttons: ['Cancel pairing', 'Done'],
   defaultButton: 'Done', cancelButton: 'Cancel pairing', givingUpAfter: 120
 });
@@ -52,7 +52,7 @@ def display_pairing(mode: str, code: str, pending: Callable[[], bool]) -> None:
                     raise CDPError(_INSTRUCTIONS)
                 try:
                     terminal.write("\x1b[?1049h\x1b[2J\x1b[HPrivate TARS Chrome pairing\n\n"
-                                   + code + "\n\nEnter in TARS for Chrome; Share this tab within two minutes.\n"
+                                   + code + "\n\nEnter in TARS for Chrome; consent to tab sharing or managed origins and optional ordinary fills within two minutes.\n"
                                    "Do not copy to chat. Request disconnect to cancel.\n")
                     terminal.flush()
                     while pending():

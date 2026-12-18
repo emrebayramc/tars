@@ -73,6 +73,22 @@ export function readExtensionJson(request: IncomingMessage): Promise<Record<stri
   });
 }
 
+export function managedPageOrigins(value: unknown): readonly string[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 8) {
+    throw new Error("Managed pairing requires 1–8 distinct canonical HTTPS origins.");
+  }
+  const origins = value.map(item => {
+    const origin = sharedPageOrigin(item);
+    const url = new URL(origin);
+    if (url.protocol !== "https:" || url.port || origin.includes("*")) {
+      throw new Error("Managed origins require HTTPS, the default port and no wildcards.");
+    }
+    return origin;
+  });
+  if (new Set(origins).size !== origins.length) throw new Error("Managed origins must be distinct.");
+  return Object.freeze(origins);
+}
+
 export function sharedPageOrigin(value: unknown): string {
   if (typeof value !== "string" || value.length > 2048) throw new Error("Invalid shared origin.");
   const url = new URL(value);

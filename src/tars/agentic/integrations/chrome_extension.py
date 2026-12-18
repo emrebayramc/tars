@@ -1,8 +1,9 @@
-"""Ephemeral loopback bridge for one explicitly shared Chrome extension tab.
+"""Ephemeral loopback bridge for legacy sharing or human-granted managed tabs.
 
-The extension owns tab isolation, secret-field filtering, same-origin enforcement
-(including redirects), and user confirmation of click/type/navigate within 25s.
-No CDP, arbitrary scripts, other tabs, downloads, or persisted credentials.
+Chrome owns tab inventory/selection, redirect scope and secret-field filtering.
+Managed reads/navigation and opted-in ordinary fills use initial consent; sensitive
+or consequential actions retain confirmation. Legacy writes/navigation confirm.
+No CDP, arbitrary scripts, unrelated tabs, downloads or persisted credentials.
 """
 from __future__ import annotations
 
@@ -15,10 +16,10 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import urlsplit
 
 from tars.agentic.integrations.cdp_client import CDPError
 from tars.agentic.integrations.chrome_pairing_ui import display_pairing, pairing_ui_mode
+from tars.agentic.integrations.chrome_extension_scope import managed_grant, web_origin as _web_origin
 
 _EXTENSION_ORIGIN = re.compile(r"chrome-extension://[a-p]{32}\Z")
 _PAIR_CODE = re.compile(r"[0-9a-f]{32}\Z")
@@ -35,24 +36,8 @@ _FIELDS: dict[str, dict[str, type]] = {
         "selector": str, "text": str, "value": str, "press_enter": bool,
         "snapshot": bool,
     },
-    "browser_navigate": {"url": str},
+    "browser_navigate": {"url": str, "tab_id": str},
 }
-
-
-def _web_origin(url: str) -> str:
-    if not url or any(ord(char) <= 32 for char in url) or "\\" in url:
-        raise ValueError("Expected an absolute HTTP(S) URL without credentials.")
-    parsed = urlsplit(url)
-    if (parsed.scheme not in {"http", "https"} or not parsed.hostname
-            or parsed.username is not None or parsed.password is not None):
-        raise ValueError("Expected an absolute HTTP(S) URL without credentials.")
-    host = parsed.hostname.lower().encode("idna").decode("ascii")
-    if ":" in host:
-        host = f"[{host}]"
-    port = parsed.port
-    default = 443 if parsed.scheme == "https" else 80
-    suffix = f":{port}" if port is not None and port != default else ""
-    return f"{parsed.scheme}://{host}{suffix}"
 
 
 class _ProtocolError(Exception):
@@ -223,6 +208,8 @@ class ChromeExtensionBridge:
         self.token = ""
         self.extension_origin = ""
         self.shared_origin = ""
+        self.managed_origins: tuple[str, ...] = ()
+        self.allow_fills = False
         self.created = self.last_use = time.monotonic()
         self.last_poll = self.created
         self.polling = False
@@ -261,6 +248,8 @@ class ChromeExtensionBridge:
         if not self.ended:
             self.ended = reason
             self.code = self.token = ""
+            self.managed_origins = ()
+            self.allow_fills = False
             # A result accepted before /stop belongs to the waiting dispatch.
             self.action = None
             self.condition.notify_all()
@@ -306,14 +295,31 @@ class ChromeExtensionBridge:
                 return self._ended_message()
             self.last_use = time.monotonic()
             if self.extension_origin:
+                if self.managed_origins:
+                    fills = "Ordinary fills are consented." if self.allow_fills else "Field filling is not enabled."
+                    return (
+                        "Connected to a managed Chrome session. No tabs are created by pairing. "
+                        "Use browser_tabs for inventory; browser_navigate(url=..., tab_id='new') "
+                        "opens and selects a managed tab, or omit tab_id to navigate the selected tab. "
+                        "Select only handles returned by browser_tabs. Permitted origins: "
+                        + ", ".join(self.managed_origins) + ". " + fills
+                        + " Reads/navigation use initial consent. Sensitive/consequential actions retain "
+                        "confirmation; secret fields remain blocked. Operator approval policies still apply. "
+                        "Confirmation window is 25 seconds; action deadline is 29 seconds. "
+                        "Sharing expires after 10 minutes idle or 40 seconds without extension polling."
+                    )
                 return (
                     "Connected to the Chrome extension. Only tab ID 'shared' is available "
-                    f"at origin {self.shared_origin}. Click/type/navigate require user confirmation."
+                    f"at origin {self.shared_origin}. Click/type/navigate require user confirmation "
+                    "within 25 seconds; action deadline is 29 seconds. Sharing expires after "
+                    "10 minutes idle or 40 seconds without extension polling."
                 )
             remaining = max(0, int(120 - (time.monotonic() - self.created)))
             return (
                 "Pending Chrome extension pairing. Use the backend's private local display "
-                "to enter the code in TARS for Chrome, then Share this tab. "
+                "to enter the code in TARS for Chrome, then consent to legacy tab sharing or "
+                "explicit managed origins and optional ordinary fills. Never print the code or ask "
+                "the user to send it to chat. Managed pairing starts with no tabs. "
                 f"Expires in {remaining} seconds. No browser actions are available until paired."
             )
 
@@ -331,24 +337,29 @@ class ChromeExtensionBridge:
                 raise _ProtocolError(409, "Pairing is no longer available.")
             code = body.get("code")
             shared = body.get("origin")
-            if (set(body) != {"code", "origin"} or not isinstance(code, str)
+            if (not {"code", "origin"} <= set(body)
+                    or set(body) - {"code", "origin", "managedOrigins", "allowFills"}
+                    or not isinstance(code, str)
                     or not _PAIR_CODE.fullmatch(code) or not secrets.compare_digest(code, self.code)
                     or not isinstance(shared, str)):
                 raise _ProtocolError(403, "Invalid pairing request.")
             try:
                 canonical = _web_origin(shared)
+                managed_origins, allow_fills = managed_grant(body)
             except ValueError as exc:
-                raise _ProtocolError(400, "Invalid shared HTTP(S) origin.") from exc
+                raise _ProtocolError(400, "Invalid shared origin or managed grant.") from exc
             if shared != canonical:
                 raise _ProtocolError(400, "Shared origin must be a canonical HTTP(S) origin.")
             self.shared_origin = canonical
+            self.managed_origins = managed_origins
+            self.allow_fills = allow_fills
             self.extension_origin = origin
             self.token = secrets.token_hex(32)
             self.code = ""
             self.last_use = self.last_poll = time.monotonic()
             self.condition.notify_all()
             # The ongoing token is returned only on the authenticated pairing channel.
-            return {"token": self.token}
+            return {"token": self.token, "managed": True} if managed_origins else {"token": self.token}
 
     def authenticate(self, body: dict[str, Any], origin: str) -> None:
         with self.condition:
@@ -391,14 +402,15 @@ class ChromeExtensionBridge:
             if (self.ended or not self.delivered or not self.action or self.authorized
                     or self.answer is not None or set(body) != {"token", "id"}
                     or body["id"] != self.action["id"]
-                    or self.action["name"] not in {"browser_click", "browser_type", "browser_navigate"}):
+                    or not self._needs_authorization(self.action["name"])):
                 raise _ProtocolError(409, "Action is no longer pending.")
+            # Recheck admission immediately before Chrome performs a write/open/navigation.
+            self._arguments(self.action["name"], self.action["args"])
             self.authorized = True
             return {}
 
     def result(self, body: dict[str, Any]) -> dict[str, Any]:
         with self.condition:
-            self._expire_locked()
             self._expire_locked()
             if (set(body) != {"token", "id", "ok", "text"}
                     or not isinstance(body.get("id"), str)
@@ -408,7 +420,7 @@ class ChromeExtensionBridge:
                     or body["id"] != self.action["id"] or self.answer is not None):
                 raise _ProtocolError(409, "No matching delivered action.")
             if (body["ok"] and not self.authorized
-                    and self.action["name"] in {"browser_click", "browser_type", "browser_navigate"}):
+                    and self._needs_authorization(self.action["name"])):
                 raise _ProtocolError(409, "No action authorization.")
             text = body["text"]
             # Do not expose an ongoing token even if the extension reflects it in text.
@@ -417,6 +429,11 @@ class ChromeExtensionBridge:
             self.last_use = time.monotonic()
             self.condition.notify_all()
             return {}
+
+    def _needs_authorization(self, name: str) -> bool:
+        return name in {"browser_click", "browser_type", "browser_navigate"} or (
+            bool(self.managed_origins) and name == "browser_select_tab"
+        )
 
     def _arguments(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         fields = _FIELDS.get(name)
@@ -432,10 +449,19 @@ class ChromeExtensionBridge:
                 if type(value) is not expected or (isinstance(value, str) and len(value) > limits.get(key, 1000)):
                     raise CDPError(f"Invalid extension argument: {key}.")
                 clean[key] = value
-        if name == "browser_select_tab" and clean.get("tab_id") != "shared":
-            raise CDPError("Only the explicitly shared tab ID 'shared' may be selected.")
-        if name == "browser_type" and "value" not in clean:
-            raise CDPError("browser_type requires value.")
+        if name == "browser_select_tab":
+            tab_id = clean.get("tab_id", "")
+            if self.managed_origins:
+                if not re.fullmatch(r"managed-[1-9][0-9]*", tab_id):
+                    raise CDPError("Select a managed tab handle returned by browser_tabs.")
+                # Chrome checks membership in the live managed inventory, not just syntax.
+            elif tab_id != "shared":
+                raise CDPError("Only the explicitly shared tab ID 'shared' may be selected.")
+        if name == "browser_type":
+            if self.managed_origins and not self.allow_fills:
+                raise CDPError("Field filling was not enabled in managed Chrome consent.")
+            if "value" not in clean:
+                raise CDPError("browser_type requires value.")
         if name in {"browser_click", "browser_type"}:
             targets = [clean[key] for key in ("selector", "text") if key in clean]
             if len(targets) != 1 or not targets[0].strip():
@@ -444,8 +470,16 @@ class ChromeExtensionBridge:
             clean.setdefault("delta_y", 600)
             if abs(clean["delta_y"]) > 10000:
                 raise CDPError("Scroll delta exceeds the shared-tab limit.")
-        if name == "browser_navigate" and _web_origin(clean.get("url", "")) != self.shared_origin:
-            raise CDPError("Extension navigation must stay on the explicitly shared origin.")
+        if name == "browser_navigate":
+            if "tab_id" in clean and (not self.managed_origins or clean["tab_id"] != "new"):
+                raise CDPError("Navigation accepts only tab_id='new' in managed mode; otherwise omit it.")
+            try:
+                destination = _web_origin(clean.get("url", ""))
+            except ValueError as exc:
+                raise CDPError("Navigation requires an absolute HTTP(S) URL without credentials.") from exc
+            permitted = self.managed_origins or (self.shared_origin,)
+            if destination not in permitted:
+                raise CDPError("Extension navigation must stay within the human-granted origins.")
         return clean
 
     def dispatch(self, name: str, args: dict[str, Any]) -> str:

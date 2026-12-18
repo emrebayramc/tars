@@ -102,13 +102,35 @@ exist on the backend's machine, because that is where the tools run.
 
 ## TARS for Chrome
 
-[Install the Chrome extension](chrome-extension/README.md) to share one tab
-with a terminal or desktop session without enabling remote debugging. Ask
-TARS for a Chrome extension pairing code, open the panel on the intended
-page, then choose **Share this tab**. Review clicks, typing and navigation
-in Chrome. Visible text is shared with the session and its model provider.
+[Install the Chrome extension](chrome-extension/README.md) to connect Chrome
+with a terminal or desktop session without enabling remote debugging. Request
+extension pairing in TARS and read the one-time code in its private local UI,
+not chat. Enter it in Chrome's panel. Legacy **Share this tab** remains supported:
+it shares only the intended active HTTP(S) tab and requires **Allow once** for
+clicks, typing and same-origin navigation.
 
-[Privacy policy](docs/chrome-privacy.md).
+Alternatively, opt in to **Manage TARS-created tabs instead of sharing this tab**.
+Enter 1–8 exact HTTPS origins yourself (no paths, wildcards, credentials or explicit
+ports), then choose **Connect approved sites** to grant optional site permissions.
+The session starts with no tabs and accesses only tabs TARS directly creates in
+that window—not existing tabs, site popups, moved or replacement tabs. Approved-site
+opening/navigation, tab selection, reading and scrolling run without repeated panel
+prompts; switching active tabs does not change TARS's selected tab. Unapproved
+redirects block page access, not network traffic.
+
+**Allow ordinary, labelled text fills without a prompt** is a separate opt-in for
+permitted non-private fields. Fills emit input/change events and may autosave or
+trigger website actions without submission. Every click, Enter and uncertain fill
+still needs **Allow once**; credential and sensitive fields remain blocked. Site
+consent does not waive TARS tool approval or operator policy. Do not supply secrets.
+Visible page text and action data can reach the configured backend/model provider
+and remain in TARS records; filtering is not a privacy guarantee.
+
+Use **Stop connection** or close the panel to end it. Stopping clears the connection's
+scope, handles and fill consent, but does not close its tabs, undo dispatched actions,
+delete sent data or remove Chrome site grants. Remove persistent grants in extension
+settings; each new managed connection still needs explicit site selection and consent.
+See the [privacy policy](docs/chrome-privacy.md) for permissions, data flow and controls.
 
 ## Running modes
 

@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "TARS for Chrome",
-  "version": "0.1.0",
-  "description": "Explicit, single-tab sharing with your local TARS server.",
+  "version": "0.2.0",
+  "description": "Explicit tab sharing and opt-in scoped automation with your local TARS server.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "sidePanel"],
   "host_permissions": ["http://127.0.0.1/*"],
+  "optional_host_permissions": ["https://*/*"],
   "background": {"service_worker": "worker.js", "type": "module"},
   "action": {
     "default_title": "Open TARS for Chrome",

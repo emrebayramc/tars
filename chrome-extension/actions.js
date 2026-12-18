@@ -8,15 +8,21 @@ export class ActionRunner {
 
   async page(command, phase, nonce) {
     await this.session.assertBound();
+    const tabId = this.session.tabId;
+    const origin = this.session.origin;
     // Approval may have been open when the caller cancelled or switched sources.
     if (phase === 'execute' && nonce) await this.session.authorize(command.id);
     if (this.session.controller.signal.aborted) throw new Error('Sharing stopped.');
+    await this.session.assertBound();
+    if (this.session.controller.signal.aborted || tabId !== this.session.tabId || origin !== this.session.origin) {
+      throw new Error('Sharing stopped or selected page changed.');
+    }
     let results;
     try {
       results = await chrome.scripting.executeScript({
-        target: { tabId: this.session.tabId, frameIds: [0] },
+        target: { tabId, frameIds: [0] },
         world: 'ISOLATED', func: pageCommand,
-        args: [{ origin: this.session.origin, name: command.name, args: command.args, phase, nonce }],
+        args: [{ origin, name: command.name, args: command.args, phase, nonce }],
       });
     } catch {
       throw new Error('Page execution failed; permission may be lost or the page changed.');
@@ -33,12 +39,12 @@ export class ActionRunner {
     const { name, args } = command;
     const fields = {
       browser_tabs: [], browser_select_tab: ['tab_id'], browser_snapshot: [],
-      browser_scroll: ['delta_y'], browser_navigate: ['url'],
+      browser_scroll: ['delta_y'], browser_navigate: this.session.managed ? ['url', 'tab_id'] : ['url'],
       browser_click: ['selector', 'text', 'snapshot'], browser_type: ['selector', 'text', 'value', 'press_enter', 'snapshot'],
     };
     if (!Object.hasOwn(fields, name)) throw new Error(`Not implemented: ${name}`);
     if (Object.keys(args).some(key => !fields[name].includes(key))) throw new Error('Unsupported action arguments.');
-    if (name === 'browser_select_tab' && args.tab_id !== this.session.handle) {
+    if (!this.session.managed && name === 'browser_select_tab' && args.tab_id !== this.session.handle) {
       throw new Error('Only the shared tab handle can be selected.');
     }
     if (name === 'browser_scroll' && (!Number.isFinite(args.delta_y) || Math.abs(args.delta_y) > 10000)) {
@@ -48,7 +54,9 @@ export class ActionRunner {
       if (typeof args.url !== 'string' || !args.url || args.url.length > 4096) throw new Error('Invalid URL.');
       let url;
       try { url = new URL(args.url); } catch { throw new Error('Use an absolute HTTP(S) URL.'); }
-      if (!['http:', 'https:'].includes(url.protocol) || url.origin !== this.session.origin || url.username || url.password) {
+      if (this.session.managed) {
+        this.session.navigationUrl(args);
+      } else if (!['http:', 'https:'].includes(url.protocol) || url.origin !== this.session.origin || url.username || url.password) {
         throw new Error('Navigation must stay on the shared origin, without credentials.');
       }
     }
@@ -87,7 +95,9 @@ export class ActionRunner {
     }
     const nonce = crypto.randomUUID();
     const prepared = await this.page(command, 'prepare', nonce);
-    const approved = await this.approve(command, prepared, this.session.controller.signal);
+    const routineFill = this.session.managed && this.session.allowFills &&
+      command.name === 'browser_type' && !command.args.press_enter && prepared.routineFill === true;
+    const approved = routineFill || await this.approve(command, prepared, this.session.controller.signal);
     if (!approved) {
       await this.page(command, 'cancel', nonce);
       return { ok: false, text: 'Action declined or approval expired; nothing executed.' };

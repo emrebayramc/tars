@@ -3,9 +3,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from "http";
 import type { Socket } from "net";
 import * as vscode from "vscode";
 
-import { extensionActionNeedsConfirmation } from "./extensionBrowserActions";
+import { extensionActionNeedsConfirmation, extensionBrowserArgs } from "./extensionBrowserActions";
 import { exactKeys, extensionRequestOrigin, MAX_EXTENSION_OUTPUT, readExtensionJson,
-  sendExtensionJson, sharedPageOrigin } from "./extensionBrowserHttp";
+  managedPageOrigins, sendExtensionJson, sharedPageOrigin } from "./extensionBrowserHttp";
 
 interface Action {
   id: string;
@@ -35,6 +35,8 @@ export class ExtensionBrowserBridge {
   private token?: string;
   private extensionOrigin?: string;
   private origin?: string;
+  private managedOrigins?: readonly string[];
+  private allowFills = false;
   private port = 0;
   private closed = false;
   private started?: Promise<void>;
@@ -98,13 +100,17 @@ export class ExtensionBrowserBridge {
     });
     await this.started;
     if (this.closed) throw new Error("The browser session stopped before pairing.");
-    if (this.connected) return "TARS for Chrome is connected to the shared tab (tab_id: shared).";
+    if (this.connected) return this.managedOrigins
+      ? "TARS for Chrome is connected in managed mode. Only session-created tabs are available; use browser_tabs or browser_navigate with tab_id: new."
+      : "TARS for Chrome is connected to the shared tab (tab_id: shared).";
     if (!this.pairingDisplayed) {
       this.pairingDisplayed = true;
       // Host-native modal only: never send the credential to the chat webview or tool result.
       void vscode.window.showInformationMessage("TARS private Chrome pairing", {
         modal: true,
-        detail: `Enter this code in TARS for Chrome, then choose Share this tab:\n\n${this.port}.${this.code}\n\n`
+        detail: `Enter this code in TARS for Chrome, then choose Share this tab or opt in to managed tabs:\n\n${this.port}.${this.code}\n\n`
+          + "Shared mode exposes only that tab. Managed mode starts with no tabs and can open and select session-created tabs "
+          + "only on the HTTPS origins you approve in Chrome. Field filling requires separate managed consent; action approvals still apply. "
           + "Expires two minutes after the pairing request. Do not copy it to chat.",
       }, "Done", "Cancel pairing").then(choice => {
         if (!this.closed && !this.connected && choice !== "Done") {
@@ -112,9 +118,9 @@ export class ExtensionBrowserBridge {
         }
       }, () => this.close("Private pairing display failed. Use a local TARS Desktop host and reconnect explicitly."));
     }
-    return "Use the private TARS Desktop modal to enter the code in TARS for Chrome, then choose Share this tab. "
+    return "Use the private TARS Desktop modal to enter the code in TARS for Chrome, then share one tab or opt in to managed tabs and origins. "
       + `This code expires in ${Math.max(0, Math.ceil((this.expiresAt - Date.now()) / 1000))} seconds. `
-      + "Only that tab is shared; no Chrome debugging endpoint is used.";
+      + "Managed mode starts with no tabs and controls only session-created tabs on approved HTTPS origins. No Chrome debugging endpoint is used.";
   }
 
   close(reason = "TARS for Chrome disconnected. Reconnect explicitly; no action was retried.", preserveSocket?: Socket): void {
@@ -164,7 +170,9 @@ export class ExtensionBrowserBridge {
 
   execute(name: string, args: Record<string, unknown>, timeout: number, verifyActive?: () => Promise<boolean>): Promise<string> {
     if (!this.connected) throw new Error("TARS for Chrome is not paired. Share a tab or reconnect explicitly.");
-    if (this.action) throw new Error("A shared-tab action is already pending. It was not replaced.");
+    if (this.action) throw new Error("A Chrome extension action is already pending. It was not replaced.");
+    // Scope and fill permission come only from authenticated Chrome pairing, never model arguments.
+    args = extensionBrowserArgs(name, args, this.sharedOrigin, this.managedOrigins, this.allowFills);
     this.touch();
     return new Promise((resolve, reject) => {
       const action: Action = {
@@ -188,13 +196,23 @@ export class ExtensionBrowserBridge {
     if (response.destroyed || request.aborted) return;
     if (this.closed) { sendExtensionJson(response, 410); return; }
     if (request.url === "/pair") {
-      if (this.token || Date.now() >= this.expiresAt || !exactKeys(body, ["code", "origin"])
+      const managed = Object.hasOwn(body, "managedOrigins");
+      const pairKeys = managed ? ["code", "origin", "managedOrigins", ...(Object.hasOwn(body, "allowFills") ? ["allowFills"] : [])]
+        : ["code", "origin"];
+      if (this.token || Date.now() >= this.expiresAt || !exactKeys(body, pairKeys)
         || typeof body.code !== "string" || !/^[0-9a-f]{32}$/.test(body.code)
         || !timingSafeEqual(Buffer.from(body.code), Buffer.from(this.code))) {
         sendExtensionJson(response, 403); return;
       }
       const sharedOrigin = sharedPageOrigin(body.origin);
+      const managedOrigins = managed ? managedPageOrigins(body.managedOrigins) : undefined;
+      if (managedOrigins && (sharedOrigin !== managedOrigins[0]
+        || (Object.hasOwn(body, "allowFills") && typeof body.allowFills !== "boolean"))) {
+        sendExtensionJson(response, 400); return;
+      }
       this.origin = sharedOrigin;
+      this.managedOrigins = managedOrigins;
+      this.allowFills = managed && body.allowFills === true;
       this.extensionOrigin = origin;
       this.token = randomBytes(32).toString("hex");
       this.code = "";
@@ -203,7 +221,7 @@ export class ExtensionBrowserBridge {
       response.once("close", () => {
         if (!response.writableFinished) this.close("Pairing response was interrupted. Reconnect explicitly.");
       });
-      sendExtensionJson(response, 200, { token: this.token });
+      sendExtensionJson(response, 200, { token: this.token, ...(managed ? { managed: true } : {}) });
       return;
     }
     if (!this.authenticated(body.token, origin)) { sendExtensionJson(response, 403); return; }
