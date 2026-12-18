@@ -362,7 +362,9 @@ def make_app(*, working_dir: str) -> FastAPI:
                     )
 
             try:
-                yield _yield_logged(turn_accepted_event(sid, turn_id, queued_message_id))
+                yield _yield_logged(turn_accepted_event(
+                    sid, turn_id, queued_message_id, turn_uid=expected_turn[0],
+                ))
                 ping_counter = 0
                 while not future.done() and current_cancellation_commit(state, turn_id) is None:
                     commentary_events = list(state.get("_commentary_events") or [])

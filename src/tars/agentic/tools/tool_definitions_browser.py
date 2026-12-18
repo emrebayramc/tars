@@ -135,8 +135,8 @@ BROWSER_TOOL_DEFINITIONS = [
     ),
     _browser_tool(
         "browser_download",
-        "Save one browser-observed HTTP(S) resource or one browser-triggered download to a repository-relative path. "
-        "Provide either url, or selector/text to activate a single download link; "
+        "Save one browser-observed HTTP(S) resource or one HTTP(S) link to a repository-relative path. "
+        "Provide either url or selector/text for a single link. Only the editor supports download buttons; "
         "never use this for bulk downloading.",
         {
             "path": {"type": "string", "description": "Repository-relative destination file path"},

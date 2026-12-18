@@ -58,20 +58,26 @@ def format_http_error_body(body: str) -> str:
     return body.strip()[:500]
 
 
-def cancel_remote_turn(base_url: str, session_id: str | None) -> tuple[bool, str]:
-    if not session_id:
-        return False, "session ID not yet assigned"
+def cancel_remote_turn(base_url: str, session_id: str | None, turn_uid: str | None) -> tuple[bool, str]:
+    if not session_id or not turn_uid:
+        return False, "no accepted turn identity; check the session before resubmitting"
     quoted = urllib.parse.quote(session_id, safe="")
     try:
         with httpx.Client(timeout=5.0) as client:
             resp = client.post(
                 f"{base_url}/api/sessions/{quoted}/cancel",
-                headers=auth_headers(),
+                headers={**auth_headers(), "X-TARS-Turn-UID": turn_uid},
             )
     except httpx.HTTPError as exc:
         return False, str(exc)
     if 200 <= resp.status_code < 300:
-        return True, ""
+        try:
+            result = resp.json()
+        except ValueError:
+            return False, "invalid cancellation response"
+        if isinstance(result, dict) and result.get("cancellation_requested") is True:
+            return True, ""
+        return False, "turn was not running"
     detail = format_http_error_body(resp.text)
     return False, f"HTTP {resp.status_code}: {detail}" if detail else f"HTTP {resp.status_code}"
 
@@ -162,8 +168,7 @@ def _done_payload_has_error(payload: dict[str, Any]) -> bool:
         return True
     if payload.get("rejected_queued_message_id"):
         return True
-    text = str(payload.get("text") or payload.get("assistant_text") or "").lstrip()
-    return text.startswith("ERROR:")
+    return False
 
 
 def stream_turn(
@@ -190,6 +195,7 @@ def stream_turn(
         form_data["approval"] = json.dumps(approval)
 
     active_sid = session_id
+    accepted_uid = None
     had_new_session = not bool(session_id)
     commentary_id: str | None = None
     commentary_open = False
@@ -262,6 +268,7 @@ def stream_turn(
                     elif event == "turn_accepted":
                         admitted = True
                         _record_sid(payload.get("session_id"))
+                        accepted_uid = payload.get("turn_uid")
                     elif event == "progress":
                         admitted = True
                         line = str(payload.get("text") or "").strip()
@@ -308,11 +315,17 @@ def stream_turn(
                             console.print(err_text, markup=False, highlight=False)
                             done_error = True
                             had_error = True
+    except httpx.HTTPError as exc:
+        if not admitted:
+            raise
+        _close_commentary()
+        console.print(f"Stream lost: {exc}. Check the session before resubmitting.", style="red", markup=False)
+        return {"session_id": active_sid, "admitted": True}, True
     except KeyboardInterrupt:
         _close_commentary()
-        cancelled, detail = cancel_remote_turn(base_url, active_sid)
+        cancelled, detail = cancel_remote_turn(base_url, active_sid, accepted_uid)
         if cancelled:
-            console.print("\n[yellow]Turn cancelled.[/yellow]")
+            console.print("\n[yellow]Cancellation requested. External actions may have completed.[/yellow]")
         else:
             console.print("\n[yellow]Turn interrupted locally; cancellation unconfirmed:[/yellow] ", end="")
             console.print(detail, markup=False, highlight=False)
@@ -322,7 +335,7 @@ def stream_turn(
 
     if not received_terminal and not had_error:
         console.print(
-            "[red]Error:[/red] Stream ended before the turn completed.",
+            "[red]Error:[/red] Stream ended early. Check the session before resubmitting.",
         )
         had_error = True
     if "session_id" not in final_payload and active_sid:

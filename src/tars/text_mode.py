@@ -495,7 +495,7 @@ def _run_standalone_mode(
                     if one_shot_message is None and reply.get("approval") not in {"plan", "tool"}:
                         _print_recent_context(console, state.get("history") or [])
                 if one_shot_message is not None:
-                    if not out or out.lstrip().startswith("ERROR:"):
+                    if not out or reply.get("ok") is False:
                         raise SystemExit(1)
                     return
         except EOFError:
