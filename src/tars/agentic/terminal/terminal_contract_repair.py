@@ -211,11 +211,11 @@ def terminal_contract_repair_input(content, state, error, emit):
     elif issue == "missing_root_completion":
         repair_context = content
         correction = (
-            f"You assessed root {error.details['root_id']} as delivered. At revision "
-            f"{error.details['revision']}, bind its criteria {error.details['criteria']} to existing "
-            "observations in work_selection, completing any finished children first. Do not run "
-            "another benchmark to repair the record. If only the requested step is complete, "
-            "report that narrower result and leave the root open. Do not downgrade a whole-goal request."
+            f"You assessed root {error.details['root_id']} as delivered. Include "
+            f"expected_revision={error.details['revision']} in work_selection and complete its "
+            f"criteria {error.details['criteria']} using existing observations, completing finished "
+            "children first. If a required part could not run or complete, set "
+            "delivery_assessment.status to in_progress or blocked instead of delivered."
         )
     elif issue == "required_follow_up":
         repair_context = content

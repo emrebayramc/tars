@@ -243,9 +243,11 @@ export class ExtensionBrowserBridge {
     if (response.destroyed || request.aborted) return;
     if (this.closed) { sendExtensionJson(response, 410); return; }
     if (request.url === "/pair") {
+      if (this.token || Date.now() >= this.expiresAt) {
+        sendExtensionJson(response, 409); return;
+      }
       // Authenticate before exposing field validation details to the caller.
-      if (this.token || Date.now() >= this.expiresAt
-        || typeof body.code !== "string" || !/^[0-9a-f]{32}$/.test(body.code)
+      if (typeof body.code !== "string" || !/^[0-9a-f]{32}$/.test(body.code)
         || !timingSafeEqual(Buffer.from(body.code), Buffer.from(this.code))) {
         sendExtensionJson(response, 403); return;
       }
