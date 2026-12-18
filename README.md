@@ -108,6 +108,8 @@ TARS for a Chrome extension pairing code, open the panel on the intended
 page, then choose **Share this tab**. Review clicks, typing and navigation
 in Chrome. Visible text is shared with the session and its model provider.
 
+[Privacy policy](docs/chrome-privacy.md).
+
 ## Running modes
 
 | Mode | Command | Notes |
