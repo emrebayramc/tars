@@ -86,7 +86,7 @@ export function managedHttpsUrl(value: unknown): URL {
   }
   const url = new URL(value);
   if (url.protocol !== "https:" || url.port || url.username || url.password
-    || url.hostname.includes("*") || url.href !== value) {
+    || url.hostname.includes("*") || url.hostname.includes("%")) {
     throw new Error("Use a canonical, credential-free HTTPS URL on the default port.");
   }
   return url;

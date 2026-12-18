@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-from .protocol import MAX_MESSAGE, NativeError, decode, encode, scope
+from .protocol import MAX_MESSAGE, NativeError, decode, encode, validate_scope
 
 _DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 _FILE_FLAGS = os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
@@ -126,23 +126,33 @@ def grant_name(extension: str, device: str) -> str:
     return "grant-" + digest + ".json"
 
 
-def read_grant(root: int, name: str) -> tuple[list[str], bool] | None:
+def read_grant(root: int, name: str) -> tuple[str, bool] | None:
     raw = read_private(root, name)
     if raw is None:
         return None
     value = decode(raw)
-    if (set(value) != {"version", "origins", "allowFills"}
-            or type(value["version"]) is not int or value["version"] != 1):
+    if type(value.get("version")) is not int:
         raise NativeError("Local consent metadata is invalid.")
-    return scope(value["origins"], value["allowFills"])
+    if value["version"] == 1:
+        if (set(value) != {"version", "origins", "allowFills"}
+                or not isinstance(value["origins"], list) or not 1 <= len(value["origins"]) <= 8
+                or any(not isinstance(origin, str) for origin in value["origins"])
+                or type(value["allowFills"]) is not bool):
+            raise NativeError("Local consent metadata is invalid.")
+        # Old per-site consent never authorizes the broader v2 scope.
+        return None
+    if set(value) != {"version", "scope", "allowFills"} or value["version"] != 2:
+        raise NativeError("Local consent metadata is invalid.")
+    return validate_scope(value["scope"], value["allowFills"])
 
 
-def covers(grant: tuple[list[str], bool] | None, origins: list[str], fills: bool) -> bool:
-    return grant is not None and set(origins) <= set(grant[0]) and (not fills or grant[1])
+def covers(grant: tuple[str, bool] | None, scope: str, fills: bool) -> bool:
+    return grant is not None and grant[0] == scope and (not fills or grant[1])
 
 
-def save_grant(root: int, name: str, origins: list[str], fills: bool) -> None:
-    write_private(root, name, encode({"version": 1, "origins": origins, "allowFills": fills}))
+def save_grant(root: int, name: str, scope: str, fills: bool) -> None:
+    scope, fills = validate_scope(scope, fills)
+    write_private(root, name, encode({"version": 2, "scope": scope, "allowFills": fills}))
 
 
 def forget_grant(root: int, name: str) -> None:

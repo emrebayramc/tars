@@ -33,10 +33,10 @@ BROWSER_TOOL_DEFINITIONS = [
         "Choose a browser first and wait for the result. For TARS for Chrome use extension: "
         "pair within 2 minutes: an opted-in local Mac Python backend with TARS_CHROME_PAIRING_UI=native "
         "uses the Chrome native host to transfer the private code automatically for this pending session's "
-        "exact managed HTTPS origins and fill consent. Otherwise use the private manual display. "
+        "all HTTPS websites (default port 443, no credentials) and fill consent. Otherwise use the private manual display. "
         "Never print, request or retrieve the code. Native mode requires managed pairing, not legacy sharing. "
         "Reuse the authorized connection. Human pairing chooses legacy shared-tab mode or explicit "
-        "managed HTTPS origins and ordinary-fill consent; model options cannot grant or widen access. "
+        "all HTTPS websites and ordinary-fill consent; model options cannot grant or widen access. "
         "Managed sessions start with no tabs: navigate with tab_id='new' to open/select one. "
         "Managed reads/navigation and consented ordinary fills use initial consent; sensitive/consequential "
         "actions retain confirmation, and secret fields stay blocked. Without ordinary-fill consent, "
@@ -83,7 +83,7 @@ BROWSER_TOOL_DEFINITIONS = [
     _browser_tool(
         "browser_navigate",
         "Open a URL in the selected browser tab. Choose a browser source first; navigation never selects a profile. "
-        "Managed extension accepts only human-permitted HTTPS origins: tab_id='new' opens and selects "
+        "Managed extension accepts all credential-free default-port HTTPS websites: tab_id='new' opens and selects "
         "a session-owned tab; absent tab_id navigates the selected tab. No other tab_id is accepted. "
         "Chrome must authorize before opening/navigating and enforce redirect scope. Legacy extension "
         "requires the exact shared origin and confirmation within 25s. Neither extension mode accepts "

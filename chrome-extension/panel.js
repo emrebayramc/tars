@@ -2,7 +2,6 @@ import { PanelChannel } from './channel.js';
 import { parsePairing } from './protocol.js';
 import { SharingSession, currentShareableTab } from './session.js';
 import { ManagedSession } from './managed.js';
-import { managedOrigins, hostPatterns } from './origins.js';
 import { DeviceConnection } from './device.js';
 
 const $ = id => document.getElementById(id);
@@ -82,7 +81,7 @@ const view = {
     $('badge').textContent = 'ON';
     $('badge').classList.add('on');
     $('site').textContent = origin;
-    status(managed ? 'Managed sites approved. No existing tabs shared. Waiting for TARS…' :
+    status(managed ? 'All HTTPS websites approved. No existing tabs shared. Waiting for TARS…' :
       'Sharing this tab only. Waiting for TARS…');
   },
   stopping(reason) {
@@ -112,7 +111,7 @@ device = new DeviceConnection({
     await session.stop('Connection stopped.');
     return $('status').textContent;
   },
-  forgot: () => { $('origins').value = ''; $('allow-fills').checked = false; },
+  forgot: () => { $('allow-fills').checked = false; },
   device(record, pending, message) {
     const enabled = record?.enabled === true;
     $('connect').disabled = !ready || channel.closed || pending || enabled || Boolean(session);
@@ -121,13 +120,11 @@ device = new DeviceConnection({
     $('forget').hidden = !record;
     $('forget').disabled = !ready || device.forgetting;
     $('stop').hidden = !enabled && !session && !pending;
-    $('origins').disabled = enabled || pending || Boolean(session);
     $('allow-fills').disabled = enabled || pending || Boolean(session);
     $('share').disabled = !ready || channel.closed || pending || busy || Boolean(session);
     if (record) {
-      $('origins').value = record.origins.join('\n');
       $('allow-fills').checked = record.allowFills;
-      if (!session) $('site').textContent = `${enabled ? 'Reconnect enabled' : 'Reconnect stopped'}\n${record.origins.join('\n')}`;
+      if (!session) $('site').textContent = `${enabled ? 'Reconnect enabled' : 'Reconnect stopped'}\nAll HTTPS websites`;
     } else if (!session) {
       $('site').textContent = 'No device connected';
     }
@@ -139,7 +136,7 @@ device = new DeviceConnection({
     if (!Number.isInteger(window.id) || window.incognito || window.type !== 'normal') {
       throw new Error('Use a normal, non-incognito Chrome window.');
     }
-    const connecting = new ManagedSession(window.id, record.origins, record.allowFills, pairing, channel, view);
+    const connecting = new ManagedSession(window.id, record.allowFills, pairing, channel, view);
     session = connecting;
     pairing.code = null;
     $('stop').hidden = false;
@@ -153,15 +150,14 @@ device = new DeviceConnection({
 });
 
 const report = operation => { void operation.catch(error => status(error.message || 'Connection failed.')); };
-$('connect-form').addEventListener('submit', event => {
+$('connect').addEventListener('click', event => {
   event.preventDefault();
   if (!ready || device.busy || device.record?.enabled || session || channel.closed) return;
   try {
-    const origins = managedOrigins($('origins').value);
     const allowFills = $('allow-fills').checked;
     // The only site-grant request is made directly in this human gesture.
-    const permissionRequest = chrome.permissions.request({ origins: hostPatterns(origins) });
-    report(device.connect(origins, allowFills, permissionRequest));
+    const permissionRequest = chrome.permissions.request({ origins: ['https://*/*'] });
+    report(device.connect(allowFills, permissionRequest));
   } catch (error) { status(error.message); }
 });
 $('resume').addEventListener('click', () => report(device.resume()));
@@ -204,7 +200,7 @@ $('pair-form').addEventListener('submit', async event => {
 report(channel.request('device-claim').then(() => device.load()).then(() => {
   if (closing || channel.closed) return;
   ready = true;
-  device.render('Ready. Connect this Mac once, or wait for a TARS session if reconnect is enabled.');
+  device.render();
 }));
 $('allow').addEventListener('click', () => settleApproval(true));
 $('decline').addEventListener('click', () => settleApproval(false));

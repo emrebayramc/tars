@@ -14,11 +14,9 @@
       <div class="row"><h2 id="sharing-heading">Chrome connection</h2><span id="badge" class="badge">OFF</span></div>
       <p id="site" class="site">No site shared</p>
       <form id="connect-form" autocomplete="off">
-        <p>Connect to TARS on this Mac once. Choose sites yourself and confirm in the native TARS host. No pairing code needed.</p>
+        <p>Connect to TARS on this Mac once for all HTTPS websites (default port 443, no credentials). Confirm access in Chrome and the native TARS host. No pairing code needed.</p>
         <div id="managed-options">
-          <label for="origins">Approved HTTPS origins (1–8, one per line)</label>
-          <textarea id="origins" rows="4" maxlength="2048" spellcheck="false" autocapitalize="none" placeholder="https://example.com" required></textarea>
-          <p class="hint">Type exact origins yourself: no paths, wildcards or explicit ports. Chrome will ask for site permissions. This connection starts with no tabs; existing tabs and site popups are never included.</p>
+          <p class="hint">Chrome asks for HTTPS access when you click Connect. This connection starts with no tabs; existing tabs and site popups are never included.</p>
           <label class="choice"><input id="allow-fills" type="checkbox"> Allow ordinary, labelled text fills without a prompt</label>
           <p class="hint">Fills send input/change events and may autosave or trigger site actions. Enable only for trusted sites. Clicks, Enter and uncertain fills still require Allow once; private fields remain blocked.</p>
         </div>
@@ -46,7 +44,7 @@
       <dl id="details"></dl>
       <div class="buttons"><button id="decline" type="button">Decline</button><button id="allow" type="button" class="primary">Allow once</button></div>
     </section>
-    <section class="privacy" aria-labelledby="privacy-heading"><h2 id="privacy-heading">Before sharing</h2><p>Visible page text goes to your TARS session and its model provider. Avoid confidential pages.</p><p>Legacy sharing: clicks, typing and navigation require approval; switching tabs or leaving the site ends sharing. Managed mode: approved-site navigation/read/scroll and opted-in ordinary fills run without repeated panel prompts; switching tabs does not disconnect. Unapproved redirects block page access.</p><p>Closing the panel ends the live connection, but reopening or restarting Chrome reconnects to pending sessions if enabled. Stop disables reconnect until Resume. Forget device removes the native grant and local device preferences. No old tabs are reclaimed. Chrome site permissions may remain granted; remove them in extension settings if desired.</p></section>
+    <section class="privacy" aria-labelledby="privacy-heading"><h2 id="privacy-heading">Before sharing</h2><p>Visible page text goes to your TARS session and its model provider. Avoid confidential pages.</p><p>Legacy sharing: clicks, typing and navigation require approval; switching tabs or leaving the site ends sharing. Managed mode: HTTPS navigation/read/scroll and opted-in ordinary fills run without repeated panel prompts; switching tabs does not disconnect. Non-HTTPS, non-default-port or credential-bearing redirects block page access.</p><p>Closing the panel ends the live connection, but reopening or restarting Chrome reconnects to pending sessions if enabled. Stop disables reconnect until Resume. Forget device removes the native grant and local device preferences. No old tabs are reclaimed. Chrome site permissions may remain granted; remove them in extension settings if desired.</p></section>
   </main>
   <footer>Local connection · Device consent saved locally · No saved codes or tokens</footer>
 </body>

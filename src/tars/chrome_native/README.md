@@ -1,4 +1,4 @@
-# macOS Chrome native bootstrap
+# macOS Chrome native bootstrap (Chrome 0.4.0)
 
 Source-only native host named **`com.tars.chrome`**. This package does not modify
 Chrome, start a backend, switch the active backend, grant website permissions,
@@ -90,15 +90,16 @@ The extension must have Chrome's `nativeMessaging` permission separately.
 
 Every request is a strict JSON object, with no additional or duplicate fields:
 
-- `{action:"connect", deviceId, origins, allowFills}`: remember first consent
+- `{action:"connect", deviceId, scope:"all-https", allowFills}`: remember first consent
   using a native Mac confirmation. The confirmation shows the exact extension
-  ID, every requested origin and the ordinary-fill scope; Cancel is the default.
+  ID, **All HTTPS websites (default port 443, no credentials)** and the
+  ordinary-fill scope; Cancel is the default.
   The device is a random per-profile **64 lowercase hexadecimal** ID generated
   and retained by the extension. Requests within the remembered scope need no
-  new dialog. Adding origins or enabling fills requires another confirmation,
+  new dialog. Enabling previously unapproved fills requires another confirmation,
   which replaces the grant with exactly the displayed scope; declining leaves
   the existing grant unchanged. This action never returns a pairing code.
-- `{action:"poll", deviceId, origins, allowFills}`: requires existing consent for
+- `{action:"poll", deviceId, scope:"all-https", allowFills}`: requires existing consent for
   this exact extension/device identity and the requested scope. No consent UI,
   owner startup, backend discovery or fallback. Returns a pairing code only
   from one currently pending, private same-user owner socket.
@@ -106,12 +107,11 @@ Every request is a strict JSON object, with no additional or duplicate fields:
   grant. It does not stop an already-paired bridge or remove Chrome permissions;
   the extension must independently disconnect/revoke its live connection.
 
-`origins` must be 1–8 distinct canonical ASCII default-port HTTPS origins: no
-path (including `/`), query, fragment, credentials, explicit port (including
-`:443`), wildcard or uppercase host. International names use canonical punycode;
-IPv4 uses dotted decimal and IPv6 uses compressed lowercase brackets.
-`allowFills` must be a JSON boolean. Connection trust does **not** waive Chrome
-per-site grants, exact-origin checks, sensitive-field restrictions, per-action
+`scope` must be exactly `"all-https"`; `allowFills` must be a JSON boolean.
+The extension requests Chrome's optional `https://*/*` permission directly on
+Connect and independently enforces canonical credential-free default-port HTTPS
+URLs. There is no origin allowlist. Connection trust does **not** waive Chrome
+permissions, URL checks, sensitive-field restrictions, per-action
 confirmation or TARS server/executor authorization. It does not share existing
 tabs or select a different browser source.
 
@@ -146,7 +146,7 @@ After checking the directory, socket identity and Darwin `getpeereid`, the helpe
 sends exactly one bounded newline-delimited UTF-8 JSON request:
 
 ```json
-{"origins":["https://example.com"],"allowFills":false}
+{"scope":"all-https","allowFills":false}
 ```
 
 The owner reads one bounded line, checks that **its own** session is still pending
@@ -164,8 +164,11 @@ not redeem the code. Keep it inside extension memory, then use the existing
 loopback pairing protocol; do not print it or pass it into model-visible state.
 
 Consent metadata consists only of `grant-<sha256(extensionId + NUL + deviceId)>.json`
-(`0600`) containing version, exact origins and fill consent, protected by an
-empty `0600` lock file. Neither the raw device ID nor any pairing/session token
+(`0600`) containing `{"version":2,"scope":"all-https","allowFills":false}`
+(or `true`), protected by an empty `0600` lock file. Version-1 records with
+`origins` and `allowFills` are recognized but never cover v2 access: explicit
+Connect requires fresh native confirmation. Legacy Chrome device records are
+removed with a reconnect message rather than silently widened. Neither the raw device ID nor any pairing/session token
 is stored. Atomic writes and a bounded consent lock coordinate native invocations.
 The trust boundary is the local OS user, not protection against malicious code
 already running with that user's privileges.

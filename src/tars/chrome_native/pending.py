@@ -8,7 +8,7 @@ from .pending_owner import pending_owner
 from .protocol import MAX_MESSAGE, PAIRING_CODE, NativeError, decode, encode
 
 
-def poll(path: Path, root: int, origins: list[str], fills: bool) -> str | None:
+def poll(path: Path, root: int, scope: str, fills: bool) -> str | None:
     deadline = time.monotonic() + 3
     with pending_owner(path, root, deadline) as selected:
         if selected is None:
@@ -18,7 +18,7 @@ def poll(path: Path, root: int, origins: list[str], fills: bool) -> str | None:
         if remaining <= 0:
             raise NativeError("Pending connection selection timed out; no pairing was requested.")
         peer.settimeout(remaining)
-        peer.sendall(encode({"origins": origins, "allowFills": fills}) + b"\n")
+        peer.sendall(encode({"scope": scope, "allowFills": fills}) + b"\n")
         response = bytearray()
         while b"\n" not in response:
             remaining = deadline - time.monotonic()

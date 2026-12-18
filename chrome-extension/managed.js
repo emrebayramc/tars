@@ -1,12 +1,11 @@
 import { SharingSession } from './session.js';
 import { ActionRunner } from './actions.js';
-import { hostPatterns, scopedUrl } from './origins.js';
+import { ALL_HTTPS_PATTERNS, MANAGED_SCOPE, scopedUrl } from './origins.js';
 
 export class ManagedSession extends SharingSession {
-  constructor(windowId, origins, allowFills, pairing, channel, view) {
-    super({ id: null, windowId, url: origins[0] }, pairing, channel, view);
+  constructor(windowId, allowFills, pairing, channel, view) {
+    super({ id: null, windowId }, pairing, channel, view);
     this.managed = true;
-    this.origins = [...origins];
     this.allowFills = allowFills;
     this.tabs = new Map();
     this.handle = null;
@@ -15,7 +14,7 @@ export class ManagedSession extends SharingSession {
   }
 
   pairingBody() {
-    return { code: this.code, origin: this.origins[0], managedOrigins: this.origins, allowFills: this.allowFills };
+    return { code: this.code, managedScope: MANAGED_SCOPE, allowFills: this.allowFills };
   }
 
   acceptPairing(body) {
@@ -28,10 +27,10 @@ export class ManagedSession extends SharingSession {
     if (this.stopped || this.controller.signal.aborted) throw new Error('Sharing stopped.');
     const [window, granted] = await Promise.all([
       chrome.windows.get(this.windowId),
-      chrome.permissions.contains({ origins: hostPatterns(this.origins) }),
+      chrome.permissions.contains({ origins: ALL_HTTPS_PATTERNS }),
     ]);
     if (this.stopped || this.controller.signal.aborted || window.incognito || window.type !== 'normal' || !granted) {
-      throw new Error('Managed connection lost its window or approved site permissions.');
+      throw new Error('Managed connection lost its window or HTTPS permissions.');
     }
   }
 
@@ -44,7 +43,7 @@ export class ManagedSession extends SharingSession {
     if (this.tabs.get(handle) !== id || tab.incognito || tab.windowId !== this.windowId) {
       throw new Error('Managed tab moved or became inaccessible.');
     }
-    const url = scopedUrl(tab.url, this.origins);
+    const url = scopedUrl(tab.url);
     // Never inject while a redirect or navigation is pending, even to an approved site.
     if (tab.pendingUrl && tab.pendingUrl !== tab.url) throw new Error('Managed tab is navigating; no page access allowed.');
     return { tab, origin: url.origin };
@@ -61,7 +60,7 @@ export class ManagedSession extends SharingSession {
     if (Object.hasOwn(args, 'tab_id') && args.tab_id !== 'new') {
       throw new Error('Navigation accepts only tab_id "new", or no tab_id for the selected tab.');
     }
-    return scopedUrl(args.url, this.origins);
+    return scopedUrl(args.url);
   }
 
   installListeners() {
@@ -89,7 +88,6 @@ export class ManagedSession extends SharingSession {
     this.handle = null;
     this.tabId = null;
     this.allowFills = false;
-    this.origins = [];
   }
 }
 
@@ -129,7 +127,7 @@ class ManagedActions extends ActionRunner {
           const { origin } = await session.boundTab(handle);
           tabs.push({ tab_id: handle, origin, active: handle === session.handle });
         } catch {
-          // Do not expose URLs/titles from unapproved redirects or unrelated tabs.
+          // Do not expose URLs/titles from non-HTTPS redirects or unrelated tabs.
           tabs.push({ tab_id: handle, active: handle === session.handle, blocked: true });
         }
       }
