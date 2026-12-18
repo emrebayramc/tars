@@ -7,7 +7,7 @@ const panels = new Set();
 let session = null;
 let commandBusy = false;
 let approval = null;
-const state = { type: 'state', badge: 'OFF', device: null, busy: false,
+const state = { type: 'state', badge: 'OFF', device: null, busy: false, forgetting: false,
   status: 'Connect once for Mini-TARS 0.5.0.', origin: '', pendingApproval: null, autoActions: true };
 
 function send(port, message) {
@@ -15,6 +15,7 @@ function send(port, message) {
 }
 function broadcast() {
   state.busy = commandBusy || device.busy;
+  state.forgetting = device.forgetting;
   state.device = device.record ? { ...device.record } : null;
   state.autoActions = device.record?.autoActions ?? session?.autoActions ?? true;
   for (const port of panels) send(port, state);
@@ -47,6 +48,7 @@ function approve(command, prepared, signal) {
       target: String(prepared.target || command.args.text || command.args.selector || '').slice(0, 80),
       origin: prepared.origin || session?.origin || prepared.target || session?.handle || '',
       destination: command.name === 'browser_navigate' ? command.args.url : '',
+      value: command.name === 'browser_type' ? command.args.value : '',
       press_enter: command.args.press_enter === true, expiresAt };
     signal.addEventListener('abort', abort, { once: true });
     status('Review this action. Approval expires after 25 seconds.');
@@ -116,7 +118,10 @@ const ready = device.load().catch(error => { status(error.message); throw error;
 // Attach a rejection handler even when no panel is present.
 void ready.catch(() => {});
 async function wake() {
-  try { await ready; await device.poll(); }
+  try {
+    await ready;
+    if (device.record?.enabled && !session) await device.poll();
+  }
   catch (error) { status(error.message); }
 }
 async function configure() {
@@ -133,8 +138,6 @@ chrome.permissions.onRemoved.addListener(() => {
   }).catch(error => status(error.message));
 });
 void configure().catch(error => status(error.message));
-// Native polling and active /next requests also keep execution independent of UI ports.
-setInterval(() => { if (device.record?.enabled && !session) void wake(); }, 3000);
 
 async function command(message) {
   await ready;

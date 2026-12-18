@@ -444,7 +444,7 @@ class ChromeExtensionBridge:
                     or body["id"] != self.action["id"]
                     or not self._needs_authorization(self.action["name"])):
                 raise _ProtocolError(409, "Action is no longer pending.")
-            # Recheck admission immediately before every managed action or legacy write.
+            # Recheck admission immediately before writes or managed tab selection.
             self._arguments(self.action["name"], self.action["args"])
             self.authorized = True
             return {}
@@ -471,9 +471,9 @@ class ChromeExtensionBridge:
             return {}
 
     def _needs_authorization(self, name: str) -> bool:
-        return bool(self.managed_scope) or name in {
+        return name in {
             "browser_click", "browser_type", "browser_navigate",
-        }
+        } or (bool(self.managed_scope) and name == "browser_select_tab")
 
     def _arguments(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         fields = _FIELDS.get(name)

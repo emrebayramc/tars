@@ -29,12 +29,15 @@ def auth_middleware_class(auth_cfg):
 
     class AuthMiddleware(BaseHTTPMiddleware):
         async def dispatch(self, request, call_next):
-            # Installed extension origins never waive the Host or API-key boundary.
-            if _hostname(request.headers.get("host", "")) not in hosts:
-                return JSONResponse({"detail": "Host not allowed"}, status_code=403)
-            # TARS clients are not browsers; refuse requests a browser sends on behalf of a page.
             origin = request.headers.get("origin")
             installed_extension = origin is not None and origin in installed_extension_origins()
+            # Protect local unauthenticated servers and installed extension requests
+            # without restricting API-key deployments to loopback/configured hosts.
+            if (not auth_cfg.auth_required or installed_extension) and (
+                _hostname(request.headers.get("host", "")) not in hosts
+            ):
+                return JSONResponse({"detail": "Host not allowed"}, status_code=403)
+            # TARS clients are not browsers; refuse requests a browser sends on behalf of a page.
             if not installed_extension and (
                 request.headers.get("sec-fetch-site") == "cross-site"
                 or origin is not None and origin.startswith("chrome-extension://")

@@ -169,11 +169,17 @@ export class ChatClient {
           terminal = true;
           if (payload.ok === false || payload.error || payload.rejected_queued_message_id) {
             this.view.error(payload.text || payload.assistant_text || payload.error || 'Turn failed.');
-          } else if (payload.assistant_text) {
-            this.view.message('assistant', payload.assistant_text);
+          } else {
+            const answer = payload.text || payload.assistant_text || '';
+            if (answer) this.view.message('assistant', answer);
           }
         }
         event = 'message';
+      };
+      const processLine = line => {
+        if (!line) dispatch();
+        else if (line.startsWith('event:')) event = line.slice(6).trim() || 'message';
+        else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
       };
       while (true) {
         const chunk = await reader.read();
@@ -184,11 +190,13 @@ export class ChatClient {
           if (!chunk.done && match[0] === '\r' && match.index === buffer.length - 1) break;
           const line = buffer.slice(0, match.index);
           buffer = buffer.slice(match.index + match[0].length);
-          if (!line) dispatch();
-          else if (line.startsWith('event:')) event = line.slice(6).trim() || 'message';
-          else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+          processLine(line);
         }
-        if (chunk.done) break;
+        if (chunk.done) {
+          if (buffer) processLine(buffer);
+          if (data.length) dispatch();
+          break;
+        }
       }
       if (!terminal) throw new Error('Stream ended early. Check History before resubmitting.');
     } catch (error) {

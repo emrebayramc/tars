@@ -106,12 +106,13 @@ const chat = new ChatClient({
   error(text) { message('error', text); status(text); },
 });
 
-function detail(name, value) {
-  if (value === undefined || value === null || value === '') return;
+function detail(name, value, className = '') {
+  if (value === undefined || value === null || (value === '' && !className)) return;
   const dt = document.createElement('dt');
   const dd = document.createElement('dd');
   dt.textContent = name;
   dd.textContent = String(value);
+  dd.className = className;
   $('details').append(dt, dd);
 }
 
@@ -124,6 +125,7 @@ function renderApproval(next) {
   if (!approval) return;
   detail('Action', approval.action);
   detail('Target', String(approval.target || '').slice(0, 80));
+  if (approval.action === 'browser_type') detail('Value', approval.value, 'approval-value');
   detail('Origin', approval.origin);
   detail('Destination', approval.destination);
   if (typeof approval.press_enter === 'boolean') detail('Enter', approval.press_enter ? 'Press Enter' : 'Do not press Enter');
@@ -138,6 +140,7 @@ function renderApproval(next) {
       const id = approval?.id;
       approval = null;
       $('approval').hidden = true;
+      $('details').replaceChildren();
       if (id) report(command('approval-decision', { approvalId: id, allow: false }));
     }
   };
@@ -152,8 +155,8 @@ function renderSnapshot(state) {
   $('badge').classList.toggle('on', state.badge === 'ON');
   $('site').textContent = state.origin || (state.device ? 'Device saved on this Mac' : 'No device connected');
   $('resume').disabled = !state.device || state.busy || state.device.enabled === true;
-  $('stop').disabled = state.busy || (!state.device && !state.origin);
-  $('forget').disabled = !state.device || state.busy;
+  $('stop').disabled = !(state.busy || state.device?.enabled || state.badge === 'ON');
+  $('forget').disabled = !state.device || state.forgetting === true;
   $('share').disabled = state.busy;
   const auto = state.autoActions !== false;
   $('mode').textContent = auto ? 'Auto' : 'Ask';
@@ -183,7 +186,9 @@ port.onDisconnect.addListener(() => {
   }
   pending.clear();
   clearInterval(approvalTimer);
+  approval = null;
   $('approval').hidden = true;
+  $('details').replaceChildren();
   for (const id of ['connect', 'menu-connect', 'resume', 'stop', 'forget', 'share', 'mode', 'menu-mode']) $(id).disabled = true;
   status('Extension disconnected. Reopen this panel to sync.');
 });
@@ -218,6 +223,7 @@ for (const [id, allow] of [['allow', true], ['decline', false]]) {
     clearInterval(approvalTimer);
     approval = null;
     $('approval').hidden = true;
+    $('details').replaceChildren();
     report(command('approval-decision', { approvalId, allow }));
   });
 }
