@@ -12,6 +12,7 @@ NON_OUTCOME_EVIDENCE_TOOLS = frozenset({
     "UpdateObjectiveTree", "VerifyObjectiveEvidence", "TodoWrite",
     "GetObjectiveConstraint", "ListObjectiveWork", "ReadSkill",
 })
+REPAIRABLE_CITATION_ISSUES = frozenset({"unknown_call", "stale_read", "failed_execution"})
 
 
 def _evidence_error(call_id, issue, message, entry=None, **details):
@@ -169,7 +170,7 @@ def lookup_ref_keys(state, call_ids):
 
 
 def rejected_completion_citations(state, selection, active_node_id):
-    """Locate every unresolved or stale citation in the rejected terminal selection."""
+    """Locate every repairable citation in the rejected terminal selection."""
     from tars.agentic.workspace.read_evidence import current_read_call_ids
 
     refs = {
@@ -189,8 +190,7 @@ def rejected_completion_citations(state, selection, active_node_id):
         try:
             _observation(state, aliases.get(ref, ref), index=index, current_reads=reads)
         except ObjectiveContractError as error:
-            # Other admission errors remain binding; this repair only handles missing/stale sources.
-            if error.details["issue"] in {"unknown_call", "stale_read"}:
+            if error.details["issue"] in REPAIRABLE_CITATION_ISSUES:
                 invalid[ref] = {k: error.details[k] for k in ("issue", "source_call_id", "read_path")}
     return [
         {**invalid[ref], "node": completion.node_id or active_node_id, "criterion": obs.criterion_id}

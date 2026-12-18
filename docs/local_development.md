@@ -157,6 +157,14 @@ resume a session, `--message` (`-m`, or `-` for stdin) for a single turn, and
 Otherwise it runs a standalone loop in the same process that calls `run_turn`
 directly.
 
+Use `--stream` to require the server instead of falling back to standalone.
+`--model provider/deployment` starts new sessions with a model offered by
+`/api/session-models`. It cannot be combined with `--session`. The first
+message, including after `/new`, triggers a small, potentially billable model
+probe. If the server cannot confirm that model, the CLI sends no turn.
+`tars-doctor` checks server readiness without making a model request.
+If a stream disconnects, inspect the session before repeating an action.
+
 To run the server separately, for example under a debugger:
 
 ```bash

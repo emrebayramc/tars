@@ -4,7 +4,10 @@ from __future__ import annotations
 import json
 
 from tars.agentic.objective.objective_work_view import ObjectiveContractError
-from tars.agentic.primary.primary_work_completion import NON_OUTCOME_EVIDENCE_TOOLS
+from tars.agentic.primary.primary_work_completion import (
+    NON_OUTCOME_EVIDENCE_TOOLS,
+    REPAIRABLE_CITATION_ISSUES,
+)
 from tars.runtime_context import turn_scratch
 
 _CHOICE_ISSUES = {"optional_follow_up", "unselected_behavior_change", "unselected_user_choice"}
@@ -14,7 +17,7 @@ def terminal_contract_repair_input(content, state, error, emit):
     if not isinstance(error, ObjectiveContractError):
         return None
     issue = error.details.get("issue")
-    invalid_reference = issue in {"unknown_call", "stale_read"}
+    invalid_reference = issue in REPAIRABLE_CITATION_ISSUES
     bad_citation = (
         issue == "ineligible_observation"
         and error.details.get("tool") in NON_OUTCOME_EVIDENCE_TOOLS
@@ -75,6 +78,7 @@ def terminal_contract_repair_input(content, state, error, emit):
 
         failures = begin_citation_repair(state, TerminalDecision.model_validate(data), error)
     stale = issue == "stale_read" or any(f["issue"] == "stale_read" for f in failures)
+    failed = issue == "failed_execution" or any(f["issue"] == "failed_execution" for f in failures)
     scratch["_terminal_control_repair_only"] = not resume_work and not stale
     if issue in _CHOICE_ISSUES:
         scratch["_terminal_proposal_repair"] = (issue, data.get("follow_up_requested") is True)
@@ -153,6 +157,15 @@ def terminal_contract_repair_input(content, state, error, emit):
             "if an independent current result supports it; otherwise qualify or withdraw "
             "the claim, omit the unsupported completion, and report status=blocked. "
             "Do not cite the stale read through a lookup."
+        )
+    elif failed:
+        repair_context = content
+        correction = (
+            "At least one cited execution failed. "
+            f"Rejected completion citations: {json.dumps(failures, ensure_ascii=True)}. "
+            "Cite an existing successful observation only if it proves the same criterion. "
+            "Otherwise withdraw the claim, omit the unsupported completion and report status=blocked. "
+            "Do not substitute answer evidence for an observation."
         )
     elif invalid_reference:
         scratch["_citation_repair_source"] = {"content": content, "answer": answer}
@@ -265,6 +278,8 @@ def terminal_contract_repair_input(content, state, error, emit):
         if issue == "missing_review_snapshot" else
         "Your answer was not published. Correct any claim affected by stale evidence. "
         if stale else
+        "Your answer was not published. Correct any claim based on a failed execution. "
+        if failed else
         "Your answer was not published. Correct the proposed handoff. "
         if issue in _CHOICE_ISSUES else
         "Your answer was not published; its text is preserved. Reissue the same "

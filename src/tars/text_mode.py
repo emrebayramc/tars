@@ -16,6 +16,7 @@ from tars.text_mode_client import (
     fetch_session_approval,
     server_reachable,
     server_url,
+    start_model_session,
     stream_turn,
 )
 from tars.utils import normalize
@@ -145,9 +146,10 @@ def _enable_readline() -> None:
     if not sys.stdin.isatty():
         return
     try:
-        import readline  # noqa: F401
+        import readline
     except ImportError:
         return
+    readline.set_auto_history(False)
 
 
 def _validate_mode(console: Console, mode: str) -> str:
@@ -220,6 +222,7 @@ def _run_client_mode(
     base_url: str,
     working_dir: str,
     session_id: str | None = None,
+    model: str | None = None,
     one_shot_message: str | None = None,
     mode: str = "auto",
 ) -> None:
@@ -228,6 +231,14 @@ def _run_client_mode(
     mode = _validate_mode(console, mode)
 
     pending_approval: dict | None = None
+    def new_session() -> str | None:
+        if model is None:
+            return None
+        console.print(f"Checking model: {model}", style="dim", markup=False)
+        sid = start_model_session(base_url, abs_wd, model)
+        console.print(f"Session: {sid}", style="dim", markup=False)
+        return sid
+
     if session_id:
         pending_approval, session_err = fetch_session_approval(base_url, session_id, abs_wd)
         if session_err:
@@ -250,7 +261,7 @@ def _run_client_mode(
                 console,
                 base_url=base_url,
                 user_text=user_text,
-                session_id=session_id,
+                session_id=session_id or new_session(),
                 workspace_dir=abs_wd,
                 mode=mode,
                 approval=approval,
@@ -307,6 +318,8 @@ def _run_client_mode(
                 console.print(str(error), markup=False)
                 continue
 
+            if not session_id:
+                session_id = new_session()
             result, had_error = stream_turn(
                 console,
                 base_url=base_url,
@@ -515,20 +528,31 @@ def run_text_session(
     *,
     working_dir: str,
     session_id: str | None = None,
+    model: str | None = None,
+    stream: bool = False,
     one_shot_message: str | None = None,
     mode: str = "auto",
 ) -> None:
+    if model is not None:
+        if session_id is not None:
+            raise SystemExit("--model starts a new session and cannot be combined with --session.")
+        model = model.strip()
+        if not model:
+            raise SystemExit("--model requires a nonempty model name.")
     base_url = server_url()
     if server_reachable(base_url):
         _run_client_mode(
             base_url=base_url,
             working_dir=working_dir,
             session_id=session_id,
+            model=model,
             one_shot_message=one_shot_message,
             mode=mode,
         )
     else:
         console = _make_console()
+        if model is not None or stream:
+            raise SystemExit(f"--model and --stream require a running TARS backend at {base_url}. No turn was sent.")
         if session_id:
             console.print("[red]Error:[/red] ", end="")
             console.print(
