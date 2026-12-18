@@ -243,18 +243,19 @@ export class ExtensionBrowserBridge {
     if (response.destroyed || request.aborted) return;
     if (this.closed) { sendExtensionJson(response, 410); return; }
     if (request.url === "/pair") {
-      const managed = Object.hasOwn(body, "managedScope");
-      const pairKeys = managed ? ["code", "managedScope", "allowFills"] : ["code", "origin"];
-      if (this.token || Date.now() >= this.expiresAt || !exactKeys(body, pairKeys)
+      // Authenticate before exposing field validation details to the caller.
+      if (this.token || Date.now() >= this.expiresAt
         || typeof body.code !== "string" || !/^[0-9a-f]{32}$/.test(body.code)
         || !timingSafeEqual(Buffer.from(body.code), Buffer.from(this.code))) {
         sendExtensionJson(response, 403); return;
       }
-      const managedScope = managed ? managedPageScope(body.managedScope) : undefined;
-      const sharedOrigin = managed ? undefined : sharedPageOrigin(body.origin);
-      if (managed && typeof body.allowFills !== "boolean") {
+      const managed = Object.hasOwn(body, "managedScope");
+      const pairKeys = managed ? ["code", "managedScope", "allowFills"] : ["code", "origin"];
+      if (!exactKeys(body, pairKeys) || (managed && typeof body.allowFills !== "boolean")) {
         sendExtensionJson(response, 400); return;
       }
+      const managedScope = managed ? managedPageScope(body.managedScope) : undefined;
+      const sharedOrigin = managed ? undefined : sharedPageOrigin(body.origin);
       // Native consent belongs to this pending code, never a workspace or a
       // remembered site grant. Require the identical scope and boolean.
       if (this.nativeMode && (!Object.hasOwn(body, "allowFills")

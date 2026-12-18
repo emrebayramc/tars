@@ -40,7 +40,9 @@ export class DeviceConnection {
         }
         // Validate only for retirement; these origins never become a live grant.
         for (const origin of stored.origins) {
-          const url = new URL(origin);
+          let url;
+          try { url = new URL(origin); }
+          catch { throw new Error('Saved device settings are invalid. Clear this extension’s local data to reset.'); }
           if (url.protocol !== 'https:' || url.port || url.username || url.password ||
               origin.includes('*') || url.origin !== origin) {
             throw new Error('Saved device settings are invalid. Clear this extension’s local data to reset.');

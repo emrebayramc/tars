@@ -27,9 +27,11 @@ def web_origin(url: str) -> str:
 
 def managed_https_origin(url: str) -> str:
     """Reject authorities that Python and Chrome could interpret differently."""
+    if re.search(r"[\s\x00-\x1f\x7f\\]", url):
+        raise ValueError("Use HTTPS URLs without whitespace, controls or backslashes.")
     origin = web_origin(url)
     parsed = urlsplit(url)
-    if (not url.startswith("https://") or parsed.port not in (None, 443)
+    if (not url.startswith("https://")
             or parsed.netloc != origin[len("https://"):]):
         raise ValueError("Use canonical default-port HTTPS URLs without credentials.")
     host = parsed.hostname or ""
