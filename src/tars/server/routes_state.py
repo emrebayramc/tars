@@ -19,12 +19,12 @@ from tars.server.server_context import (
     get_or_create_state,
     request_user_id,
     request_workspace_dir,
+    reuse_existing_state,
 )
 from tars.server.session_history_delta import build_history_sync
 from tars.server.session_listing import list_sessions as _list_sessions
 from tars.server.session_listing import session_display_title
-from tars.server.session_route_helpers import load_session_state_for_owner_check
-from tars.server.session_store import session_matches_request, session_path
+from tars.server.session_store import session_path
 from tars.server.session_view import session_turns_view
 from tars.server.stream_state import _live_stream_snapshot, _pending_badge
 from tars.server.turn_cancellation import session_is_draining
@@ -86,20 +86,12 @@ def register_state_routes(app: FastAPI, ctx: ServerContext) -> None:
         ):
             return JSONResponse({"error": "Unknown session id"}, status_code=404)
         if existing_sid:
-            candidate = load_session_state_for_owner_check(ctx, existing_sid)
-            if candidate is not None and session_matches_request(
-                candidate, user_id=user_id, workspace_dir=project
-            ):
-                sid, state, _ = get_or_create_state(
-                    ctx, sid=existing_sid, user_id=user_id, workspace_dir=project
-                )
-                if sid != existing_sid:
-                    ctx.sessions.pop(sid, None)
-                    ctx.locks.pop(sid, None)
-                    sid, state, _ = get_or_create_state(
-                        ctx, sid=None, user_id=user_id, workspace_dir=project
-                    )
-                    cookie_sid = sid
+            reused = reuse_existing_state(
+                ctx, sid=existing_sid, user_id=user_id, workspace_dir=project
+            )
+            if reused is not None:
+                sid = existing_sid
+                state = reused
             else:
                 sid, state, _ = get_or_create_state(
                     ctx, sid=None, user_id=user_id, workspace_dir=project

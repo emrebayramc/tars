@@ -267,6 +267,59 @@ def heal_session_state(ctx: ServerContext, sid: str, state: dict[str, Any]) -> b
     return healed
 
 
+def reuse_existing_state(
+    ctx: ServerContext,
+    *,
+    sid: str,
+    user_id: str = LOCAL_USER_ID,
+    workspace_dir: str | None = None,
+    enforce_ownership: bool = True,
+) -> dict[str, Any] | None:
+    """Hydrate and return an existing session only when it exists and matches ownership."""
+    workspace_dir = resolved_workspace_path(workspace_dir) if workspace_dir else None
+    wait_for_startup_session(ctx, sid)
+    sid_is_well_formed = is_client_session_id(sid)
+    existing = ctx.sessions.get(sid)
+    if (
+        existing is not None and not existing.get("_session_deleted")
+        and sid in ctx.locks and "_objective_storage_provider" in existing
+        and "_session_persistence_binding" in existing
+        and (not enforce_ownership or session_matches_request(
+            existing, user_id=user_id, workspace_dir=workspace_dir,
+        ))
+    ):
+        save_lock = session_save_lock(sid)
+        if save_lock.acquire(blocking=False):
+            try:
+                if ctx.sessions.get(sid) is existing and not existing.get("_session_deleted"):
+                    heal_session_state(ctx, sid, existing)
+                    return existing
+            finally:
+                save_lock.release()
+        elif ctx.sessions.get(sid) is existing and not existing.get("_session_deleted"):
+            return existing
+    with session_save_lock(sid):
+        state = ctx.sessions.get(sid)
+        if state is None and sid_is_well_formed:
+            path = _session_path(working_dir=ctx.working_dir, session_id=sid)
+            if path.exists():
+                state = _load_session(working_dir=ctx.working_dir, session_id=sid)
+                restore_unstarted_approval(state)
+        if state is not None and (
+            not enforce_ownership or session_matches_request(
+                state, user_id=user_id, workspace_dir=workspace_dir
+            )
+        ):
+            ctx.locks.setdefault(sid, asyncio.Lock())
+            hydrated = ctx.sessions.get(sid) is not state
+            ctx.sessions[sid] = state
+            if hydrated or "_objective_storage_provider" not in state:
+                attach_session_checkpoint(ctx, sid, state)
+            heal_session_state(ctx, sid, state)
+            return state
+    return None
+
+
 def get_or_create_state(
     ctx: ServerContext,
     *,

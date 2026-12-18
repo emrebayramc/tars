@@ -216,7 +216,10 @@ def _resolved_root(raw: str) -> str:
         fs_root = f"{drive}{os.sep}" if drive else os.sep
         if normalized.startswith(fs_root):
             return normalized
-        if len(normalized) >= 3 and normalized[0].isalpha() and normalized[1:3] == ":\\":
+        if (
+            (len(normalized) >= 3 and normalized[0].isalpha() and normalized[1:3] == ":\\")
+            or (normalized.startswith("\\\\") and len(normalized) > 2 and normalized[2] != "\\")
+        ):
             return normalized
         raise ValueError("invalid root path")
     if not normalized.startswith(os.sep):
