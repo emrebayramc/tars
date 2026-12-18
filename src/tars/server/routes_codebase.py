@@ -66,7 +66,8 @@ def register_codebase_routes(app: FastAPI, ctx: ServerContext) -> None:
         try:
             model = model_provider.embedding_model()
         except model_provider.ModelConfigurationError as exc:
-            return JSONResponse({"error": str(exc)}, status_code=503)
+            _log.warning("embedding model configuration error: %s", exc)
+            return JSONResponse({"error": "Embedding model is not configured"}, status_code=503)
         loop = asyncio.get_running_loop()
         vectors = await loop.run_in_executor(_embed_executor, _embed_batch, cleaned)
         return JSONResponse(

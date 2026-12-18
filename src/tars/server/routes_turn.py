@@ -91,7 +91,8 @@ def register_turn_route(app: FastAPI, ctx: ServerContext) -> None:
             connection = qwen_connection(request)
             approval = parse_approval_decision(body.get("approval"))
         except ValueError as exc:
-            return JSONResponse({"error": str(exc)}, status_code=400)
+            _log.warning("invalid turn request parameters: %s", exc)
+            return JSONResponse({"error": "Invalid request parameters"}, status_code=400)
         user_text = str(body.get("user_text") or "").strip()
         session_id = body.get("session_id")
         if not user_text and approval is None:
@@ -132,7 +133,11 @@ def register_turn_route(app: FastAPI, ctx: ServerContext) -> None:
             try:
                 approval_kind = resolve_approval(state, approval, user_text, workspace_dir=workspace_dir)
             except ValueError as exc:
-                return JSONResponse({"error": str(exc)}, status_code=409)
+                _log.warning("turn approval resolution failed sid=%s: %s", sid, exc)
+                return JSONResponse(
+                    {"error": "Approval request is invalid for current session state"},
+                    status_code=409,
+                )
             plan_error = pending_plan_approval_error(state) if approval_kind == "plan" else ""
             if plan_error:
                 return JSONResponse({"error": plan_error}, status_code=409)
@@ -329,6 +334,7 @@ def register_turn_route(app: FastAPI, ctx: ServerContext) -> None:
                     from tars.turn import exception_summary
 
                     full_tb = traceback.format_exc()
+                    _log.exception("turn execution failed sid=%s", sid)
                     error_text = (
                         "ERROR: " + exception_summary(full_tb) if admission_saved
                         else "ERROR: The turn could not be saved before execution. No tools ran."
@@ -336,9 +342,13 @@ def register_turn_route(app: FastAPI, ctx: ServerContext) -> None:
                     recorded = await asyncio.to_thread(
                         record_turn_failure, full_tb, error_text, admission_saved,
                     )
+                    public_error_text = (
+                        "ERROR: Turn execution failed." if admission_saved
+                        else "ERROR: The turn could not be saved before execution. No tools ran."
+                    )
                     response = terminal_response() if admission_saved and not recorded else JSONResponse(
                         {
-                            "session_id": sid, "assistant_text": error_text,
+                            "session_id": sid, "assistant_text": public_error_text,
                             "error": True if admission_saved else "admission_persistence_failed",
                         },
                         status_code=500 if admission_saved else 503,

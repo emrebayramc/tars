@@ -64,6 +64,31 @@ def _local_git_repository_root(path: Path) -> Path | None:
     return resolved_root
 
 
+def _normalize_local_workspace_path(text: str) -> str | None:
+    if "\x00" in text:
+        return None
+    normalized = os.path.realpath(os.path.expanduser(text))
+    raw_roots = (os.environ.get("TARS_ALLOWED_WORKSPACE_ROOTS") or "").strip()
+    if raw_roots:
+        roots = [
+            os.path.realpath(os.path.expanduser(entry.strip()))
+            for entry in raw_roots.split(os.pathsep)
+            if entry.strip()
+        ]
+    else:
+        default_root = (
+            os.path.splitdrive(os.getcwd())[0] + os.sep if os.name == "nt" else os.sep
+        )
+        roots = [default_root]
+    for root in roots:
+        if normalized == root:
+            return root
+        prefix = root if root.endswith(os.sep) else root + os.sep
+        if normalized.startswith(prefix):
+            return normalized
+    return None
+
+
 def resolved_workspace_path(value: str | None) -> str | None:
     """Return the selected execution directory without widening it to a Git root."""
     if not isinstance(value, str):
@@ -73,7 +98,7 @@ def resolved_workspace_path(value: str | None) -> str | None:
         return None
     if _WINDOWS_ABSOLUTE_PATH.match(text):
         return str(PureWindowsPath(text)).replace("\\", "/")
-    return str(Path(text).expanduser().resolve(strict=False))
+    return _normalize_local_workspace_path(text)
 
 
 def canonical_repository_path(value: str | None) -> str | None:
@@ -90,7 +115,10 @@ def canonical_repository_path(value: str | None) -> str | None:
         return None
     if _WINDOWS_ABSOLUTE_PATH.match(text):
         return str(PureWindowsPath(text)).replace("\\", "/")
-    resolved = Path(text).expanduser().resolve(strict=False)
+    normalized = _normalize_local_workspace_path(text)
+    if normalized is None:
+        return None
+    resolved = Path(normalized)
     git_root = _local_git_repository_root(resolved)
     return str(git_root or resolved)
 

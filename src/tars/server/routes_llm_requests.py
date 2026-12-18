@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -14,6 +15,7 @@ from tars.server.session_route_helpers import load_session_state_for_owner_check
 from tars.server.session_store import session_matches_request, session_path, session_save_lock
 
 _NO_CACHE = {"Cache-Control": "no-store"}
+_log = logging.getLogger("tars.server")
 
 
 def register_llm_request_routes(app: FastAPI, ctx: ServerContext) -> None:
@@ -65,8 +67,15 @@ def register_llm_request_routes(app: FastAPI, ctx: ServerContext) -> None:
             try:
                 captured = load_request(store, request_id)
             except CaptureReadError as error:
+                _log.warning("failed to read captured llm request %s: %s", request_id, error)
                 return JSONResponse(
-                    {"error": str(error), **error.failure}, status_code=500, headers=_NO_CACHE,
+                    {
+                        "error": "Stored request payload is unreadable",
+                        "id": request_id,
+                        "purpose": "capture_read",
+                    },
+                    status_code=500,
+                    headers=_NO_CACHE,
                 )
             if captured is None:
                 return JSONResponse({"error": "Request payload not captured"}, status_code=404, headers=_NO_CACHE)

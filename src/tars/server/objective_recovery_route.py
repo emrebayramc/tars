@@ -79,8 +79,9 @@ def recovery_preflight_error(state) -> JSONResponse | None:
     try:
         objective_recovery_storage(state)
     except ObjectiveRuntimeError as exc:
+        _log.warning("objective recovery preflight blocked: %s", exc)
         return JSONResponse(
-            {"error": "objective_recovery_blocked", "detail": str(exc)},
+            {"error": "objective_recovery_blocked", "detail": "Objective recovery is currently unavailable."},
             status_code=409,
         )
     return None
@@ -149,8 +150,9 @@ async def persist_chat_admission(
         await persist_session(save_session, working_dir, session_id, live)
         if not isinstance(exc, ObjectiveRuntimeError):
             raise
+        _log.warning("objective recovery admission blocked sid=%s: %s", session_id, exc)
         return JSONResponse(
-            {"error": "objective_recovery_blocked", "detail": str(exc)},
+            {"error": "objective_recovery_blocked", "detail": "Objective recovery is currently unavailable."},
             status_code=409,
         )
     finally:

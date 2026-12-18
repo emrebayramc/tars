@@ -1,5 +1,5 @@
 import * as fs from "fs";
-import { createHash } from "crypto";
+import { scryptSync } from "crypto";
 import * as vscode from "vscode";
 
 import { backendModeForUrl, onDidChangeApiKey, resolveApiKey } from "./backendConfig";
@@ -8,10 +8,27 @@ import { closeExtensionBrowserSessions } from "./browserSession";
 import { buildLoadSessionMessage, emptyLoadSessionMessage, type SessionStatePayload, type SessionSummary } from "./sessionMessages";
 import { emptyWatchCursor, type SurfaceState } from "./watchState";
 
+const SCOPE_KEY_BYTES = 32;
+const SCOPE_SALT_PREFIX = "tars-backend-scope-v1:";
+const MAX_SCOPE_URLS = 16;
+let cachedApiKey: string | undefined;
+const scopeByUrl = new Map<string, string>();
+
 export function backendScopeId(url: string): string {
-  return createHash("sha256")
-    .update(JSON.stringify([url, resolveApiKey()]))
-    .digest("hex");
+  const apiKey = resolveApiKey();
+  if (apiKey !== cachedApiKey) {
+    cachedApiKey = apiKey;
+    scopeByUrl.clear();
+  }
+  const cached = scopeByUrl.get(url);
+  if (cached) return cached;
+  const derived = scryptSync(apiKey, `${SCOPE_SALT_PREFIX}${url}`, SCOPE_KEY_BYTES).toString("hex");
+  if (scopeByUrl.size >= MAX_SCOPE_URLS) {
+    const oldest = scopeByUrl.keys().next().value;
+    if (oldest !== undefined) scopeByUrl.delete(oldest);
+  }
+  scopeByUrl.set(url, derived);
+  return derived;
 }
 
 const lastSessionKey = (url: string): string => `tars.lastSessionByBackend.${backendScopeId(url)}`;

@@ -108,12 +108,19 @@ def local_remote_url(path: str) -> str | None:
 
 
 def _read_remote_url(path: str) -> str | None:
-    if not (Path(path) / ".git").exists():
+    if not path or "\x00" in path:
+        return None
+    root = os.path.realpath(path)
+    root_prefix = root if root.endswith(os.sep) else root + os.sep
+    git_marker = os.path.normpath(os.path.join(root, ".git"))
+    if not git_marker.startswith(root_prefix):
+        return None
+    if not os.path.exists(git_marker):
         return None
     try:
         result = subprocess.run(
             ["git", "remote", "get-url", "origin"],
-            cwd=path,
+            cwd=root,
             capture_output=True,
             text=True,
             timeout=2,

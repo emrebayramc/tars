@@ -19,6 +19,7 @@ from tars.server.server_context import (
     get_or_create_state,
     request_user_id,
     request_workspace_dir,
+    reuse_existing_state,
 )
 from tars.server.session_history_delta import build_history_sync
 from tars.server.session_listing import list_sessions as _list_sessions
@@ -76,8 +77,7 @@ def register_state_routes(app: FastAPI, ctx: ServerContext) -> None:
         existing_sid = _requested_session_id(request) or _request_session_id(request)
         sid: str
         state: dict
-        is_new: bool
-        chose_fresh_for_workspace = False
+        cookie_sid: str | None = None
         requested_sid = _requested_session_id(request)
         if (
             requested_sid
@@ -86,11 +86,17 @@ def register_state_routes(app: FastAPI, ctx: ServerContext) -> None:
         ):
             return JSONResponse({"error": "Unknown session id"}, status_code=404)
         if existing_sid:
-            sid, state, is_new = get_or_create_state(
+            reused = reuse_existing_state(
                 ctx, sid=existing_sid, user_id=user_id, workspace_dir=project
             )
-            if sid != existing_sid:
-                chose_fresh_for_workspace = True
+            if reused is not None:
+                sid = existing_sid
+                state = reused
+            else:
+                sid, state, _ = get_or_create_state(
+                    ctx, sid=None, user_id=user_id, workspace_dir=project
+                )
+                cookie_sid = sid
         else:
             recent = _list_sessions(
                 working_dir=ctx.working_dir,
@@ -100,14 +106,14 @@ def register_state_routes(app: FastAPI, ctx: ServerContext) -> None:
                 per_repository_limit=0,
             )
             if recent:
-                sid, state, is_new = get_or_create_state(
+                sid, state, _ = get_or_create_state(
                     ctx, sid=recent[0]["id"], user_id=user_id, workspace_dir=project
                 )
             else:
-                sid, state, is_new = get_or_create_state(
+                sid, state, _ = get_or_create_state(
                     ctx, sid=None, user_id=user_id, workspace_dir=project
                 )
-                chose_fresh_for_workspace = True
+            cookie_sid = sid
 
         user_label = os.environ.get("TARS_USER_LABEL") or user_id or "You"
         lock = ctx.locks.get(sid)
@@ -155,6 +161,6 @@ def register_state_routes(app: FastAPI, ctx: ServerContext) -> None:
             "server_load": "busy" if active_turns > 0 else "idle",
         }
         response = JSONResponse(payload)
-        if is_new or not existing_sid or chose_fresh_for_workspace:
-            response.set_cookie("tars_session", sid, httponly=True, samesite="lax")
+        if cookie_sid:
+            response.set_cookie("tars_session", cookie_sid, httponly=True, samesite="lax")
         return response

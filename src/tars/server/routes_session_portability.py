@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 import secrets
@@ -33,6 +34,7 @@ from tars.transcripts import open_transcript_segments
 
 # Server log lines name their session as `sid=<id>` or `sid="<id>"`.
 _LOG_SID = re.compile(r'(?<![\w-])sid="?([^\s",\])]+)')
+_log = logging.getLogger("tars.server")
 
 
 def _tail_turns(request: Request) -> tuple[int | None, JSONResponse | None]:
@@ -116,9 +118,10 @@ def register_session_portability_routes(app: FastAPI, ctx: ServerContext) -> Non
         )
         if live_state is not None:
             export["live_stream"] = _live_stream_snapshot(live_state)
+        safe_sid = "".join(ch for ch in session_id if ch.isalnum() or ch in {"-", "_"})[:12] or "session"
         if export_format in {"gzip", "gz"}:
             with NamedTemporaryFile(
-                prefix=f"tars-session-{session_id[:12]}-",
+                prefix="tars-session-",
                 suffix=".json.gz",
                 delete=False,
             ) as temp:
@@ -131,12 +134,12 @@ def register_session_portability_routes(app: FastAPI, ctx: ServerContext) -> Non
             return FileResponse(
                 export_path,
                 media_type="application/gzip",
-                filename=f"tars-session-{session_id[:12]}.json.gz",
+                filename=f"tars-session-{safe_sid}.json.gz",
                 background=BackgroundTask(remove_export_file, export_path),
             )
         return _json_export_response(
             export,
-            filename=f"tars-session-{session_id[:12]}.json",
+            filename=f"tars-session-{safe_sid}.json",
         )
 
 
@@ -253,8 +256,9 @@ def register_session_portability_routes(app: FastAPI, ctx: ServerContext) -> Non
                 }
             )
         except Exception as exc:
+            _log.warning("failed to read server log for sid=%s: %s", session_id, exc)
             return JSONResponse(
-                {"error": "failed to read server log", "detail": str(exc)},
+                {"error": "failed to read server log"},
                 status_code=500,
             )
 

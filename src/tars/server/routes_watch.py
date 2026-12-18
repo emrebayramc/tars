@@ -74,7 +74,8 @@ def register_watch_route(app: FastAPI, ctx: ServerContext) -> None:
             try:
                 connection = qwen_connection(request)
             except ValueError as exc:
-                return JSONResponse({"error": str(exc)}, status_code=400)
+                _log.warning("invalid provider credentials on watch sid=%s: %s", session_id, exc)
+                return JSONResponse({"error": "Invalid provider credentials"}, status_code=400)
             if connection and client_model_connection_needed(state):
                 bind_client_model_connection(state, dict(connection))
 

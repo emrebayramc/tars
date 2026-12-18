@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -10,6 +11,8 @@ from tars.server.session_listing import list_sessions, session_display_title
 from tars.server.session_store import session_matches_request
 from tars.server.workspace_registry import WorkspaceError, WorkspaceNotFoundError
 
+_log = logging.getLogger("tars.server")
+
 
 def _user_id(ctx: ServerContext, request: Request) -> str:
     return request_user_id(request, default=ctx.auth.default_user_id if ctx.auth else "local")
@@ -18,7 +21,8 @@ def _user_id(ctx: ServerContext, request: Request) -> str:
 def _error_response(error: WorkspaceError) -> JSONResponse:
     if isinstance(error, WorkspaceNotFoundError):
         return JSONResponse({"error": "workspace not found"}, status_code=404)
-    return JSONResponse({"error": str(error)}, status_code=400)
+    _log.warning("workspace request failed: %s", error)
+    return JSONResponse({"error": "Invalid workspace request"}, status_code=400)
 
 
 def _request_body(value: Any) -> dict[str, Any] | None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 from pathlib import Path
 from uuid import uuid4
@@ -78,7 +79,11 @@ def _delete_session_data(ctx: ServerContext, session_id: str, state: dict) -> No
     path = session_path(working_dir=ctx.working_dir, session_id=session_id)
     live_state = ctx.sessions.get(session_id)
     request_store = request_store_path(path)
-    uploads = uploads_dir() / path.stem
+    uploads_root = os.path.realpath(str(uploads_dir()))
+    uploads_candidate = os.path.realpath(os.path.join(uploads_root, path.stem))
+    if not uploads_candidate.startswith(uploads_root + os.sep):
+        raise RuntimeError("Invalid session uploads path")
+    uploads = Path(uploads_candidate)
     previous_tombstones = (
         [*path.parent.glob(f"{path.name}.deleting.*"),
          *path.parent.glob(f"{checkpoint_journal_path(path).name}.deleting.*"),
