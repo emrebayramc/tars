@@ -11,14 +11,13 @@ const originOf = value => {
 };
 
 export class SharingSession {
-  constructor(tab, pairing, channel, view) {
+  constructor(tab, pairing, view) {
     this.tabId = tab.id;
     this.windowId = tab.windowId;
     this.origin = tab.id === null ? '' : originOf(tab.url);
     this.handle = 'shared';
     this.endpoint = pairing.endpoint;
     this.code = pairing.code;
-    this.channel = channel;
     this.view = view;
     this.controller = new AbortController();
     this.stopped = false;
@@ -84,8 +83,6 @@ export class SharingSession {
     this.installListeners();
     this.setup = (async () => {
       await this.assertConnected();
-      if (this.channel) await this.channel.request('claim', { tabId: this.tabId, managed: this.managed === true });
-      await this.assertConnected();
       const body = await post(this.endpoint, '/pair', this.pairingBody(), this.controller.signal);
       this.code = null;
       if (typeof body.token !== 'string' || !body.token || body.token.length > 8192) {
@@ -93,7 +90,6 @@ export class SharingSession {
       }
       this.token = body.token;
       // Register even an incompatible managed reply so teardown can revoke its token.
-      if (this.channel) await this.channel.request('paired', { endpoint: this.endpoint, token: this.token });
       this.acceptPairing(body);
     })();
     try {
@@ -158,8 +154,7 @@ export class SharingSession {
       try { await this.setup; } catch { /* The original failure is shown in the panel. */ }
       let finalReason = reason;
       try {
-        if (this.channel) await this.channel.request('release');
-        else if (this.token) requireEmpty(await post(this.endpoint, '/stop',
+        if (this.token) requireEmpty(await post(this.endpoint, '/stop',
           { token: this.token }, new AbortController().signal));
       }
       catch { finalReason += ' Server stop was not confirmed.'; }
@@ -170,13 +165,4 @@ export class SharingSession {
     })();
     return this.stopping;
   }
-}
-
-export async function currentShareableTab() {
-  const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tabs.length !== 1 || !Number.isInteger(tabs[0].id) || tabs[0].incognito) {
-    throw new Error('Select a normal, non-incognito tab to share.');
-  }
-  originOf(tabs[0].url);
-  return tabs[0];
 }

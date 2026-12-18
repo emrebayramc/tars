@@ -9,11 +9,15 @@
 </head>
 <body>
   <header>
-    <strong>Mini-TARS</strong><span id="badge" class="badge">OFF</span>
-    <nav aria-label="Chat"><button id="history-open" type="button">History</button><button id="new" type="button">New</button><button id="menu-open" type="button">Menu</button></nav>
+    <img class="mark" src="icons/tars-32.png" alt=""><strong>TARS</strong><span id="badge" class="badge">OFF</span>
+    <nav aria-label="Chat">
+      <button id="history-open" type="button" title="History" aria-label="History">◷</button>
+      <button id="new" type="button" title="New chat" aria-label="New chat">＋</button>
+      <button id="menu-open" type="button" title="Menu" aria-label="Menu">⋯</button>
+    </nav>
   </header>
   <main id="conversation">
-    <section id="empty"><h1>What can we do today?</h1><p>Your local TARS, here in Chrome.</p><button id="connect" class="primary" type="button" disabled>Connect to TARS on this Mac</button></section>
+    <section id="empty"><h1>mini TARS</h1><button id="connect" class="primary" type="button" disabled>Connect to TARS on this Mac</button></section>
     <div id="messages" role="log" aria-label="Conversation"></div>
     <p id="progress" role="status" aria-live="polite"></p>
   </main>
@@ -24,20 +28,20 @@
   </section>
   <form id="composer">
     <label class="sr-only" for="message">Message TARS</label>
-    <textarea id="message" rows="1" placeholder="Ask TARS…"></textarea>
-    <div class="row"><div class="choices"><label class="sr-only" for="mode">Action mode</label><select id="mode"><option value="auto">Auto</option><option value="ask">Ask</option></select><label class="sr-only" for="model">Model</label><select id="model"><option value="">Model</option></select></div><button id="send" class="primary" type="submit" disabled>Send</button></div>
+    <textarea id="message" rows="1" placeholder="How can I help you today?"></textarea>
+    <div class="row"><div class="choices"><button id="mode" class="mode-pill" type="button" aria-pressed="true" title="Switch Auto / Ask">Auto</button><label class="sr-only" for="model">Model</label><select id="model"><option value="">Model</option></select></div><button id="send" class="primary" type="submit" title="Send message" aria-label="Send message" disabled>↑</button></div>
   </form>
   <footer id="status" role="status" aria-live="polite">Connecting to extension…</footer>
   <aside id="history-drawer" class="drawer" aria-labelledby="history-title" hidden>
-    <div class="row"><h2 id="history-title">History</h2><button type="button" data-close="history-drawer">Close</button></div>
+    <div class="row"><h2 id="history-title">History</h2><button type="button" data-close="history-drawer" aria-label="Close history" title="Close history">×</button></div>
     <button id="history-refresh" type="button">Refresh history</button><div id="sessions"></div>
   </aside>
   <aside id="menu-drawer" class="drawer" aria-labelledby="menu-title" hidden>
-    <div class="row"><h2 id="menu-title">Menu</h2><button type="button" data-close="menu-drawer">Close</button></div>
-    <section><h3>Local backend <span id="online" class="badge">Offline</span></h3><form id="backend-form"><label for="backend">Backend URL</label><input id="backend" type="text" spellcheck="false" value="http://127.0.0.1:8787" required><button type="submit">Save</button></form><button id="refresh" type="button">Reconnect backend</button></section>
-    <section><h3>Chrome connection</h3><p id="site">No device connected</p><div class="controls"><button id="resume" type="button" disabled>Resume</button><button id="stop" type="button" disabled>Stop connection</button><button id="forget" type="button" disabled>Forget device</button></div></section>
-    <section><h3>Manual single-tab pairing</h3><form id="pair-form" autocomplete="off"><label for="pairing">Private pairing code</label><input id="pairing" type="password" autocomplete="off" required><button id="share" type="submit" disabled>Share this tab</button></form></section>
-    <p class="privacy">Shared page text goes to TARS and its model provider; avoid confidential pages.</p>
+    <div class="row"><h2 id="menu-title">Settings</h2><button type="button" data-close="menu-drawer" aria-label="Close settings" title="Close settings">×</button></div>
+    <section><h3>Chrome connection</h3><p id="site">No device connected</p><div class="controls"><button id="menu-connect" type="button">Connect</button><button id="resume" type="button" disabled>Resume</button><button id="stop" type="button" disabled>Stop</button><button id="forget" type="button" disabled>Forget</button></div><label class="toggle"><input id="menu-mode" type="checkbox" checked>Auto-run actions</label></section>
+    <section><h3>Backend <span id="online" class="badge">Offline</span></h3><form id="backend-form"><label for="backend">Backend URL</label><input id="backend" type="text" spellcheck="false" value="http://127.0.0.1:8787" required><label for="api-key">API key (optional, this panel only)</label><input id="api-key" type="password" autocomplete="off" spellcheck="false"><button type="submit">Save</button></form><button id="refresh" type="button">Reconnect backend</button></section>
+    <details><summary>Manual single-tab pairing</summary><form id="pair-form" autocomplete="off"><label for="pairing">Private pairing code</label><input id="pairing" type="password" autocomplete="off" required><button id="share" type="submit" disabled>Share this tab</button></form></details>
+    <p class="privacy">Page text and chat go to TARS/model providers; avoid secrets.</p>
   </aside>
 </body>
 </html>

@@ -95,8 +95,7 @@ export class ActionRunner {
     }
     const nonce = crypto.randomUUID();
     const prepared = await this.page(command, 'prepare', nonce);
-    await this.session.authorize(command.id);
-    const approved = this.session.autoActions === true ||
+    const approved = (this.session.managed && this.session.autoActions === true) ||
       await this.approve(command, prepared, this.session.controller.signal);
     if (!approved) {
       await this.page(command, 'cancel', nonce);

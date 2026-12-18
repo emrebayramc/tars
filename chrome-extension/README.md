@@ -5,7 +5,7 @@ browser automation. No remote debugging, credential access or arbitrary scripts.
 
 ## Setup on this Mac
 
-Load `chrome-extension/` unpacked in Chrome 116+ (or install the distributed
+Load `chrome-extension/` unpacked in Chrome 120+ (required for half-minute alarms) (or install the distributed
 extension). Install the separate source native host for the extension's actual ID:
 
 ```sh
@@ -38,7 +38,8 @@ The read is bounded to 16KB, rejects symlinks, and requires same-user regular-fi
 ownership and valid extension IDs. It never creates or repairs files. Host checks
 and required API-key authentication remain enforced; arbitrary extension IDs and
 cross-site web origins are not admitted. Key-protected backends still need their
-configured API key; native browser consent is not API authentication.
+configured API key; enter it in Settings (panel memory only, re-enter after closing).
+Native browser consent is not API authentication.
 
 ## Connect, Auto and Ask
 

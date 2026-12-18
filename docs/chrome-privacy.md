@@ -73,6 +73,8 @@ also stops its connection.
 Chrome stores a random per-profile 64-character hexadecimal device ID,
 `scope:'all-https'`, `autoActions`, consent flag and enabled preference in trusted
 extension-context storage. It also stores the selected loopback backend URL.
+An optional backend API key stays in this panel's memory, is sent only to the
+configured loopback backend, and must be re-entered after closing the panel.
 Codes, tokens, tab IDs and handles are not persisted. Chat history belongs to the
 backend; live panel UI is discarded on close.
 

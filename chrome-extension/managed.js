@@ -3,8 +3,8 @@ import { ActionRunner } from './actions.js';
 import { ALL_HTTPS_PATTERNS, MANAGED_SCOPE, scopedUrl } from './origins.js';
 
 export class ManagedSession extends SharingSession {
-  constructor(windowId, autoActions, pairing, channel, view) {
-    super({ id: null, windowId }, pairing, channel, view);
+  constructor(windowId, autoActions, pairing, view) {
+    super({ id: null, windowId }, pairing, view);
     this.managed = true;
     this.autoActions = autoActions;
     this.tabs = new Map();
@@ -103,17 +103,7 @@ class ManagedActions extends ActionRunner {
         await this.session.assertBound();
       }
       if (command.name === 'browser_select_tab') await this.session.boundTab(command.args.tab_id);
-    } catch (error) { return { ok: false, text: error.message, fatal: false }; }
-    if (command.name === 'browser_snapshot') {
-      try { return await this.execute(command); }
-      catch (error) {
-        // Reads have no uncertain write outcome. Keep other handles usable after
-        // navigation races, but still end the connection on window/permission loss.
-        try { await this.session.assertConnected(); }
-        catch (connectionError) { return { ok: false, text: connectionError.message }; }
-        return { ok: false, text: error.message, fatal: false };
-      }
-    }
+    } catch (error) { return { ok: false, text: error.message }; }
     return super.run(command);
   }
 
@@ -135,11 +125,10 @@ class ManagedActions extends ActionRunner {
     }
     if (command.name === 'browser_select_tab') {
       const handle = command.args.tab_id;
-      await session.boundTab(handle);
-      await session.authorize(command.id);
+      const selected = await session.boundTab(handle);
       if (!session.autoActions && !await this.approve(command,
-        { target: handle }, session.controller.signal)) {
-        return { ok: false, text: 'Action declined or approval expired.', fatal: false };
+        { target: handle, origin: selected.origin }, session.controller.signal)) {
+        return { ok: false, text: 'Action declined or approval expired.' };
       }
       await session.authorize(command.id);
       const { tab, origin } = await session.boundTab(handle);
@@ -154,10 +143,9 @@ class ManagedActions extends ActionRunner {
       const url = session.navigationUrl(command.args);
       const opening = command.args.tab_id === 'new';
       if (!opening) await session.assertBound();
-      await session.authorize(command.id);
       if (!session.autoActions && !await this.approve(command,
-        { target: url.origin }, session.controller.signal)) {
-        return { ok: false, text: 'Action declined or approval expired.', fatal: false };
+        { target: url.origin, origin: url.origin }, session.controller.signal)) {
+        return { ok: false, text: 'Action declined or approval expired.' };
       }
       await session.authorize(command.id);
       await session.assertConnected();

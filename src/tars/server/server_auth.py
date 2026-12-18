@@ -29,8 +29,7 @@ def auth_middleware_class(auth_cfg):
 
     class AuthMiddleware(BaseHTTPMiddleware):
         async def dispatch(self, request, call_next):
-            # Without API keys, the Host check is the boundary against DNS rebinding.
-            # With keys, every request already needs a bearer key no web page holds.
+            # Installed extension origins never waive the Host or API-key boundary.
             if _hostname(request.headers.get("host", "")) not in hosts:
                 return JSONResponse({"detail": "Host not allowed"}, status_code=403)
             # TARS clients are not browsers; refuse requests a browser sends on behalf of a page.
@@ -38,6 +37,7 @@ def auth_middleware_class(auth_cfg):
             installed_extension = origin is not None and origin in installed_extension_origins()
             if not installed_extension and (
                 request.headers.get("sec-fetch-site") == "cross-site"
+                or origin is not None and origin.startswith("chrome-extension://")
                 or origin is not None and _hostname(origin) not in hosts
             ):
                 return JSONResponse({"detail": "Cross-site request refused"}, status_code=403)

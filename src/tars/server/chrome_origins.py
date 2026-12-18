@@ -11,6 +11,15 @@ _ORIGIN = re.compile(r"chrome-extension://[a-p]{32}/")
 _LIMIT = 16 * 1024
 
 
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate manifest field")
+        result[key] = value
+    return result
+
+
 def installed_extension_origins() -> frozenset[str]:
     if sys.platform != "darwin":
         return frozenset()
@@ -48,7 +57,7 @@ def installed_extension_origins() -> frozenset[str]:
             chunks.extend(chunk)
         if len(chunks) > _LIMIT:
             return frozenset()
-        manifest = json.loads(chunks.decode("utf-8"))
+        manifest = json.loads(chunks.decode("utf-8"), object_pairs_hook=_unique_object)
         if not isinstance(manifest, dict) or manifest.get("name") != "com.tars.chrome":
             return frozenset()
         origins = manifest.get("allowed_origins")
@@ -57,7 +66,7 @@ def installed_extension_origins() -> frozenset[str]:
         ):
             return frozenset()
         return frozenset(origin[:-1] for origin in origins)
-    except (OSError, UnicodeError, ValueError):
+    except (OSError, UnicodeError, ValueError, RecursionError):
         # An unavailable/unsafe installation grants no cross-site access.
         return frozenset()
     finally:

@@ -2,8 +2,8 @@ const DEFAULT_BACKEND = 'http://127.0.0.1:8787';
 const BACKEND_KEY = 'miniTarsBackendUrl';
 
 export function backendURL(value) {
-  const match = /^http:\/\/127\.0\.0\.1:([0-9]{1,5})$/.exec(value);
-  if (!match || Number(match[1]) < 1 || Number(match[1]) > 65535) {
+  const match = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})$/.exec(value);
+  if (!match || match[0] !== value || Number(match[1]) < 1 || Number(match[1]) > 65535) {
     throw new Error('Use http://127.0.0.1:PORT (1–65535), with no path.');
   }
   return value;
@@ -14,6 +14,7 @@ export class ChatClient {
   constructor(view) {
     this.view = view;
     this.base = DEFAULT_BACKEND;
+    this.apiKey = ''; // Panel memory only; never persisted or sent to the worker.
     this.sessionId = '';
     this.workspace = '';
     this.turnUID = '';
@@ -28,7 +29,11 @@ export class ChatClient {
   }
 
   async request(path, options = {}) {
-    const response = await fetch(this.base + path, { credentials: 'omit', ...options });
+    const headers = new Headers(options.headers);
+    if (this.apiKey) headers.set('Authorization', `Bearer ${this.apiKey}`);
+    const response = await fetch(this.base + path, {
+      credentials: 'omit', redirect: 'error', cache: 'no-store', ...options, headers,
+    });
     if (!response.ok) {
       const body = await response.text();
       let detail = body;
@@ -59,20 +64,29 @@ export class ChatClient {
     await this.refresh();
   }
 
+  async checkHealth() {
+    await this.request('/api/health', { signal: AbortSignal.timeout(5000) });
+  }
+
+  async listModels() {
+    const models = await this.json('/api/session-models');
+    return models.models || [];
+  }
+
   async refresh() {
+    if (this.busy) throw new Error('Wait for this turn before refreshing the backend.');
     try {
-      await this.request('/api/health', { signal: AbortSignal.timeout(5000) });
+      await this.checkHealth();
       this.view.online(true);
-      const models = await this.json('/api/session-models');
-      this.view.models(models.models || []);
-      await this.state();
+      this.view.models(await this.listModels());
+      await this.loadState();
     } catch (error) {
       this.view.online(false);
       throw error;
     }
   }
 
-  async state() {
+  async loadState() {
     const query = new URLSearchParams();
     if (this.sessionId) query.set('session_id', this.sessionId);
     if (this.workspace) query.set('workspace_dir', this.workspace);
@@ -100,7 +114,7 @@ export class ChatClient {
       throw new Error('Backend did not confirm the new model session. No turn was sent.');
     }
     this.sessionId = result.session_id;
-    await this.state();
+    await this.loadState();
   }
 
   async changeModel(model) {
@@ -108,10 +122,10 @@ export class ChatClient {
     if (!this.sessionId) return this.newSession(model);
     const result = await this.json(`/api/sessions/${encodeURIComponent(this.sessionId)}/model`, { model });
     if (result.ok !== true) throw new Error(result.error || 'Model change not confirmed.');
-    await this.state();
+    await this.loadState();
   }
 
-  async send(message, mode) {
+  async sendTurn(message) {
     if (this.busy) return;
     this.busy = true;
     this.turnUID = '';
@@ -123,7 +137,8 @@ export class ChatClient {
     form.set('message', message);
     form.set('workspace_dir', this.workspace);
     form.set('session_id', this.sessionId);
-    form.set('mode', mode);
+    // Browser Auto/Ask consent is independent of the agent's execution mode.
+    form.set('mode', 'auto');
     try {
       const response = await this.request('/api/chat/stream', { method: 'POST', body: form });
       if (!response.body) throw new Error('No stream returned.');
@@ -185,7 +200,7 @@ export class ChatClient {
     }
   }
 
-  async cancel() {
+  async cancelTurn() {
     if (!this.sessionId || !this.turnUID) {
       throw new Error('No accepted turn identity yet. Cancellation unconfirmed; check History before resubmitting.');
     }

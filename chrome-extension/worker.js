@@ -44,7 +44,8 @@ function approve(command, prepared, signal) {
     approval = { resolve, signal, abort, expiresAt,
       timer: setTimeout(abort, Math.max(0, expiresAt - Date.now())) };
     state.pendingApproval = { id: crypto.randomUUID(), action: command.name,
-      target: String(prepared.target || '').slice(0, 80), origin: session?.origin || '',
+      target: String(prepared.target || command.args.text || command.args.selector || '').slice(0, 80),
+      origin: prepared.origin || session?.origin || prepared.target || session?.handle || '',
       destination: command.name === 'browser_navigate' ? command.args.url : '',
       press_enter: command.args.press_enter === true, expiresAt };
     signal.addEventListener('abort', abort, { once: true });
@@ -80,13 +81,13 @@ async function startSession(pairing, window, record = null, current = () => true
   if (session) throw new Error('Stop the existing connection first.');
   let connecting;
   const view = sessionView(() => connecting);
-  if (record) connecting = new ManagedSession(window.id, record.autoActions, pairing, null, view);
+  if (record) connecting = new ManagedSession(window.id, record.autoActions, pairing, view);
   else {
     const tabs = await chrome.tabs.query({ active: true, windowId: window.id });
     if (tabs.length !== 1 || !Number.isInteger(tabs[0].id) || tabs[0].incognito) {
       throw new Error('Select a normal, non-incognito tab to share.');
     }
-    connecting = new SharingSession(tabs[0], pairing, null, view);
+    connecting = new SharingSession(tabs[0], pairing, view);
     connecting.autoActions = false;
   }
   if (!current() || session) return;
@@ -104,7 +105,7 @@ const device = new DeviceConnection({
     return state.status;
   },
   forgot: () => { state.autoActions = true; },
-  mode: value => { if (session?.managed) session.autoActions = value; settleApproval(false); broadcast(); }
+  mode: value => { if (session?.managed) session.autoActions = value; settleApproval(false); broadcast(); },
   device: (_record, _busy, message) => status(message),
   pair: async (record, pairing, current) => {
     const window = await normalWindow();

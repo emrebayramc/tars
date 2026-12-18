@@ -11,6 +11,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
+from urllib.parse import urlsplit
 
 from .protocol import MAX_MESSAGE, NativeError, decode, encode, validate_scope
 
@@ -139,14 +140,20 @@ def read_grant(root: int, name: str) -> tuple[str, bool] | None:
                 or any(not isinstance(origin, str) for origin in value["origins"])
                 or type(value["allowFills"]) is not bool):
             raise NativeError("Local consent metadata is invalid.")
-        from tars.agentic.integrations.chrome_extension_scope import web_origin
-
+        # Retired metadata must not import the application into the tiny native host.
         for origin in value["origins"]:
             try:
-                canonical = web_origin(origin)
-            except ValueError:
+                parsed = urlsplit(origin)
+                host = (parsed.hostname or "").encode("idna").decode("ascii")
+                host = f"[{host}]" if ":" in host else host
+                port = parsed.port
+                suffix = f":{port}" if port is not None and port != 443 else ""
+                canonical = f"https://{host}{suffix}"
+            except (ValueError, UnicodeError):
                 raise NativeError("Local consent metadata is invalid.") from None
-            if origin != canonical:
+            if (not host or parsed.scheme != "https" or parsed.username is not None
+                    or parsed.password is not None or origin != canonical
+                    or "*" in origin or "\\" in origin or any(ord(char) <= 32 for char in origin)):
                 raise NativeError("Local consent metadata is invalid.")
         if len(set(value["origins"])) != len(value["origins"]):
             raise NativeError("Local consent metadata is invalid.")

@@ -44,12 +44,15 @@ function message(role, text) {
 function renderEmpty() {
   const empty = !$('messages').childElementCount;
   $('empty').hidden = !empty;
-  $('connect').hidden = Boolean(snapshot?.device);
+  $('connect').hidden = snapshot?.device?.enabled === true;
+  $('menu-connect').disabled = !connected || !snapshot || snapshot.busy || snapshot.device?.enabled === true;
   $('connect').disabled = !connected || !snapshot || snapshot.busy;
 }
 
 function renderComposer() {
-  $('send').textContent = chat.busy ? 'Stop' : 'Send';
+  $('send').textContent = chat.busy ? '■' : '↑';
+  $('send').title = chat.busy ? 'Stop turn' : 'Send message';
+  $('send').setAttribute('aria-label', $('send').title);
   $('send').disabled = chat.busy ? false : !online || !$('message').value.trim();
   $('new').disabled = chat.busy || !online;
   $('model').disabled = chat.busy || !online;
@@ -146,13 +149,18 @@ function renderApproval(next) {
 function renderSnapshot(state) {
   snapshot = state;
   $('badge').textContent = state.badge || 'OFF';
-  $('badge').classList.toggle('on', Boolean(state.device?.enabled));
+  $('badge').classList.toggle('on', state.badge === 'ON');
   $('site').textContent = state.origin || (state.device ? 'Device saved on this Mac' : 'No device connected');
   $('resume').disabled = !state.device || state.busy || state.device.enabled === true;
   $('stop').disabled = state.busy || (!state.device && !state.origin);
   $('forget').disabled = !state.device || state.busy;
   $('share').disabled = state.busy;
-  $('mode').value = state.autoActions === false ? 'ask' : 'auto';
+  const auto = state.autoActions !== false;
+  $('mode').textContent = auto ? 'Auto' : 'Ask';
+  $('mode').setAttribute('aria-pressed', String(auto));
+  $('menu-mode').checked = auto;
+  $('mode').disabled = !state.device || state.busy;
+  $('menu-mode').disabled = !state.device || state.busy;
   if (state.status) status(state.status);
   renderApproval(state.pendingApproval);
   renderEmpty();
@@ -176,11 +184,11 @@ port.onDisconnect.addListener(() => {
   pending.clear();
   clearInterval(approvalTimer);
   $('approval').hidden = true;
-  for (const id of ['connect', 'resume', 'stop', 'forget', 'share', 'mode']) $(id).disabled = true;
+  for (const id of ['connect', 'menu-connect', 'resume', 'stop', 'forget', 'share', 'mode', 'menu-mode']) $(id).disabled = true;
   status('Extension disconnected. Reopen this panel to sync.');
 });
 
-$('connect').addEventListener('click', () => {
+function connect() {
   // Request HTTPS permission directly inside the human gesture, before worker dispatch.
   try {
     const grant = chrome.permissions.request({ origins: ['https://*/*'] });
@@ -189,11 +197,14 @@ $('connect').addEventListener('click', () => {
       return command('device-connect', { autoActions: true });
     }));
   } catch (error) { status(error.message); }
-});
+}
+$('connect').addEventListener('click', connect);
+$('menu-connect').addEventListener('click', connect);
 for (const [id, type] of [['resume', 'device-resume'], ['stop', 'device-stop'], ['forget', 'device-forget']]) {
   $(id).addEventListener('click', () => report(command(type)));
 }
-$('mode').addEventListener('change', () => report(command('set-mode', { autoActions: $('mode').value === 'auto' })));
+$('mode').addEventListener('click', () => report(command('set-mode', { autoActions: snapshot?.autoActions === false })));
+$('menu-mode').addEventListener('change', () => report(command('set-mode', { autoActions: $('menu-mode').checked })));
 $('pair-form').addEventListener('submit', event => {
   event.preventDefault();
   const pairingCode = $('pairing').value;
@@ -225,20 +236,23 @@ $('message').addEventListener('keydown', event => {
 });
 $('composer').addEventListener('submit', event => {
   event.preventDefault();
-  if (chat.busy) { report(chat.cancel()); return; }
+  if (chat.busy) { report(chat.cancelTurn()); return; }
   const text = $('message').value.trim();
   if (!text || !online) return;
   $('message').value = '';
   grow();
-  report(chat.send(text, $('mode').value));
+  report(chat.sendTurn(text));
 });
 $('new').addEventListener('click', () => report(chat.newSession($('model').value)));
 $('model').addEventListener('change', () => report(chat.changeModel($('model').value)));
-$('backend-form').addEventListener('submit', event => { event.preventDefault(); report(chat.saveBackend($('backend').value)); });
+$('backend-form').addEventListener('submit', event => { event.preventDefault();
+  if (chat.busy) { status('Wait for the current turn before changing backend.'); return; }
+  chat.apiKey = $('api-key').value;
+  report(chat.saveBackend($('backend').value)); });
 $('refresh').addEventListener('click', () => report(chat.refresh()));
 $('history-refresh').addEventListener('click', () => {
   if (chat.busy) { status('Wait for the current stream before refreshing History.'); return; }
-  report(chat.state());
+  report(chat.loadState());
 });
 function closeDrawer(id) {
   $(id).hidden = true;
@@ -250,7 +264,7 @@ for (const id of ['history', 'menu']) {
     $('menu-drawer').hidden = true;
     $(`${id}-drawer`).hidden = false;
     $(`${id}-drawer`).querySelector('button').focus();
-    if (id === 'history' && !chat.busy) report(chat.state());
+    if (id === 'history' && !chat.busy) report(chat.loadState());
   });
 }
 for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => closeDrawer(button.dataset.close));
