@@ -30,8 +30,11 @@ class CancellationCommit:
 
 def revoke_interrupted_execution(state: dict) -> tuple[object, object]:
     """Invalidate the worker and its grants under the caller's turn lock."""
+    from tars.agentic.integrations.local_browser_session import revoke_extension_share
+
     scope = (state.get("_current_turn_id"), state.get("_turn_token"))
     state["_turn_token"] = str(uuid.uuid4())
+    revoke_extension_share(str(state.get("session_id") or state.get("id") or ""))
     revoke_approved_plan(state)
     state["_turn_in_flight"] = False
     for key in (

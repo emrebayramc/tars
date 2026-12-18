@@ -103,7 +103,6 @@ class _BridgeHandler(BaseHTTPRequestHandler):
 
     def handle(self) -> None:
         self.authenticated = False
-        self.allowed_origin = ""
         # A total connection deadline also bounds slow headers/body reads.
         deadline = threading.Timer(20.0, self._abort_connection)
         deadline.daemon = True
@@ -131,7 +130,6 @@ class _BridgeHandler(BaseHTTPRequestHandler):
         with bridge.condition:
             if bridge.extension_origin and origin != bridge.extension_origin:
                 raise _ProtocolError(403, "Different extension Origin.")
-        self.allowed_origin = origin
         return origin
 
     def _reply(self, status: int, data: dict[str, Any]) -> None:
@@ -141,36 +139,10 @@ class _BridgeHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(encoded)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Connection", "close")
-        if self.allowed_origin:
-            self.send_header("Access-Control-Allow-Origin", self.allowed_origin)
-            self.send_header("Vary", "Origin")
         self.end_headers()
         self.wfile.write(encoded)
         self.wfile.flush()
         self.close_connection = True
-
-    def do_OPTIONS(self) -> None:
-        try:
-            self._validate_headers()
-            if self.path not in {"/pair", "/next", "/result", "/stop"}:
-                raise _ProtocolError(404, "Unknown endpoint.")
-            if self.headers.get_all("Access-Control-Request-Method", []) != ["POST"]:
-                raise _ProtocolError(405, "Only JSON POST is allowed.")
-            requested = self.headers.get("Access-Control-Request-Headers", "")
-            if any(h.strip().lower() != "content-type" for h in requested.split(",") if h.strip()):
-                raise _ProtocolError(403, "Only Content-Type is allowed.")
-            self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", self.allowed_origin)
-            self.send_header("Vary", "Origin")
-            self.send_header("Access-Control-Allow-Methods", "POST")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
-            if self.headers.get("Access-Control-Request-Private-Network") == "true":
-                self.send_header("Access-Control-Allow-Private-Network", "true")
-            self.send_header("Content-Length", "0")
-            self.send_header("Connection", "close")
-            self.end_headers()
-        except _ProtocolError as exc:
-            self._reply(exc.status, {"error": exc.message})
 
     def _body(self) -> dict[str, Any]:
         if (self.headers.get_all("Transfer-Encoding") is not None
@@ -206,7 +178,7 @@ class _BridgeHandler(BaseHTTPRequestHandler):
         try:
             try:
                 origin = self._validate_headers()
-                if self.path not in {"/pair", "/next", "/result", "/stop"}:
+                if self.path not in {"/pair", "/next", "/authorize", "/result", "/stop"}:
                     raise _ProtocolError(404, "Unknown endpoint.")
                 body = self._body()
                 if self.path == "/pair":
@@ -217,6 +189,8 @@ class _BridgeHandler(BaseHTTPRequestHandler):
                     self.authenticated = True
                     if self.path == "/next":
                         response = bridge.next_action(body, self._disconnected)
+                    elif self.path == "/authorize":
+                        response = bridge.authorize(body)
                     elif self.path == "/result":
                         response = bridge.result(body)
                     else:
@@ -253,6 +227,7 @@ class ChromeExtensionBridge:
         self.action: dict[str, Any] | None = None
         self.action_deadline = 0.0
         self.delivered = False
+        self.authorized = False
         self.answer: tuple[bool, str] | None = None
         self.server = _BridgeServer(self)
         self.host = f"127.0.0.1:{self.server.server_port}"
@@ -265,7 +240,8 @@ class ChromeExtensionBridge:
         if not self.ended:
             self.ended = reason
             self.code = self.token = ""
-            self.action = self.answer = None
+            # A result accepted before /stop belongs to the waiting dispatch.
+            self.action = None
             self.condition.notify_all()
 
     def end(self, reason: str) -> None:
@@ -388,8 +364,20 @@ class ChromeExtensionBridge:
                 self.polling = False
                 self.last_poll = time.monotonic()
 
+    def authorize(self, body: dict[str, Any]) -> dict[str, Any]:
+        with self.condition:
+            self._expire_locked()
+            if (self.ended or not self.delivered or not self.action or self.authorized
+                    or self.answer is not None or set(body) != {"token", "id"}
+                    or body["id"] != self.action["id"]
+                    or self.action["name"] not in {"browser_click", "browser_type", "browser_navigate"}):
+                raise _ProtocolError(409, "Action is no longer pending.")
+            self.authorized = True
+            return {}
+
     def result(self, body: dict[str, Any]) -> dict[str, Any]:
         with self.condition:
+            self._expire_locked()
             self._expire_locked()
             if (set(body) != {"token", "id", "ok", "text"}
                     or not isinstance(body.get("id"), str)
@@ -398,6 +386,9 @@ class ChromeExtensionBridge:
             if (self.ended or self.action is None or not self.delivered
                     or body["id"] != self.action["id"] or self.answer is not None):
                 raise _ProtocolError(409, "No matching delivered action.")
+            if (body["ok"] and not self.authorized
+                    and self.action["name"] in {"browser_click", "browser_type", "browser_navigate"}):
+                raise _ProtocolError(409, "No action authorization.")
             text = body["text"]
             # Do not expose an ongoing token even if the extension reflects it in text.
             text = text.replace(self.token, "[redacted]")[:_MAX_TEXT]
@@ -451,6 +442,7 @@ class ChromeExtensionBridge:
             self.last_use = time.monotonic()
             self.action = {"id": secrets.token_hex(16), "name": name, "args": clean}
             self.delivered = False
+            self.authorized = False
             self.answer = None
             deadline = self.action_deadline = self.last_use + _ACTION_SECONDS
             self.condition.notify_all()
@@ -460,7 +452,7 @@ class ChromeExtensionBridge:
                     self._end_locked("The action timed out; its outcome may be unknown.")
                     break
                 self.condition.wait(remaining)
-            if self.ended:
+            if self.answer is None:
                 return self._ended_message()
             ok, text = self.answer
             self.action = self.answer = None

@@ -30,6 +30,7 @@ async function connectExtension(state: BrowserState): Promise<string> {
 async function executeInSession(
   state: BrowserState, name: string, args: Record<string, any>, workspaceDir: string,
   sessionId: string | undefined, confirmWorkspaceSwitch?: () => Promise<boolean>,
+  verifyActive?: () => Promise<boolean>,
 ): Promise<string> {
   if (name === "browser_connect" && args.source === "extension") {
     if (!sessionId) throw new Error("BLOCKED: Extension pairing requires an explicit browser session.");
@@ -59,7 +60,7 @@ async function executeInSession(
     const confirms = extensionActionNeedsConfirmation(name);
     // The panel confirms the resolved DOM target on the shared tab.
     const timeout = Math.min(executionTimeoutMsForCall({ name, args, call_id: "" }), confirms ? 35_000 : 29_000);
-    return bridge.execute(name, actionArgs, timeout);
+    return bridge.execute(name, actionArgs, timeout, verifyActive);
   }
   return executeBrowserToolInSession(state, name, args, workspaceDir, confirmWorkspaceSwitch);
 }
@@ -82,7 +83,7 @@ export async function executeBrowserTool(
     if (sharedTabExecution && state.extensionGeneration !== generation) {
       throw new Error("The browser session stopped; no action was dispatched.");
     }
-    return executeInSession(state, name, args, workspaceDir, sessionId, confirmWorkspaceSwitch);
+    return executeInSession(state, name, args, workspaceDir, sessionId, confirmWorkspaceSwitch, verifyActive);
   };
   const run = state.pending?.then(execute, execute) || execute();
   state.pending = run.then(() => undefined, () => undefined);

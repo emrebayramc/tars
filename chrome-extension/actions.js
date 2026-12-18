@@ -8,6 +8,8 @@ export class ActionRunner {
 
   async page(command, phase, nonce) {
     await this.session.assertBound();
+    // Approval may have been open when the caller cancelled or switched sources.
+    if (phase === 'execute' && nonce) await this.session.authorize(command.id);
     if (this.session.controller.signal.aborted) throw new Error('Sharing stopped.');
     let results;
     try {

@@ -2,6 +2,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from "crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "http";
 import type { Socket } from "net";
 
+import { extensionActionNeedsConfirmation } from "./extensionBrowserActions";
 import { exactKeys, extensionRequestOrigin, MAX_EXTENSION_OUTPUT, readExtensionJson,
   sendExtensionJson, sharedPageOrigin } from "./extensionBrowserHttp";
 
@@ -10,6 +11,8 @@ interface Action {
   name: string;
   args: Record<string, unknown>;
   delivered: boolean;
+  authorized: boolean;
+  verifyActive?: () => Promise<boolean>;
   finish: (ok: boolean, text: string) => void;
   fail: (error: Error) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -140,13 +143,13 @@ export class ExtensionBrowserBridge {
     sendExtensionJson(poll.response, 200, { id: action.id, name: action.name, args: action.args });
   }
 
-  execute(name: string, args: Record<string, unknown>, timeout: number): Promise<string> {
+  execute(name: string, args: Record<string, unknown>, timeout: number, verifyActive?: () => Promise<boolean>): Promise<string> {
     if (!this.connected) throw new Error("TARS for Chrome is not paired. Share a tab or reconnect explicitly.");
     if (this.action) throw new Error("A shared-tab action is already pending. It was not replaced.");
     this.touch();
     return new Promise((resolve, reject) => {
       const action: Action = {
-        id: randomUUID(), name, args, delivered: false,
+        id: randomUUID(), name, args, delivered: false, authorized: false, verifyActive,
         finish: (ok, text) => { if (ok) resolve(text); else resolve(`ERROR: ${text}`); },
         fail: reject,
         timer: setTimeout(() => this.close("The shared-tab action timed out. Its outcome is unknown; no action was retried."), timeout),
@@ -159,7 +162,7 @@ export class ExtensionBrowserBridge {
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (this.closed) { sendExtensionJson(response, 410); return; }
     const origin = extensionRequestOrigin(request, this.port);
-    if (!["/pair", "/next", "/result", "/stop"].includes(request.url || "")) {
+    if (!["/pair", "/next", "/authorize", "/result", "/stop"].includes(request.url || "")) {
       sendExtensionJson(response, 404); return;
     }
     const body = await readExtensionJson(request);
@@ -207,8 +210,19 @@ export class ExtensionBrowserBridge {
       return;
     }
     const action = this.action;
+    if (request.url === "/authorize") {
+      if (!exactKeys(body, ["token", "id"]) || !action?.delivered || action.id !== body.id
+        || !extensionActionNeedsConfirmation(action.name) || action.authorized || !action.verifyActive
+        || !(await action.verifyActive()) || this.closed || this.action !== action || action.authorized) {
+        sendExtensionJson(response, 409); return;
+      }
+      action.authorized = true;
+      sendExtensionJson(response, 200);
+      return;
+    }
     if (!exactKeys(body, ["token", "id", "ok", "text"]) || !action?.delivered
       || typeof body.id !== "string" || body.id !== action.id || typeof body.ok !== "boolean"
+      || (body.ok && extensionActionNeedsConfirmation(action.name) && !action.authorized)
       || typeof body.text !== "string" || Buffer.byteLength(body.text, "utf8") > MAX_EXTENSION_OUTPUT
       || body.text.includes(this.token!)) {
       sendExtensionJson(response, 400); return;

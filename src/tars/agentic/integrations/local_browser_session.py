@@ -503,6 +503,15 @@ class BrowserSession:
         return remote.get("value")
 
 
+def revoke_extension_share(session_id: str) -> None:
+    # The dispatcher holds the session lock while waiting for Chrome.
+    with _SESSIONS_LOCK:
+        session = _SESSIONS.get(session_id)
+        bridge = session.extension if session is not None else None
+    if bridge is not None:
+        bridge.end("The TARS turn was cancelled.")
+
+
 def close_browser_session(session_id: str) -> None:
     if not session_id:
         return

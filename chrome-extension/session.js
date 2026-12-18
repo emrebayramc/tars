@@ -98,6 +98,10 @@ export class SharingSession {
     }
   }
 
+  async authorize(id) {
+    requireEmpty(await post(this.endpoint, '/authorize', { token: this.token, id }, this.controller.signal));
+  }
+
   async idle() {
     if (this.controller.signal.aborted) return;
     await new Promise(resolve => {
