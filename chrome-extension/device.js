@@ -155,19 +155,33 @@ export class DeviceConnection {
     this.forgetting = true;
     this.record.enabled = false;
     this.pending++;
-    this.render('Forgetting device; waiting for any in-flight native request…');
+    this.render('Stopping the current connection before forgetting device…');
+    let stage = 'disconnect';
+    let stopped = '';
     try {
+      stopped = await this.view.disconnect();
+      stage = 'persist';
       await this.save();
-      await this.view.disconnect();
+      stage = 'native';
       await this.native({ action: 'forget', deviceId: record.deviceId });
       if (this.closed || this.record !== record) return;
+      stage = 'remove';
       this.record = null;
       try { await this.save(); }
       catch (error) { this.record = record; throw error; }
       this.view.forgot();
       this.render('Device forgotten. Chrome site permissions remain; remove them in extension settings if desired.');
-    } catch (error) {
-      if (this.current(epoch)) this.render(`${error.message} Device retained with reconnect disabled; retry Forget device.`);
+    } catch {
+      if (this.current(epoch)) {
+        const failure = {
+          disconnect: 'Current connection teardown failed. Reconnect is stopped in this panel, but the saved setting may still enable it.',
+          persist: 'Could not save reconnect as disabled; the saved setting may still enable it.',
+          native: 'Saved reconnect is disabled, but the Mac host did not confirm forgetting this device.',
+          remove: 'The Mac host forgot this device, but clearing its saved Chrome settings failed. Saved reconnect is disabled.',
+        }[stage];
+        const teardown = stage === 'disconnect' ? '' : `${stopped || 'Current connection stopped locally.'} `;
+        this.render(`${teardown}${failure} Device identity retained; retry Forget device.`);
+      }
     } finally {
       this.forgetting = false;
       this.pending--;

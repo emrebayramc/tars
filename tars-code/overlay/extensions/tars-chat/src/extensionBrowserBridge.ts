@@ -4,7 +4,8 @@ import type { Socket } from "net";
 import * as vscode from "vscode";
 
 import { extensionActionNeedsConfirmation, extensionBrowserArgs } from "./extensionBrowserActions";
-import { ExtensionBrowserNative, nativeBrowserPairingEnabled, type NativePairingScope } from "./extensionBrowserNative";
+import { nativeBrowserPairingEnabled } from "./extensionBrowserNative";
+import { ExtensionBrowserPendingPairing } from "./extensionBrowserPendingPairing";
 import { exactKeys, extensionRequestOrigin, MAX_EXTENSION_OUTPUT, readExtensionJson,
   managedPageOrigins, sendExtensionJson, sharedPageOrigin } from "./extensionBrowserHttp";
 
@@ -50,9 +51,8 @@ export class ExtensionBrowserBridge {
   private action?: Action;
   private pairingDisplayed = false;
   private readonly nativeMode = nativeBrowserPairingEnabled();
-  private native?: ExtensionBrowserNative;
+  private native?: ExtensionBrowserPendingPairing;
   private nativeStarted?: Promise<void>;
-  private nativeScope?: NativePairingScope;
 
   constructor(private onDisconnect: () => void) {
     this.server.headersTimeout = 5000;
@@ -147,11 +147,9 @@ export class ExtensionBrowserBridge {
   }
 
   private async startNativePairing(): Promise<void> {
-    this.native = new ExtensionBrowserNative(scope => {
-      if (this.closed || this.token || this.nativeScope || Date.now() >= this.expiresAt) return undefined;
-      this.nativeScope = scope;
-      return `${this.port}.${this.code}`;
-    }, () => this.close("Native pairing listener failed. Reconnect explicitly."));
+    this.native = new ExtensionBrowserPendingPairing(() =>
+      this.closed || this.token || Date.now() >= this.expiresAt ? undefined : `${this.port}.${this.code}`,
+    () => this.close("Native pairing listener failed. Reconnect explicitly."));
     try { await this.native.start(); }
     catch {
       this.close("Native pairing listener could not start. Reconnect explicitly.");
@@ -163,7 +161,6 @@ export class ExtensionBrowserBridge {
     if (this.closed) return;
     this.closed = true;
     this.native?.close();
-    this.nativeScope = undefined;
     clearTimeout(this.expiry);
     clearTimeout(this.idle);
     clearTimeout(this.pollLiveness);
@@ -262,10 +259,8 @@ export class ExtensionBrowserBridge {
       }
       // Native consent belongs to this pending code, never a workspace or a
       // remembered site grant. Require the identical ordered scope and boolean.
-      if (this.nativeMode && (!this.nativeScope || !managedOrigins
-        || !Object.hasOwn(body, "allowFills") || body.allowFills !== this.nativeScope.allowFills
-        || managedOrigins.length !== this.nativeScope.origins.length
-        || managedOrigins.some((item, index) => item !== this.nativeScope!.origins[index]))) {
+      if (this.nativeMode && (!Object.hasOwn(body, "allowFills")
+        || !this.native?.matches(managedOrigins, body.allowFills))) {
         sendExtensionJson(response, 403); return;
       }
       this.origin = sharedOrigin;
@@ -275,7 +270,6 @@ export class ExtensionBrowserBridge {
       this.token = randomBytes(32).toString("hex");
       this.code = "";
       this.native?.close();
-      this.nativeScope = undefined;
       clearTimeout(this.expiry);
       this.touch();
       this.pollingAlive();
