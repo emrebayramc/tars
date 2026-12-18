@@ -32,6 +32,15 @@ node_modules/
 .envrc
 .slack_*_env
 
+# Keys, certificates, and keystores
+*.pem
+*.key
+*.p12
+*.p8
+*.pfx
+*.jks
+*.keystore
+
 # TARS local runtime state
 .tars/
 .tars_*/
