@@ -36,7 +36,9 @@ Permissions are limited to:
 - `sidePanel`: show sharing status and action approvals.
 - `http://127.0.0.1/*`: communicate with the local bridge.
 
-The extension does not request all-sites, cookies, debugger, browsing-history or downloads permissions, and does not capture screenshots. It has no independent analytics, advertising, or data-sale mechanism. For Limited Use, the extension accesses and transfers browser data only to provide the one-tab reading and action features you choose, with the minimization and consent controls above. This describes the implementation, not a certification or a promise about every connected service's practices.
+The extension does not request all-sites, cookies, debugger, browsing-history or downloads permissions, and does not capture screenshots. It has no independent analytics, advertising, or data-sale mechanism.
+
+TARS for Chrome's use of data received from Chrome APIs follows the Chrome Web Store User Data Policy, including its [Limited Use requirements](https://developer.chrome.com/docs/webstore/program-policies/limited-use). The shipped extension limits processing and transfers to providing the one-tab reading and action features you request. It does not sell this data or use it for advertising, credit decisions or unrelated purposes, and has no built-in staff access to it. Your configured TARS backend and model providers are separate choices: they may receive and retain shared data as described above. Do not use this extension with backends or providers whose data practices are incompatible with these Limited Use requirements.
 
 ## Your controls, retention and deletion
 
