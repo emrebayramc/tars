@@ -39,7 +39,7 @@ export class ExtensionBrowserBridge {
   private extensionOrigin?: string;
   private origin?: string;
   private managedScope?: "all-https";
-  private allowFills = false;
+  private autoActions = false;
   private port = 0;
   private closed = false;
   private started?: Promise<void>;
@@ -114,15 +114,15 @@ export class ExtensionBrowserBridge {
       return "TARS for Chrome is connected in managed mode. Only session-created tabs are available; "
         + "use browser_tabs or browser_navigate with tab_id: new. Select only returned managed handles. "
         + "Scope: all credential-free HTTPS pages on the default port. "
-        + (this.allowFills ? "Eligible ordinary fills may skip panel confirmation. " : "Ordinary fills require Allow once in Chrome. ")
-        + "Clicks and Enter retain confirmation; secret fields stay blocked. Operator policies still apply."
+        + (this.autoActions ? "Auto mode skips per-action panel prompts. " : "Ask mode requires Allow once for actions. ")
+        + "Sensitive fields stay blocked; server authorization and operator policies still apply."
         + lifecycle;
     }
     if (this.nativeMode) {
       this.nativeStarted ??= this.startNativePairing();
       await this.nativeStarted;
       if (this.closed) throw new Error("Native pairing stopped. Reconnect explicitly.");
-      return "Native Chrome pairing is pending on this trusted local Mac. Use TARS for Chrome to approve all-HTTPS managed scope and fill consent. "
+      return "Native Chrome pairing is pending on this trusted local Mac. Use TARS for Chrome to approve all-HTTPS managed scope and Auto or Ask mode. "
         + `Pairing expires in ${Math.max(0, Math.ceil((this.expiresAt - Date.now()) / 1000))} seconds. `
         + "Only session-created managed tabs are available; no pairing code is shown or returned to chat.";
     }
@@ -133,7 +133,7 @@ export class ExtensionBrowserBridge {
         modal: true,
         detail: `Enter this code in TARS for Chrome, then choose Share this tab or opt in to managed tabs:\n\n${this.port}.${this.code}\n\n`
           + "Shared mode exposes only that tab. Managed mode starts with no tabs and can open and select session-created tabs "
-          + "only on credential-free HTTPS pages on the default port. Ordinary fills require Allow once unless you consent to eligible fills without a prompt; field blocks and tool approvals still apply. "
+          + "only on credential-free HTTPS pages on the default port. Choose Auto to run actions without panel prompts or Ask for Allow once; sensitive fields and tool approvals still apply. "
           + "Expires two minutes after the pairing request. Do not copy it to chat.",
       }, "Done", "Cancel pairing").then(choice => {
         if (!this.closed && !this.connected && choice !== "Done") {
@@ -165,7 +165,7 @@ export class ExtensionBrowserBridge {
     clearTimeout(this.idle);
     clearTimeout(this.pollLiveness);
     this.managedScope = undefined;
-    this.allowFills = false;
+    this.autoActions = false;
     this.origin = undefined;
     this.extensionOrigin = undefined;
     this.code = "";
@@ -217,8 +217,7 @@ export class ExtensionBrowserBridge {
   execute(name: string, args: Record<string, unknown>, timeout: number, verifyActive?: () => Promise<boolean>): Promise<string> {
     if (!this.connected) throw new Error("TARS for Chrome is not paired. Share a tab or reconnect explicitly.");
     if (this.action) throw new Error("A Chrome extension action is already pending. It was not replaced.");
-    // Scope comes only from authenticated pairing; Chrome applies fill consent
-    // to prompt skipping, never to field eligibility or tool authorization.
+    // Authenticated Auto consent skips panel prompts, never field checks or authorization.
     args = extensionBrowserArgs(name, args, this.origin ?? "", !!this.managedScope);
     this.touch();
     return new Promise((resolve, reject) => {
@@ -252,21 +251,21 @@ export class ExtensionBrowserBridge {
         sendExtensionJson(response, 403); return;
       }
       const managed = Object.hasOwn(body, "managedScope");
-      const pairKeys = managed ? ["code", "managedScope", "allowFills"] : ["code", "origin"];
-      if (!exactKeys(body, pairKeys) || (managed && typeof body.allowFills !== "boolean")) {
+      const pairKeys = managed ? ["code", "managedScope", "autoActions"] : ["code", "origin"];
+      if (!exactKeys(body, pairKeys) || (managed && typeof body.autoActions !== "boolean")) {
         sendExtensionJson(response, 400); return;
       }
       const managedScope = managed ? managedPageScope(body.managedScope) : undefined;
       const sharedOrigin = managed ? undefined : sharedPageOrigin(body.origin);
       // Native consent belongs to this pending code, never a workspace or a
       // remembered site grant. Require the identical scope and boolean.
-      if (this.nativeMode && (!Object.hasOwn(body, "allowFills")
-        || !this.native?.matches(managedScope, body.allowFills))) {
+      if (this.nativeMode && (!Object.hasOwn(body, "autoActions")
+        || !this.native?.matches(managedScope, body.autoActions))) {
         sendExtensionJson(response, 403); return;
       }
       this.origin = sharedOrigin;
       this.managedScope = managedScope;
-      this.allowFills = managed && body.allowFills === true;
+      this.autoActions = managed && body.autoActions === true;
       this.extensionOrigin = origin;
       this.token = randomBytes(32).toString("hex");
       this.code = "";

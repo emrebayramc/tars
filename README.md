@@ -101,7 +101,7 @@ exist on the backend's machine, because that is where the tools run.
 
 ## TARS for Chrome
 
-[TARS for Chrome 0.4.0](chrome-extension/README.md) connects Chrome to a local Mac
+[Mini-TARS for Chrome 0.5.0](chrome-extension/README.md) connects Chrome to a local Mac
 terminal backend or Desktop extension host without remote debugging. Install the
 separate source native host `com.tars.chrome` for the extension's actual ID. The
 installer's `--enable` flag saves explicit user opt-in in
@@ -113,11 +113,17 @@ Persistent opt-in activates Python pairing only on an established loopback-only,
 single-user Mac backend; Desktop requires a local Mac extension host. It does not
 switch your configured backend or browser source, or authorize actions by itself.
 
-In Chrome's side panel, choose optional ordinary-fill consent and click
+Use the minimal chat side panel with History, New chat, model selection and streaming
+responses from your existing local backend (default `http://127.0.0.1:8787`, editable
+in Settings as a strict loopback HTTP port URL). On macOS, `server_auth.py` admits
+only exact installed extension origins from the same-user, non-symlink native-host
+manifest (maximum 16KB); Host checks and required API keys remain enforced.
+
+In Chrome's side panel, choose Auto or Ask mode and click
 **Connect to TARS on this Mac**. Chrome requests optional `https://*/*` access
 on that click; confirm **All HTTPS websites (default port 443, no credentials)**
 in the native Mac dialog. No origin allowlist is needed. Request an extension connection in your
-TARS session. The open panel polls for one authorized pending session and transfers
+TARS session. The extension worker polls for one authorized pending session and transfers
 the one-time code privately; codes and channel tokens are not saved or sent to chat.
 The local trust boundary is your OS user, not protection from malicious same-user code.
 
@@ -128,21 +134,23 @@ and scrolling run without repeated panel prompts; switching active tabs does not
 change TARS's selected tab. HTTPS permission must remain granted. Non-HTTPS,
 non-default-port or credential-bearing redirects block page access, not network traffic.
 
-**Allow ordinary, labelled text fills without a prompt** is a separate opt-in for
-eligible non-private fields. Otherwise each permitted fill needs **Allow once**.
-Fills emit input/change events and may autosave or trigger website actions without
-submission. Every click, Enter and uncertain fill still needs **Allow once**;
-credential and sensitive fields remain blocked. Consent does not waive TARS tool
+**Auto** is the default on new Connect consent and skips per-action panel prompts
+for eligible clicks, typing, Enter, navigation and managed tab selection. **Ask**
+requires **Allow once**, declining after 25 seconds without approval. Switching to
+Ask saves immediately; upgrading to Auto requires native consent when needed.
+Typing may autosave or trigger website actions; password/card/OTP/token/file/hidden
+and private fields remain blocked. Auto never bypasses `/authorize`, page checks, TARS tool
 approval or operator policy. Visible page text and action data can reach the configured
 backend/model provider and remain in TARS records; filtering is not a privacy guarantee.
 
-Chrome stores a random per-profile device ID, `scope: "all-https"`, fill consent,
-consent flag and reconnect preference locally. The helper stores version-2 grants
-(`version`, `scope: "all-https"`, `allowFills`) keyed by a hash of extension ID and
-device ID, not the raw ID. Old per-site Chrome records are removed with a reconnect
-message; version-1 native grants require fresh confirmation, never silent expansion. Closing the panel ends the live connection
-but keeps enabled reconnect: reopening resumes polling, including after Chrome restart.
-Nothing polls or opens the panel while it is closed. **Stop connection and reconnect**
+Chrome stores a random per-profile device ID, `scope: "all-https"`, `autoActions`,
+consent flag and reconnect preference locally. Native v3 grants contain exactly
+`{version:3, scope:"all-https", autoActions}` and are keyed by a hash of extension ID
+and device ID. Old v1/v2 consent records require fresh confirmation, never silent
+expansion. Worker-owned polling and live sessions survive panel close/switch;
+new panels subscribe to current state. A half-minute alarm resumes device polling.
+Only explicit Stop/Forget, permission/window loss or connection expiry/failure ends
+the live session. **Stop connection and reconnect**
 disables reconnect until **Resume**, which uses only saved consent and existing site
 grants. **Forget device** stops the session and removes the native grant and local
 preferences; a failed Forget retains the identity disabled for an explicit retry.
