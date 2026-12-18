@@ -1,18 +1,5 @@
 # TARS
 
-> [!NOTE]
-> **A note from the author.** I built TARS as my own coding agent, and for a
-> while it held its own: on the tasks I cared about, it often did better than
-> the tools I compared it with. That didn't last. Claude Code, Codex, Cursor
-> and the rest are built by full teams who ship new features every few weeks:
-> mobile apps, computer control, cloud agents and much more. One developer
-> can't keep up with that, and I now use those tools myself.
->
-> So I'm open-sourcing TARS instead of letting it sit in a private repo. Maybe
-> it ends up in the graveyard of unmaintained projects. Or maybe someone finds
-> it useful, picks it up and makes it better. If that's you, issues and pull
-> requests are welcome, and so is a fork.
-
 TARS is an agentic coding assistant. A Python backend runs the agent loop,
 calls the model, and executes tools such as shell commands, file edits, search,
 git and pull requests. You talk to it from a terminal client, from a desktop
