@@ -8,9 +8,9 @@ import pwd
 import secrets
 import stat
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
 
 from .protocol import MAX_MESSAGE, NativeError, decode, encode, validate_scope
 
