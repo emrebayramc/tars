@@ -1,8 +1,8 @@
 """Ephemeral loopback bridge for legacy sharing or human-granted managed tabs.
 
 Chrome owns tab inventory/selection, redirect scope and secret-field filtering.
-Managed reads/navigation and opted-in ordinary fills use initial consent; sensitive
-or consequential actions retain confirmation. Legacy writes/navigation confirm.
+Managed auto-run actions use explicit initial consent; sensitive actions remain
+blocked. Legacy writes/navigation confirm.
 No CDP, arbitrary scripts, unrelated tabs, downloads or persisted credentials.
 """
 from __future__ import annotations
@@ -215,7 +215,7 @@ class ChromeExtensionBridge:
         self.extension_origin = ""
         self.shared_origin = ""
         self.managed_scope: str = ""
-        self.allow_fills = False
+        self.auto_actions = False
         self.created = self.last_use = time.monotonic()
         self.last_poll = self.created
         self.polling = False
@@ -241,12 +241,12 @@ class ChromeExtensionBridge:
             self.ui = threading.Thread(target=self._display_pairing, args=(ui_mode,), daemon=True)
             self.ui.start()
 
-    def _native_grant(self, scope: str, fills: bool) -> dict[str, str]:
+    def _native_grant(self, scope: str, auto_actions: bool) -> dict[str, str]:
         with self.condition:
             self._expire_locked()
             if self.ended or self.extension_origin:
                 return {"error": "Pairing is no longer pending."}
-            grant = (scope, fills)
+            grant = (scope, auto_actions)
             if self.native_grant is not None and self.native_grant != grant:
                 return {"error": "Pairing is already bound to another managed grant."}
             self.native_grant = grant
@@ -277,7 +277,7 @@ class ChromeExtensionBridge:
                 self.native.close()
             self.native_grant = None
             self.managed_scope = ""
-            self.allow_fills = False
+            self.auto_actions = False
             # A result accepted before /stop belongs to the waiting dispatch.
             self.action = None
             self.condition.notify_all()
@@ -324,18 +324,19 @@ class ChromeExtensionBridge:
             self.last_use = time.monotonic()
             if self.extension_origin:
                 if self.managed_scope:
-                    fills = (
-                        "Eligible ordinary fills may skip panel confirmation."
-                        if self.allow_fills else "Ordinary fills require Allow once in Chrome."
+                    actions = (
+                        "Auto-run clicks, typing, Enter and navigation: ALLOW."
+                        if self.auto_actions else
+                        "Auto-run clicks, typing, Enter and navigation: DO NOT ALLOW; confirm in Chrome."
                     )
                     return (
                         "Connected to a managed Chrome session. No tabs are created by pairing. "
                         "Use browser_tabs for inventory; browser_navigate(url=..., tab_id='new') "
                         "opens and selects a managed tab, or omit tab_id to navigate the selected tab. "
                         "Select only handles returned by browser_tabs. All HTTPS websites "
-                        "(default port 443, no credentials). " + fills
-                        + " Reads/navigation use initial consent. Sensitive/consequential actions retain "
-                        "confirmation; secret fields remain blocked. Operator approval policies still apply. "
+                        "(default port 443, no credentials). " + actions
+                        + " Sensitive actions and fields remain blocked. "
+                        "Operator approval policies still apply. "
                         "Confirmation window is 25 seconds; action deadline is 29 seconds. "
                         "Sharing expires after 10 minutes idle or 40 seconds without extension polling."
                     )
@@ -349,7 +350,7 @@ class ChromeExtensionBridge:
             if self.native_mode:
                 return (
                     "Pending native Chrome pairing for this session. Connect from TARS for Chrome "
-                    "on this Mac and approve all HTTPS websites and optional ordinary fills. "
+                    "on this Mac and approve all HTTPS websites and optional automatic actions. "
                     "The native host transfers the private code automatically; never request or print it. "
                     "Managed pairing starts with no tabs. "
                     f"Expires in {remaining} seconds. No browser actions are available until paired."
@@ -357,7 +358,7 @@ class ChromeExtensionBridge:
             return (
                 "Pending Chrome extension pairing. Use the backend's private local display "
                 "to enter the code in TARS for Chrome, then consent to legacy tab sharing or "
-                "all HTTPS websites and optional ordinary fills. Never print the code or ask "
+                "all HTTPS websites and optional automatic actions. Never print the code or ask "
                 "the user to send it to chat. Managed pairing starts with no tabs. "
                 f"Expires in {remaining} seconds. No browser actions are available until paired."
             )
@@ -379,16 +380,16 @@ class ChromeExtensionBridge:
                     or not secrets.compare_digest(code, self.code)):
                 raise _ProtocolError(403, "Invalid pairing request.")
             try:
-                shared, managed_scope, allow_fills = pairing_grant(body)
+                shared, managed_scope, auto_actions = pairing_grant(body)
             except ValueError as exc:
                 raise _ProtocolError(400, "Invalid shared origin or managed grant.") from exc
             if self.native_mode and (
-                managed_scope != MANAGED_SCOPE or self.native_grant != (managed_scope, allow_fills)
+                managed_scope != MANAGED_SCOPE or self.native_grant != (managed_scope, auto_actions)
             ):
                 raise _ProtocolError(403, "Pairing must exactly match the native managed grant.")
             self.shared_origin = shared
             self.managed_scope = managed_scope
-            self.allow_fills = allow_fills
+            self.auto_actions = auto_actions
             self.extension_origin = origin
             self.token = secrets.token_hex(32)
             self.code = ""
@@ -443,7 +444,7 @@ class ChromeExtensionBridge:
                     or body["id"] != self.action["id"]
                     or not self._needs_authorization(self.action["name"])):
                 raise _ProtocolError(409, "Action is no longer pending.")
-            # Recheck admission immediately before Chrome performs a write/open/navigation.
+            # Recheck admission immediately before every managed action or legacy write.
             self._arguments(self.action["name"], self.action["args"])
             self.authorized = True
             return {}
@@ -470,9 +471,9 @@ class ChromeExtensionBridge:
             return {}
 
     def _needs_authorization(self, name: str) -> bool:
-        return name in {"browser_click", "browser_type", "browser_navigate"} or (
-            bool(self.managed_scope) and name == "browser_select_tab"
-        )
+        return bool(self.managed_scope) or name in {
+            "browser_click", "browser_type", "browser_navigate",
+        }
 
     def _arguments(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         fields = _FIELDS.get(name)

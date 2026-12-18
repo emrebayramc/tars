@@ -57,10 +57,10 @@ def extension_from_caller(caller: str) -> str:
     return extension
 
 
-def validate_scope(scope: Any, allow_fills: Any) -> tuple[str, bool]:
-    if scope != MANAGED_SCOPE or type(allow_fills) is not bool:
-        raise NativeError("Expected all-https scope and a boolean fill scope.")
-    return MANAGED_SCOPE, allow_fills
+def validate_scope(scope: Any, auto_actions: Any) -> tuple[str, bool]:
+    if scope != MANAGED_SCOPE or type(auto_actions) is not bool:
+        raise NativeError("Expected all-https scope and a boolean auto-actions scope.")
+    return MANAGED_SCOPE, auto_actions
 
 
 def request(value: dict[str, Any]) -> tuple[str, str, str, bool]:
@@ -69,9 +69,9 @@ def request(value: dict[str, Any]) -> tuple[str, str, str, bool]:
         raise NativeError("Unknown action.")
     required = {"action", "deviceId"}
     if action != "forget":
-        required |= {"scope", "allowFills"}
+        required |= {"scope", "autoActions"}
     device = value.get("deviceId")
     if set(value) != required or not isinstance(device, str) or not DEVICE_ID.fullmatch(device):
         raise NativeError("Invalid request fields or device identity.")
-    scope, fills = validate_scope(value["scope"], value["allowFills"]) if action != "forget" else ("", False)
-    return action, device, scope, fills
+    scope, auto_actions = validate_scope(value["scope"], value["autoActions"]) if action != "forget" else ("", False)
+    return action, device, scope, auto_actions

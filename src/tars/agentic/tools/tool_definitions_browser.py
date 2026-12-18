@@ -33,14 +33,14 @@ BROWSER_TOOL_DEFINITIONS = [
         "Choose a browser first and wait for the result. For TARS for Chrome use extension: "
         "pair within 2 minutes: an opted-in local Mac Python backend with TARS_CHROME_PAIRING_UI=native "
         "uses the Chrome native host to transfer the private code automatically for this pending session's "
-        "all HTTPS websites (default port 443, no credentials) and fill consent. Otherwise use the private manual display. "
+        "all HTTPS websites (default port 443, no credentials) and automatic-action consent. Otherwise use the private manual display. "
         "Never print, request or retrieve the code. Native mode requires managed pairing, not legacy sharing. "
         "Reuse the authorized connection. Human pairing chooses legacy shared-tab mode or explicit "
-        "all HTTPS websites and ordinary-fill consent; model options cannot grant or widen access. "
+        "all HTTPS websites and automatic-action consent; model options cannot grant or widen access. "
         "Managed sessions start with no tabs: navigate with tab_id='new' to open/select one. "
-        "Managed reads/navigation and consented ordinary fills use initial consent; sensitive/consequential "
-        "actions retain confirmation, and secret fields stay blocked. Without ordinary-fill consent, "
-        "managed typing requires Allow once; consent only skips prompts for eligible labelled fills without Enter. "
+        "Managed auto-run consent covers clicks, typing, Enter and navigation without repeated prompts. "
+        "Without it, these actions require Allow once. Sensitive actions and fields stay blocked. "
+        "All managed actions still require owner authorization. "
         "Operator approval policies still apply. Legacy click/type/navigation "
         "require confirmation within 25s (29s action deadline). Idle expiry 10 minutes, polling expiry 40s. "
         "Extension supports tabs/select/snapshot/scroll/click/type/navigate, not wait_for_url. "
@@ -109,7 +109,8 @@ BROWSER_TOOL_DEFINITIONS = [
         "page outcome; snapshot=true requests a best-effort filtered snapshot, never an automatic one. "
         "Use browser_snapshot to observe subsequent changes; do not repeat an uncertain action. "
         "Extension requires exactly one selector or text; "
-        "consequential actions retain human confirmation and never bypass operator approval policy.",
+        "managed auto-run consent can skip prompts, but sensitive actions remain blocked and "
+        "operator approval policy still applies.",
         {
             "selector": {"type": "string", "description": "CSS selector to click"},
             "text": {"type": "string", "description": "Visible text to click when selector is unknown"},
@@ -129,10 +130,9 @@ BROWSER_TOOL_DEFINITIONS = [
         "and a snapshot on URL changes. Extension returns only text/event dispatch acknowledgments, not "
         "verified page outcomes or native submission; snapshot=true requests a best-effort filtered snapshot. "
         "No automatic snapshot on URL changes. Use browser_snapshot for subsequent observations. "
-        "Extension requires exactly one selector or text; managed typing without ordinary-fill consent "
-        "requires Allow once. Consent skips prompts only for eligible labelled ordinary fills without Enter. "
-        "Fills can trigger site autosave/actions. Sensitive or "
-        "consequential actions retain confirmation; secret fields remain blocked.",
+        "Extension requires exactly one selector or text; managed typing and Enter without auto-run consent "
+        "require Allow once. Auto-run consent skips repeated prompts, not owner authorization. "
+        "Typing can trigger site autosave/actions. Sensitive actions and fields remain blocked.",
         {
             "selector": {"type": "string", "description": "CSS selector for the input"},
             "text": {"type": "string", "description": "Label text for the input when selector is unknown"},

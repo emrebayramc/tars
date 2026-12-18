@@ -15,8 +15,8 @@ app.includeStandardAdditions = true;
 const message = 'Remember this Chrome profile for automatic connection to authorized local TARS sessions?'
   + '\n\nExact extension ID:\n' + scope.extensionId
   + '\n\nAll HTTPS websites (default port 443, no credentials)'
-  + '\n\nOrdinary labelled fills without a prompt: ' + (scope.allowFills ? 'ALLOW' : 'DO NOT ALLOW')
-  + '\n\nClicks, Enter, sensitive fields and TARS tool policy keep their existing restrictions.'
+  + '\n\nAuto-run clicks, typing, Enter and navigation: ' + (scope.autoActions ? 'ALLOW' : 'DO NOT ALLOW')
+  + '\n\nSensitive actions and fields remain blocked. TARS tool policy still applies.'
   + '\nUse Forget in the extension to remove this remembered consent.';
 const result = app.displayDialog(message, {
   withTitle: 'TARS Chrome device consent', buttons: ['Cancel', 'Remember connection'],
@@ -29,11 +29,11 @@ if (result.gaveUp || result.buttonReturned !== 'Remember connection') {
 '''
 
 
-def confirm(extension: str, scope: str, fills: bool) -> None:
+def confirm(extension: str, scope: str, auto_actions: bool) -> None:
     try:
         result = subprocess.run(
             ["/usr/bin/osascript", "-l", "JavaScript", "-e", _DIALOG],
-            input=encode({"extensionId": extension, "scope": scope, "allowFills": fills}),
+            input=encode({"extensionId": extension, "scope": scope, "autoActions": auto_actions}),
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=125, check=False,
         )
     except (OSError, subprocess.TimeoutExpired):

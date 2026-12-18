@@ -158,10 +158,10 @@ class NativePairingListener:
         if trailing:
             raise ValueError("One request per connection.")
         body = json.loads(line.decode("utf-8"), object_pairs_hook=_unique_object)
-        if not isinstance(body, dict) or set(body) != {"scope", "allowFills"}:
+        if not isinstance(body, dict) or set(body) != {"scope", "autoActions"}:
             raise ValueError("Invalid fields.")
-        scope, fills = managed_grant({"managedScope": body["scope"], "allowFills": body["allowFills"]})
-        return self.grant(scope, fills)
+        scope, auto_actions = managed_grant({"managedScope": body["scope"], "autoActions": body["autoActions"]})
+        return self.grant(scope, auto_actions)
 
     def _forget(self, client: socket.socket) -> None:
         with self.lock:
