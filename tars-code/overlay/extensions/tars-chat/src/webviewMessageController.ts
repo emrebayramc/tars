@@ -126,13 +126,31 @@ export function createWebviewMessageController(
     const typed = msg as Record<string, unknown>;
 
     if (typed.type === "resolveBackendScopeCompatibility") {
-      const url = opts.serverUrl();
-      const legacy = typed.backendScope === backendScopeId(url)
-        ? matchingLegacyBackendScope(url, typed.storedScopes) : undefined;
-      webview.postMessage({
-        type: "backendScopeCompatibility", backendScope: typed.backendScope,
-        ...(legacy ? { legacyBackendScope: legacy } : {}),
-      });
+      if (typeof typed.requestId !== "number" || !Number.isSafeInteger(typed.requestId) ||
+          typeof typed.backendScope !== "string") return;
+      const reply = {
+        type: "backendScopeCompatibility", requestId: typed.requestId,
+        backendScope: typed.backendScope,
+      };
+      try {
+        const url = opts.serverUrl();
+        if (typed.backendScope !== backendScopeId(url)) {
+          webview.postMessage({ ...reply, status: "stale" });
+          return;
+        }
+        const legacy = matchingLegacyBackendScope(url, typed.storedScopes);
+        // Keep the reply tied to the active backend, not merely the requested URL.
+        if (typed.backendScope !== backendScopeId(opts.serverUrl())) {
+          webview.postMessage({ ...reply, status: "stale" });
+          return;
+        }
+        webview.postMessage({
+          ...reply, status: "ok",
+          ...(legacy ? { legacyBackendScope: legacy } : {}),
+        });
+      } catch (error) {
+        webview.postMessage({ ...reply, status: "error" });
+      }
       return;
     }
     if (typed.type === "inspectLlmRequests") {
