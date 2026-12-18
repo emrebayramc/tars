@@ -1,11 +1,11 @@
 """Opt-in human-only pairing display; never route credentials through clients."""
 from __future__ import annotations
 
-from collections.abc import Callable
 import os
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 
 from tars.agentic.integrations.cdp_client import CDPError
 from tars.agentic.integrations.chrome_pairing_config import configured_pairing_mode
@@ -27,7 +27,10 @@ const data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
 const code = ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding));
 const app = Application.currentApplication();
 app.includeStandardAdditions = true;
-const result = app.displayDialog('Enter this code in TARS for Chrome, then consent to tab sharing or managed origins and optional ordinary fills:\n\n' + code + '\n\nExpires two minutes after the pairing request. Do not copy it to chat.', {
+const message = 'Enter this code in TARS for Chrome, then consent to tab sharing or managed origins '
+  + 'and optional ordinary fills:\n\n' + code
+  + '\n\nExpires two minutes after the pairing request. Do not copy it to chat.';
+const result = app.displayDialog(message, {
   withTitle: 'TARS private Chrome pairing', buttons: ['Cancel pairing', 'Done'],
   defaultButton: 'Done', cancelButton: 'Cancel pairing', givingUpAfter: 120
 });
@@ -57,9 +60,13 @@ def display_pairing(mode: str, code: str, pending: Callable[[], bool]) -> None:
                 if not terminal.isatty():
                     raise CDPError(_INSTRUCTIONS)
                 try:
-                    terminal.write("\x1b[?1049h\x1b[2J\x1b[HPrivate TARS Chrome pairing\n\n"
-                                   + code + "\n\nEnter in TARS for Chrome; consent to tab sharing or managed origins and optional ordinary fills within two minutes.\n"
-                                   "Do not copy to chat. Request disconnect to cancel.\n")
+                    terminal.write(
+                        "\x1b[?1049h\x1b[2J\x1b[HPrivate TARS Chrome pairing\n\n"
+                        + code
+                        + "\n\nEnter in TARS for Chrome; consent to tab sharing or managed origins "
+                        "and optional ordinary fills within two minutes.\n"
+                        "Do not copy to chat. Request disconnect to cancel.\n"
+                    )
                     terminal.flush()
                     while pending():
                         time.sleep(0.25)

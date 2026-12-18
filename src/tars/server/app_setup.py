@@ -19,6 +19,7 @@ from tars.agentic.integrations.chrome_pairing_config import (
 freeze_pairing_configuration()
 
 from fastapi import FastAPI
+
 from tars.channels.manager import ChannelManager
 from tars.hooks import load_plugins
 from tars.server import agent_turns as _agent_turns

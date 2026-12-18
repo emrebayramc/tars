@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import secrets
 import socket
 import stat
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from tars.agentic.integrations.cdp_client import CDPError
@@ -101,7 +101,7 @@ class NativePairingListener:
         while True:
             try:
                 client, _ = self.server.accept()
-            except socket.timeout:
+            except TimeoutError:
                 continue
             except OSError:
                 with self.lock:

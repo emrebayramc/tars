@@ -217,8 +217,8 @@ def format_function_chain_replay(state: dict[str, Any]) -> list[dict[str, Any]]:
     protected_hot_reads = kept_call_ids & _read_file_helpers.protected_hot_read_call_ids(
         chain, state.get("working_dir") or os.getcwd()
     )
-    from tars.agentic.turn.turn_compaction import compaction_for_state
     from tars.agentic.turn.turn_commentary import last_public_update
+    from tars.agentic.turn.turn_compaction import compaction_for_state
     from tars.skills.runtime_state import active_skill_replay_sources
 
     compacted_up_to = compaction_for_state(state).get("up_to_index", 0)
