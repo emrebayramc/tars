@@ -364,7 +364,7 @@ export function buildChatSurfaceHtmlForWebview(
 ): string {
 	const questionCardUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "questionCard.js"));
 	const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "chat.js"));
-	const chatModuleUris = ["chatResourceSyntax.js", "chatArtifacts.js", "chatSessionUi.js", "backendQueueScope.js", "chatTurnFlow.js", "chatComposer.js", "chatDeliveryProgress.js", "chatCommentary.js", "chatMessages.js", "chatBackendScope.js", "chatSettings.js"]
+	const chatModuleUris = ["backendScopeCompatibility.js", "chatResourceSyntax.js", "chatArtifacts.js", "chatSessionUi.js", "backendQueueScope.js", "chatTurnFlow.js", "chatComposer.js", "chatDeliveryProgress.js", "chatCommentary.js", "chatMessages.js", "chatBackendScope.js", "chatSettings.js"]
 		.map(name => String(webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", name))));
 	const sessionLoadRefreshUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "sessionLoadRefresh.js"));
 	const sessionPickerUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "sessionPicker.js"));

@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { deleteSessionHistoryCache } from "./sessionHistoryCache";
 import { forgetBackendRepository } from "./repositoryContext";
-import { backendScopeId } from "./backendSessionScope";
+import { backendScopeId, matchingLegacyBackendScope } from "./backendSessionScope";
 
 import {
   applyCode,
@@ -125,6 +125,16 @@ export function createWebviewMessageController(
     }
     const typed = msg as Record<string, unknown>;
 
+    if (typed.type === "resolveBackendScopeCompatibility") {
+      const url = opts.serverUrl();
+      const legacy = typed.backendScope === backendScopeId(url)
+        ? matchingLegacyBackendScope(url, typed.storedScopes) : undefined;
+      webview.postMessage({
+        type: "backendScopeCompatibility", backendScope: typed.backendScope,
+        ...(legacy ? { legacyBackendScope: legacy } : {}),
+      });
+      return;
+    }
     if (typed.type === "inspectLlmRequests") {
       const sessionId = opts.surfaceState(webview).currentSessionId;
       if (typed.sessionId && typed.sessionId !== sessionId) return;

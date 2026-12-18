@@ -31,8 +31,15 @@ export function backendScopeId(url: string): string {
   return derived;
 }
 
-function legacyBackendScopeId(url: string): string {
-  return createHash("sha256").update(JSON.stringify([url, resolveApiKey()])).digest("hex");
+export function matchingLegacyBackendScope(url: string, storedScopes: unknown): string | undefined {
+  if (!Array.isArray(storedScopes) || !storedScopes.some(scope => typeof scope === "string" && scope.length === 64)) {
+    return undefined;
+  }
+  const current = backendScopeId(url);
+  const candidates = storedScopes.filter(scope => typeof scope === "string" && scope.length === 64 && scope !== current);
+  if (!candidates.length) return undefined;
+  const legacy = createHash("sha256").update(JSON.stringify([url, resolveApiKey()])).digest("hex");
+  return candidates.includes(legacy) ? legacy : undefined;
 }
 
 export function backendContextMessage(url: string): Record<string, unknown> {
@@ -41,7 +48,6 @@ export function backendContextMessage(url: string): Record<string, unknown> {
     type: "backendContext",
     backendEnvironment: backendModeForUrl(url),
     backendScope: backendScopeId(url),
-    legacyBackendScope: legacyBackendScopeId(url),
   };
 }
 
@@ -50,7 +56,11 @@ const lastSessionKey = (scope: string): string => `tars.lastSessionByBackend.${s
 export function backendLastSessionId(state: vscode.Memento | undefined, url: string): string | undefined {
   const current = state?.get<string>(lastSessionKey(backendScopeId(url)));
   // An explicitly cleared current entry must not fall back to an old session.
-  return current !== undefined ? current : state?.get<string>(lastSessionKey(legacyBackendScopeId(url)));
+  if (current !== undefined || !state) return current;
+  const legacy = matchingLegacyBackendScope(url, state.keys()
+    .filter(key => key.startsWith("tars.lastSessionByBackend."))
+    .map(key => key.slice("tars.lastSessionByBackend.".length)));
+  return legacy ? state.get<string>(lastSessionKey(legacy)) : undefined;
 }
 
 export async function persistBackendLastSessionId(
@@ -58,9 +68,11 @@ export async function persistBackendLastSessionId(
 ): Promise<void> {
   if (!state) return;
   const currentKey = lastSessionKey(backendScopeId(url));
-  const legacyKey = lastSessionKey(legacyBackendScopeId(url));
+  const legacy = matchingLegacyBackendScope(url, state.keys()
+    .filter(key => key.startsWith("tars.lastSessionByBackend."))
+    .map(key => key.slice("tars.lastSessionByBackend.".length)));
   await state.update(currentKey, id);
-  await state.update(legacyKey, undefined);
+  if (legacy) await state.update(lastSessionKey(legacy), undefined);
 }
 
 function isDirectory(path: string): boolean {
