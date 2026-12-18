@@ -1,4 +1,4 @@
-import { managedOrigins, hostPatterns } from './origins.js';
+import { MANAGED_SCOPE, ALL_HTTPS_PATTERNS } from './origins.js';
 import { parsePairing, isObject } from './protocol.js';
 
 const key = 'tarsDevice';
@@ -24,26 +24,51 @@ export class DeviceConnection {
   async load() {
     await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
     const stored = (await chrome.storage.local.get(key))[key];
+    let message = 'Ready. Connect this Mac once for HTTPS access, or wait for a TARS session if reconnect is enabled.';
     if (stored !== undefined) {
       if (!isObject(stored) || !/^[0-9a-f]{64}$/.test(stored.deviceId) ||
           stored.consent !== true || typeof stored.enabled !== 'boolean' ||
-          typeof stored.allowFills !== 'boolean' || !Array.isArray(stored.origins) ||
-          stored.origins.some(origin => typeof origin !== 'string')) {
+          typeof stored.allowFills !== 'boolean') {
         throw new Error('Saved device settings are invalid. Clear this extension’s local data to reset.');
       }
-      managedOrigins(stored.origins?.join('\n') || '');
-      this.record = { deviceId: stored.deviceId, consent: true, enabled: stored.enabled,
-        origins: [...stored.origins], allowFills: stored.allowFills };
+      if (!Object.hasOwn(stored, 'scope') && Array.isArray(stored.origins) &&
+          stored.origins.length >= 1 && stored.origins.length <= 8 &&
+          stored.origins.every(origin => typeof origin === 'string') &&
+          new Set(stored.origins).size === stored.origins.length) {
+        if (Object.keys(stored).some(name => !['deviceId', 'origins', 'allowFills', 'consent', 'enabled'].includes(name))) {
+          throw new Error('Saved device settings are invalid. Clear this extension’s local data to reset.');
+        }
+        // Validate only for retirement; these origins never become a live grant.
+        for (const origin of stored.origins) {
+          let url;
+          try { url = new URL(origin); }
+          catch { throw new Error('Saved device settings are invalid. Clear this extension’s local data to reset.'); }
+          if (url.protocol !== 'https:' || url.port || url.username || url.password ||
+              origin.includes('*') || url.origin !== origin) {
+            throw new Error('Saved device settings are invalid. Clear this extension’s local data to reset.');
+          }
+        }
+        // Per-site consent cannot be upgraded to all HTTPS access.
+        await chrome.storage.local.remove(key);
+        message = 'Connect once again to grant HTTPS access. Your old per-site connection was removed.';
+      } else {
+        if (stored.scope !== MANAGED_SCOPE || Object.hasOwn(stored, 'origins') ||
+            Object.keys(stored).some(name => !['deviceId', 'scope', 'allowFills', 'consent', 'enabled'].includes(name))) {
+          throw new Error('Saved device settings are invalid. Clear this extension’s local data to reset.');
+        }
+        this.record = { deviceId: stored.deviceId, scope: MANAGED_SCOPE,
+          allowFills: stored.allowFills, consent: true, enabled: stored.enabled };
+      }
     }
     if (this.closed) return;
-    this.render();
+    this.render(message);
     this.schedule();
   }
 
   render(message) { this.view.device(this.record, this.busy, message); }
 
   save() {
-    const snapshot = this.record ? { ...this.record, origins: [...this.record.origins] } : null;
+    const snapshot = this.record ? { ...this.record } : null;
     const write = this.writes.then(() => snapshot ? chrome.storage.local.set({ [key]: snapshot }) :
       chrome.storage.local.remove(key));
     this.writes = write.catch(() => {});
@@ -78,29 +103,29 @@ export class DeviceConnection {
     return call;
   }
 
-  async permissions(record) {
-    if (!await chrome.permissions.contains({ origins: hostPatterns(record.origins) })) {
-      throw new Error('Approved site permissions are missing. Stop and reconnect explicitly to grant them; no sites were added.');
+  async permissions() {
+    if (!await chrome.permissions.contains({ origins: ALL_HTTPS_PATTERNS })) {
+      throw new Error('HTTPS permissions are missing. Stop and reconnect explicitly to grant them.');
     }
   }
 
-  async connect(origins, allowFills, permissionRequest) {
+  async connect(allowFills, permissionRequest) {
     if (this.busy || this.record?.enabled || this.closed) return;
     const epoch = this.invalidate();
     this.pending++;
-    this.render('Grant site permissions, then confirm this device in the TARS Mac host once.');
+    this.render('Grant HTTPS permissions, then confirm this device in the TARS Mac host once.');
     try {
-      if (!await permissionRequest) throw new Error('Approved site permissions were not granted.');
+      if (!await permissionRequest) throw new Error('HTTPS permissions were not granted.');
       if (!this.current(epoch)) return;
       const deviceId = this.record?.deviceId || Array.from(crypto.getRandomValues(new Uint8Array(32)),
         byte => byte.toString(16).padStart(2, '0')).join('');
-      this.record = { deviceId, origins: [...origins], allowFills, consent: true, enabled: false };
-      this.render('Confirm the chosen sites in the TARS Mac host…');
+      this.record = { deviceId, scope: MANAGED_SCOPE, allowFills, consent: true, enabled: false };
+      this.render('Confirm all HTTPS access in the TARS Mac host…');
       await this.save();
       if (!this.current(epoch)) return;
-      await this.permissions(this.record);
+      await this.permissions();
       if (!this.current(epoch)) return;
-      await this.native({ action: 'connect', deviceId, origins, allowFills }, epoch);
+      await this.native({ action: 'connect', deviceId, scope: MANAGED_SCOPE, allowFills }, epoch);
       if (!this.current(epoch)) return;
       this.record.enabled = true;
       await this.save();
@@ -124,16 +149,16 @@ export class DeviceConnection {
     const persisted = this.save();
     const reason = await this.view.disconnect();
     await persisted;
-    if (!this.closed) this.render(`Reconnect disabled. ${reason || 'Resume uses only the saved sites and consent.'}`);
+    if (!this.closed) this.render(`Reconnect disabled. ${reason || 'Resume uses only the saved HTTPS consent.'}`);
   }
 
   async resume() {
     if (!this.record || this.busy || this.closed) return;
     const epoch = this.invalidate();
     this.pending++;
-    this.render('Checking saved site permissions…');
+    this.render('Checking saved HTTPS permissions…');
     try {
-      await this.permissions(this.record);
+      await this.permissions();
       if (!this.current(epoch)) return;
       this.record.enabled = true;
       await this.save();
@@ -202,10 +227,10 @@ export class DeviceConnection {
     this.pending++;
     try {
       if (this.view.active()) return;
-      await this.permissions(record);
+      await this.permissions();
       if (!this.current(epoch)) return;
       const response = await this.native({ action: 'poll', deviceId: record.deviceId,
-        origins: [...record.origins], allowFills: record.allowFills }, epoch);
+        scope: MANAGED_SCOPE, allowFills: record.allowFills }, epoch);
       if (!this.current(epoch)) { response.pairingCode = null; return; }
       if (response.pairingCode) {
         let pairing;
@@ -213,7 +238,7 @@ export class DeviceConnection {
         catch { throw new Error('TARS Mac host returned an invalid private pairing code.'); }
         finally { response.pairingCode = null; }
         try {
-          await this.permissions(record);
+          await this.permissions();
           if (!this.current(epoch)) return;
           await this.view.pair(record, pairing, () => this.current(epoch));
         } finally { pairing.code = null; }

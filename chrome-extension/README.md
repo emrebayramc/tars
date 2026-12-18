@@ -3,9 +3,9 @@
 Connect to TARS on this Mac once, then let new TARS terminal or Desktop sessions
 connect privately to scoped TARS-created tabs. Manual single-tab pairing remains
 available as a secondary option. No remote debugging, credential access or arbitrary
-script commands. Site permissions are requested only for human-entered HTTPS origins.
+script commands. Optional all-HTTPS access is requested only on the Connect click.
 
-## One-time Mac connection (0.3.0)
+## One-click Mac connection (0.4.0)
 
 Install the extension in Chrome 116+ (load `chrome-extension/` unpacked from
 `chrome://extensions`, or use the distributed extension) and install the separate
@@ -52,13 +52,16 @@ not remote/web hosts or workspace settings. Launch/restart Desktop with the envi
 setting if using that alternative. No path switches the active backend/browser source.
 Without the host, Connect shows an actionable error; there is no code-printing fallback.
 
-1. Open the TARS side panel. Type 1–8 exact canonical default-port HTTPS origins.
-   Optionally consent to ordinary labelled fills; the warning explains autosave risks.
-2. Click **Connect to TARS on this Mac**. Grant those sites in Chrome, then confirm
-   the device and scope in the native Mac dialog. It shows the extension ID, sites
-   and fill consent; Cancel is the default. No user-entered pairing code is needed.
-   A remembered grant covering the requested sites/fill scope needs no new dialog.
-   Expanding it requires confirmation and replaces it with exactly the displayed scope.
+1. Open the TARS side panel. Optionally consent to ordinary labelled fills;
+   the warning explains autosave risks. There is no origin allowlist.
+2. Click **Connect to TARS on this Mac**. The click requests Chrome's optional
+   `https://*/*` permission, then the native Mac dialog shows the extension ID,
+   **All HTTPS websites (default port 443, no credentials)** and fill consent.
+   Cancel is the default; no user-entered pairing code is needed. A remembered
+   version-2 grant covering the fill choice needs no new dialog. Enabling fills
+   requires fresh confirmation. Old per-site Chrome records are removed with a
+   reconnect message; version-1 native grants require fresh confirmation, never
+   silent expansion.
 3. Request an extension browser connection from a TARS session on this Mac. While
    the panel is open, it polls for a pending session and performs managed `/pair`
    privately. Routine operations use the existing scoped managed contract below.
@@ -67,14 +70,14 @@ Without the host, Connect shows an actionable error; there is no code-printing f
    resumes polling if enabled. Nothing runs or opens the panel while it is closed.
 
 **Stop connection and reconnect** disables reconnect durably and aborts the live
-session. **Resume** reuses only saved consent/sites and never grants permissions or
-requests native confirmation. To change sites/fill consent or restore permissions,
+session. **Resume** reuses only saved HTTPS/fill consent and never grants permissions or
+requests native confirmation. To change fill consent or restore permissions,
 Stop and explicitly Connect again. **Forget device** disables reconnect, stops the
 session, asks the host to remove the grant, then removes local device settings.
 If Forget fails, the identity remains with reconnect disabled so you can retry.
 Chrome site permissions remain until removed in extension settings.
 
-Only a random 64-character lowercase hexadecimal device ID, exact origins, fill
+Only a random 64-character lowercase hexadecimal device ID, `scope: "all-https"`, fill
 consent, consent flag and enabled preference are saved in `chrome.storage.local`;
 access is restricted to trusted extension contexts before reading/writing. No codes,
 tokens, tab IDs or handles are saved. Every new connection starts with zero tabs;
@@ -101,8 +104,8 @@ rather than selecting a session. Resolve competing pending requests in the local
 Each TARS session still needs an explicit authorized extension connection request.
 
 Under `~/.tars/chrome-native/` (`0700`), the helper stores
-`grant-<sha256(extensionId + NUL + deviceId)>.json` (`0600`) with version, exact sites
-and fill consent, plus an empty `consent.lock` (`0600`). It does not store raw device
+`grant-<sha256(extensionId + NUL + deviceId)>.json` (`0600`) containing
+`{"version":2,"scope":"all-https","allowFills":false}` (or `true`), plus an empty `consent.lock` (`0600`). It does not store raw device
 IDs, pairing codes or channel tokens. Owners publish random `pending-*.sock` sockets
 only while pairing is pending; the socket name contains no code. Existing ownership,
 permissions and symlinks are checked, not silently repaired. Trust is the local OS
@@ -120,8 +123,8 @@ TARS/provider records.
 
 The trusted panel calls `chrome.runtime.sendNativeMessage("com.tars.chrome", request)`:
 
-- `{action:"connect", deviceId, origins, allowFills}` enrolls or explicitly confirms.
-- `{action:"poll", deviceId, origins, allowFills}` returns `{ok:true, pairingCode?}`;
+- `{action:"connect", deviceId, scope:"all-https", allowFills}` enrolls or explicitly confirms.
+- `{action:"poll", deviceId, scope:"all-https", allowFills}` returns `{ok:true, pairingCode?}`;
   the host supplies a code only for a pending session covered by the device grant.
 - `{action:"forget", deviceId}` removes the grant.
 
@@ -203,20 +206,19 @@ ports 8787 or 8791. Keep browser work in the same client/session that paired it.
 ## Managed mode
 
 Use a native-enabled connection owner (Python or Desktop) supporting the managed
-pairing contract below. The current panel's primary Mac connection flow accepts
-1–8 distinct canonical HTTPS origins,
-one per line (for example `https://example.com`, with no trailing slash, path,
-wildcard, credentials or explicit port). Optional Chrome site permissions are granted
-only in the explicit Connect gesture. There are no suggested or automatically collected
-sites. The panel displays the exact saved sites and Stop. Stopping discards live handles,
-not tabs; consent persists only for explicit Resume or enabled reconnect.
+pairing contract below. Connect grants all standard HTTPS websites: canonical,
+credential-free URLs on default port 443. The panel requests
+`chrome.permissions.request({origins:["https://*/*"]})` directly on the Connect
+click, using `optional_host_permissions: ["https://*/*"]`. The panel displays
+**All HTTPS websites** and Stop. Stopping discards live handles, not tabs;
+consent persists only for explicit Resume or enabled reconnect.
 
 The session initially has **zero tabs**. TARS can open and select only its own
 directly created tabs. Ordinary tabs, site popups, moved and replacement tabs are
 excluded. Changing the browser's active tab does not disconnect or change TARS's
 selected handle. Only a normal, non-incognito session window is supported.
 
-Approved-origin open/navigation, read and scroll do not need repeated panel approval.
+HTTPS open/navigation, read and scroll do not need repeated panel approval.
 Optionally enable **Allow ordinary, labelled text fills without a prompt**: this
 applies only after the existing visible-target, field and page checks succeed.
 Leave it unchecked to require **Allow once** for every otherwise permitted fill;
@@ -228,8 +230,9 @@ Link/form target checks remain same-origin and disallow new windows/downloads.
 
 Before every page operation, the selected tab's current and pending URL must be
 in scope and stable. The isolated page function checks its actual origin before
-reading anything. Unapproved redirects block that tab without returning its URL,
-title or contents; list handles or open another approved tab to continue. Redirects
+reading anything. Non-HTTPS, non-default-port or credential-bearing redirects
+block that tab without returning its URL, title or contents; list handles or open
+another HTTPS tab to continue. Redirects
 are not prevented at the network layer. Navigation outcomes are not asserted.
 Closing the panel, Stop, permission loss, window loss, connection expiry or an
 uncertain dispatched action ends the connection. Snapshot failures during navigation
@@ -238,11 +241,10 @@ is returned from a failed scope check. Unknown write outcomes are never retried.
 Stopping cannot undo an already dispatched action. TARS operator policy remains
 binding; panel consent is not a waiver of server/tool authorization.
 
-Chrome's optional host patterns are broader than exact web origins (and do not
-express port restrictions). The session independently enforces default-port HTTPS
-origins; an existing Chrome grant never adds a site to a connection. The manifest
-contains `optional_host_permissions: ["https://*/*"]` to permit site-specific runtime
-requests, not a mandatory all-sites grant. No cookies, debugger or broad `tabs`
+Chrome's host patterns do not express port restrictions. The session independently
+enforces credential-free default-port HTTPS URLs. The manifest keeps
+`optional_host_permissions: ["https://*/*"]`; all-HTTPS access is optional at install
+and requested only on Connect, not automatically on load or Resume. No cookies, debugger or broad `tabs`
 permission is added. Store listing and privacy disclosures must describe scoped
 automation, optional permissions and page data sent to TARS/model providers; Store
 approval is not guaranteed. The listing/privacy policy must also disclose locally
@@ -262,7 +264,8 @@ redirect or open a new window; no new tab or origin is shared automatically.
 The extension uses `activeTab`, `scripting`, `sidePanel`, `storage`, `nativeMessaging`
 and a loopback host permission. Storage/native messaging support the local device
 connection, not website credential access. It does not request cookies, debugger, downloads, screenshots or
-access to every site. Passwords and other sensitive fields are not supported.
+additional site access for manual sharing. All-HTTPS access is requested only
+for managed Connect. Passwords and other sensitive fields are not supported.
 Filtering is not a guarantee of privacy: visible text can reach your model
 provider and be saved in TARS history. Do not share confidential pages.
 
@@ -274,10 +277,9 @@ check the page before requesting another action.
 
 ## Integration
 
-The existing commands and version protocol are unchanged. Pairing uses the existing
-`{code, origin}` body; managed mode additionally sends `managedOrigins` (1–8 exact
-canonical default-port HTTPS origins, with `origin` equal to the first) and a boolean
-`allowFills`. Managed mode requires a reply `{token, managed: true}` before polling
+The existing commands and version protocol are unchanged. Managed pairing sends
+exactly `{code, managedScope:"all-https", allowFills}` with boolean fill consent
+and no fake origin. Managed mode requires a reply `{token, managed: true}` before polling
 or creating tabs; an incompatible response is revoked, never downgraded to legacy.
 Legacy pairing still sends `{code, origin}` and accepts `{token}` only.
 
@@ -285,10 +287,10 @@ Managed commands:
 
 - `browser_navigate({url, tab_id: "new"})` opens a new tab and selects it. Handles
   increase monotonically (`managed-1`, `managed-2`, …) within that connection.
-- `browser_navigate({url})` navigates the selected managed tab to an approved origin.
+- `browser_navigate({url})` navigates the selected managed tab to a standard HTTPS URL.
   Any other navigation `tab_id` is rejected; select first instead.
 - `browser_select_tab({tab_id: "managed-1"})` selects/activates a registered in-scope
-  tab. `browser_tabs({})` lists only registered handles, approved origins and selected
+  tab. `browser_tabs({})` lists only registered handles, HTTPS origins and selected
   state (`active`); inaccessible/redirected handles have `blocked: true`, no site data.
 - `browser_snapshot`, `browser_scroll`, `browser_click` and `browser_type` act only
   on the selected managed tab and retain existing argument and field restrictions.

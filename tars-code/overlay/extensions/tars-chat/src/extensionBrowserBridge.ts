@@ -7,7 +7,7 @@ import { extensionActionNeedsConfirmation, extensionBrowserArgs } from "./extens
 import { nativeBrowserPairingEnabled } from "./extensionBrowserNative";
 import { ExtensionBrowserPendingPairing } from "./extensionBrowserPendingPairing";
 import { exactKeys, extensionRequestOrigin, MAX_EXTENSION_OUTPUT, readExtensionJson,
-  managedPageOrigins, sendExtensionJson, sharedPageOrigin } from "./extensionBrowserHttp";
+  managedPageScope, sendExtensionJson, sharedPageOrigin } from "./extensionBrowserHttp";
 
 interface Action {
   id: string;
@@ -38,7 +38,7 @@ export class ExtensionBrowserBridge {
   private token?: string;
   private extensionOrigin?: string;
   private origin?: string;
-  private managedOrigins?: readonly string[];
+  private managedScope?: "all-https";
   private allowFills = false;
   private port = 0;
   private closed = false;
@@ -110,10 +110,10 @@ export class ExtensionBrowserBridge {
     if (this.connected) {
       const lifecycle = " Confirmation window: 25 seconds; action deadline: at most 29 seconds. "
         + "Connection expires after 10 minutes idle or 40 seconds without extension polling.";
-      if (!this.managedOrigins) return "TARS for Chrome is connected to the shared tab (tab_id: shared)." + lifecycle;
+      if (!this.managedScope) return "TARS for Chrome is connected to the shared tab (tab_id: shared)." + lifecycle;
       return "TARS for Chrome is connected in managed mode. Only session-created tabs are available; "
         + "use browser_tabs or browser_navigate with tab_id: new. Select only returned managed handles. "
-        + "Permitted origins: " + this.managedOrigins.join(", ") + ". "
+        + "Scope: all credential-free HTTPS pages on the default port. "
         + (this.allowFills ? "Eligible ordinary fills may skip panel confirmation. " : "Ordinary fills require Allow once in Chrome. ")
         + "Clicks and Enter retain confirmation; secret fields stay blocked. Operator policies still apply."
         + lifecycle;
@@ -122,7 +122,7 @@ export class ExtensionBrowserBridge {
       this.nativeStarted ??= this.startNativePairing();
       await this.nativeStarted;
       if (this.closed) throw new Error("Native pairing stopped. Reconnect explicitly.");
-      return "Native Chrome pairing is pending on this trusted local Mac. Use TARS for Chrome to approve managed HTTPS origins and fill consent. "
+      return "Native Chrome pairing is pending on this trusted local Mac. Use TARS for Chrome to approve all-HTTPS managed scope and fill consent. "
         + `Pairing expires in ${Math.max(0, Math.ceil((this.expiresAt - Date.now()) / 1000))} seconds. `
         + "Only session-created managed tabs are available; no pairing code is shown or returned to chat.";
     }
@@ -133,7 +133,7 @@ export class ExtensionBrowserBridge {
         modal: true,
         detail: `Enter this code in TARS for Chrome, then choose Share this tab or opt in to managed tabs:\n\n${this.port}.${this.code}\n\n`
           + "Shared mode exposes only that tab. Managed mode starts with no tabs and can open and select session-created tabs "
-          + "only on the HTTPS origins you approve in Chrome. Ordinary fills require Allow once unless you consent to eligible fills without a prompt; field blocks and tool approvals still apply. "
+          + "only on credential-free HTTPS pages on the default port. Ordinary fills require Allow once unless you consent to eligible fills without a prompt; field blocks and tool approvals still apply. "
           + "Expires two minutes after the pairing request. Do not copy it to chat.",
       }, "Done", "Cancel pairing").then(choice => {
         if (!this.closed && !this.connected && choice !== "Done") {
@@ -141,9 +141,9 @@ export class ExtensionBrowserBridge {
         }
       }, () => this.close("Private pairing display failed. Use a local TARS Desktop host and reconnect explicitly."));
     }
-    return "Use the private TARS Desktop modal to enter the code in TARS for Chrome, then share one tab or opt in to managed tabs and origins. "
+    return "Use the private TARS Desktop modal to enter the code in TARS for Chrome, then share one tab or opt in to all-HTTPS managed tabs. "
       + `This code expires in ${Math.max(0, Math.ceil((this.expiresAt - Date.now()) / 1000))} seconds. `
-      + "Managed mode starts with no tabs and controls only session-created tabs on approved HTTPS origins. No Chrome debugging endpoint is used.";
+      + "Managed mode starts with no tabs and controls only session-created tabs on credential-free HTTPS pages on the default port. No Chrome debugging endpoint is used.";
   }
 
   private async startNativePairing(): Promise<void> {
@@ -164,7 +164,7 @@ export class ExtensionBrowserBridge {
     clearTimeout(this.expiry);
     clearTimeout(this.idle);
     clearTimeout(this.pollLiveness);
-    this.managedOrigins = undefined;
+    this.managedScope = undefined;
     this.allowFills = false;
     this.origin = undefined;
     this.extensionOrigin = undefined;
@@ -219,7 +219,7 @@ export class ExtensionBrowserBridge {
     if (this.action) throw new Error("A Chrome extension action is already pending. It was not replaced.");
     // Scope comes only from authenticated pairing; Chrome applies fill consent
     // to prompt skipping, never to field eligibility or tool authorization.
-    args = extensionBrowserArgs(name, args, this.sharedOrigin, this.managedOrigins);
+    args = extensionBrowserArgs(name, args, this.origin ?? "", !!this.managedScope);
     this.touch();
     return new Promise((resolve, reject) => {
       const action: Action = {
@@ -243,28 +243,27 @@ export class ExtensionBrowserBridge {
     if (response.destroyed || request.aborted) return;
     if (this.closed) { sendExtensionJson(response, 410); return; }
     if (request.url === "/pair") {
-      const managed = Object.hasOwn(body, "managedOrigins");
-      const pairKeys = managed ? ["code", "origin", "managedOrigins", ...(Object.hasOwn(body, "allowFills") ? ["allowFills"] : [])]
-        : ["code", "origin"];
-      if (this.token || Date.now() >= this.expiresAt || !exactKeys(body, pairKeys)
+      // Authenticate before exposing field validation details to the caller.
+      if (this.token || Date.now() >= this.expiresAt
         || typeof body.code !== "string" || !/^[0-9a-f]{32}$/.test(body.code)
         || !timingSafeEqual(Buffer.from(body.code), Buffer.from(this.code))) {
         sendExtensionJson(response, 403); return;
       }
-      const sharedOrigin = sharedPageOrigin(body.origin);
-      const managedOrigins = managed ? managedPageOrigins(body.managedOrigins) : undefined;
-      if (managedOrigins && (sharedOrigin !== managedOrigins[0]
-        || (Object.hasOwn(body, "allowFills") && typeof body.allowFills !== "boolean"))) {
+      const managed = Object.hasOwn(body, "managedScope");
+      const pairKeys = managed ? ["code", "managedScope", "allowFills"] : ["code", "origin"];
+      if (!exactKeys(body, pairKeys) || (managed && typeof body.allowFills !== "boolean")) {
         sendExtensionJson(response, 400); return;
       }
+      const managedScope = managed ? managedPageScope(body.managedScope) : undefined;
+      const sharedOrigin = managed ? undefined : sharedPageOrigin(body.origin);
       // Native consent belongs to this pending code, never a workspace or a
-      // remembered site grant. Require the identical ordered scope and boolean.
+      // remembered site grant. Require the identical scope and boolean.
       if (this.nativeMode && (!Object.hasOwn(body, "allowFills")
-        || !this.native?.matches(managedOrigins, body.allowFills))) {
+        || !this.native?.matches(managedScope, body.allowFills))) {
         sendExtensionJson(response, 403); return;
       }
       this.origin = sharedOrigin;
-      this.managedOrigins = managedOrigins;
+      this.managedScope = managedScope;
       this.allowFills = managed && body.allowFills === true;
       this.extensionOrigin = origin;
       this.token = randomBytes(32).toString("hex");
@@ -310,7 +309,7 @@ export class ExtensionBrowserBridge {
     const action = this.action;
     if (request.url === "/authorize") {
       if (!exactKeys(body, ["token", "id"]) || !action?.delivered || action.id !== body.id
-        || !extensionActionNeedsConfirmation(action.name, !!this.managedOrigins) || action.authorized || !action.verifyActive
+        || !extensionActionNeedsConfirmation(action.name, !!this.managedScope) || action.authorized || !action.verifyActive
         || !(await action.verifyActive()) || this.closed || this.action !== action || action.authorized) {
         sendExtensionJson(response, 409); return;
       }
@@ -320,7 +319,7 @@ export class ExtensionBrowserBridge {
     }
     if (!exactKeys(body, ["token", "id", "ok", "text"]) || !action?.delivered
       || typeof body.id !== "string" || body.id !== action.id || typeof body.ok !== "boolean"
-      || (body.ok && extensionActionNeedsConfirmation(action.name, !!this.managedOrigins) && !action.authorized)
+      || (body.ok && extensionActionNeedsConfirmation(action.name, !!this.managedScope) && !action.authorized)
       || typeof body.text !== "string" || Buffer.byteLength(body.text, "utf8") > MAX_EXTENSION_OUTPUT
       || body.text.includes(this.token!)) {
       sendExtensionJson(response, 400); return;

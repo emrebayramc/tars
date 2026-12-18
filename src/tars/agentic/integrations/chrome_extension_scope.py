@@ -1,10 +1,12 @@
-"""Validate the human-selected managed Chrome grant, never model tool options."""
+"""Validate human-granted Chrome scope on the authenticated pairing channel."""
 from __future__ import annotations
 
 import ipaddress
 import re
 from typing import Any
 from urllib.parse import urlsplit
+
+MANAGED_SCOPE = "all-https"
 
 
 def web_origin(url: str) -> str:
@@ -23,13 +25,18 @@ def web_origin(url: str) -> str:
     return f"{parsed.scheme}://{host}{suffix}"
 
 
-def managed_origin(origin: str) -> str:
-    if (not isinstance(origin, str) or not origin.startswith("https://")
-            or web_origin(origin) != origin or urlsplit(origin).port is not None):
-        raise ValueError("Managed origins must be exact canonical HTTPS origins at the default port.")
-    host = urlsplit(origin).hostname or ""
+def managed_https_origin(url: str) -> str:
+    """Reject authorities that Python and Chrome could interpret differently."""
+    if re.search(r"[\s\x00-\x1f\x7f\\]", url):
+        raise ValueError("Use HTTPS URLs without whitespace, controls or backslashes.")
+    origin = web_origin(url)
+    parsed = urlsplit(url)
+    if (not url.startswith("https://")
+            or parsed.netloc != origin[len("https://"):]):
+        raise ValueError("Use canonical default-port HTTPS URLs without credentials.")
+    host = parsed.hostname or ""
     if "%" in host:
-        raise ValueError("Managed origins do not accept encoded hosts or IPv6 zone identifiers.")
+        raise ValueError("Encoded hosts and IPv6 zone identifiers are not supported.")
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
@@ -38,28 +45,34 @@ def managed_origin(origin: str) -> str:
                 or re.fullmatch(r"(?:[0-9]+|0x[0-9a-f]+)", labels[-1])
                 or any(char in host for char in "*#/:<>?@[\\]^|%")
                 or any(ord(char) <= 32 or ord(char) == 127 for char in host)):
-            raise ValueError("Managed origins require canonical hosts without wildcards.")
+            raise ValueError("Use a canonical HTTPS host.")
     else:
         canonical = f"[{address.compressed}]" if address.version == 6 else str(address)
         if origin != f"https://{canonical}":
-            raise ValueError("Managed origins require canonical IP addresses.")
+            raise ValueError("Use canonical IP addresses.")
     return origin
 
 
-def managed_grant(body: dict[str, Any]) -> tuple[tuple[str, ...], bool]:
-    """Called only on the authenticated extension pairing channel."""
-    if "managedOrigins" not in body:
+def managed_grant(body: dict[str, Any]) -> tuple[str, bool]:
+    if "managedScope" not in body:
         if "allowFills" in body:
             raise ValueError("allowFills is only accepted in managed mode.")
-        return (), False
-    origins = body["managedOrigins"]
-    if (not isinstance(origins, list) or not 1 <= len(origins) <= 8
-            or any(not isinstance(origin, str) for origin in origins)):
-        raise ValueError("managedOrigins must contain 1-8 distinct canonical HTTPS origins.")
-    canonical = tuple(managed_origin(origin) for origin in origins)
-    if len(set(canonical)) != len(canonical) or body.get("origin") != canonical[0]:
-        raise ValueError("Managed origins must be distinct and origin must equal the first.")
-    fills = body.get("allowFills", False)
-    if type(fills) is not bool:
-        raise ValueError("allowFills must be a boolean.")
-    return canonical, fills
+        return "", False
+    if body["managedScope"] != MANAGED_SCOPE or type(body.get("allowFills")) is not bool:
+        raise ValueError("Expected all-https scope and boolean allowFills.")
+    return MANAGED_SCOPE, body["allowFills"]
+
+
+def pairing_grant(body: dict[str, Any]) -> tuple[str, str, bool]:
+    """Keep legacy origin validation separate from origin-free managed pairing."""
+    keys = set(body)
+    if keys == {"code", "managedScope", "allowFills"}:
+        scope, fills = managed_grant(body)
+        return "", scope, fills
+    if keys != {"code", "origin"} or not isinstance(body["origin"], str):
+        raise ValueError("Invalid pairing fields.")
+    origin = web_origin(body["origin"])
+    if body["origin"] != origin:
+        raise ValueError("Shared origin must be canonical.")
+    scope, fills = managed_grant(body)
+    return origin, scope, fills

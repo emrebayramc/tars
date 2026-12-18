@@ -73,20 +73,34 @@ export function readExtensionJson(request: IncomingMessage): Promise<Record<stri
   });
 }
 
-export function managedPageOrigins(value: unknown): readonly string[] {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 8) {
-    throw new Error("Managed pairing requires 1–8 distinct canonical HTTPS origins.");
+export const MANAGED_SCOPE = "all-https";
+
+export function managedPageScope(value: unknown): typeof MANAGED_SCOPE {
+  if (value !== MANAGED_SCOPE) throw new Error("Managed pairing requires the all-HTTPS scope.");
+  return MANAGED_SCOPE;
+}
+
+export function managedHttpsUrl(value: unknown): URL {
+  if (typeof value !== "string" || !value.startsWith("https://") || value.length > 4096
+    || /[\s\x00-\x1f\x7f\\]/.test(value)) {
+    throw new Error("Use an absolute HTTPS URL without whitespace, controls or backslashes.");
   }
-  const origins = value.map(item => {
-    const origin = sharedPageOrigin(item);
-    const url = new URL(origin);
-    if (url.protocol !== "https:" || url.port || origin.includes("*")) {
-      throw new Error("Managed origins require HTTPS, the default port and no wildcards.");
-    }
-    return origin;
-  });
-  if (new Set(origins).size !== origins.length) throw new Error("Managed origins must be distinct.");
-  return Object.freeze(origins);
+  // Inspect the authority before URL parsing can erase ports or normalize hosts.
+  const authority = value.slice("https://".length).split(/[/?#]/, 1)[0];
+  if (/[%*@]|[^\x00-\x7f]/.test(authority)) {
+    throw new Error("Use a canonical HTTPS host without credentials or encoded characters.");
+  }
+  const url = new URL(value);
+  // hostname retains IPv6 brackets but no port, including an explicit :443.
+  if (url.protocol !== "https:" || url.port || url.username || url.password || authority !== url.hostname) {
+    throw new Error("Use a canonical, credential-free HTTPS URL on the default port.");
+  }
+  const lastLabel = url.hostname.replace(/\.+$/, "").split(".").at(-1)!;
+  if (!url.hostname.startsWith("[") && /^(?:[0-9]+|0x[0-9a-f]+)$/.test(lastLabel)
+    && !/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/.test(url.hostname)) {
+    throw new Error("Use a canonical HTTPS host or IP address.");
+  }
+  return url;
 }
 
 export function sharedPageOrigin(value: unknown): string {

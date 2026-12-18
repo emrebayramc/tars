@@ -20,7 +20,9 @@ from typing import Any
 from tars.agentic.integrations.cdp_client import CDPError
 from tars.agentic.integrations.chrome_pairing_ui import display_pairing, pairing_ui_mode
 from tars.agentic.integrations.chrome_native_pairing import NativePairingListener
-from tars.agentic.integrations.chrome_extension_scope import managed_grant, web_origin as _web_origin
+from tars.agentic.integrations.chrome_extension_scope import (
+    MANAGED_SCOPE, managed_https_origin, pairing_grant, web_origin as _web_origin,
+)
 
 _EXTENSION_ORIGIN = re.compile(r"chrome-extension://[a-p]{32}\Z")
 _PAIR_CODE = re.compile(r"[0-9a-f]{32}\Z")
@@ -203,7 +205,7 @@ class ChromeExtensionBridge:
         ui_mode = pairing_ui_mode()
         self.native_mode = ui_mode == "native"
         self.native: NativePairingListener | None = None
-        self.native_grant: tuple[tuple[str, ...], bool] | None = None
+        self.native_grant: tuple[str, bool] | None = None
         self.condition = threading.Condition()
         self.release_lock = threading.Lock()
         self.released = False
@@ -212,7 +214,7 @@ class ChromeExtensionBridge:
         self.token = ""
         self.extension_origin = ""
         self.shared_origin = ""
-        self.managed_origins: tuple[str, ...] = ()
+        self.managed_scope: str = ""
         self.allow_fills = False
         self.created = self.last_use = time.monotonic()
         self.last_poll = self.created
@@ -239,12 +241,12 @@ class ChromeExtensionBridge:
             self.ui = threading.Thread(target=self._display_pairing, args=(ui_mode,), daemon=True)
             self.ui.start()
 
-    def _native_grant(self, origins: tuple[str, ...], fills: bool) -> dict[str, str]:
+    def _native_grant(self, scope: str, fills: bool) -> dict[str, str]:
         with self.condition:
             self._expire_locked()
             if self.ended or self.extension_origin:
                 return {"error": "Pairing is no longer pending."}
-            grant = (origins, fills)
+            grant = (scope, fills)
             if self.native_grant is not None and self.native_grant != grant:
                 return {"error": "Pairing is already bound to another managed grant."}
             self.native_grant = grant
@@ -274,7 +276,7 @@ class ChromeExtensionBridge:
             if self.native is not None:
                 self.native.close()
             self.native_grant = None
-            self.managed_origins = ()
+            self.managed_scope = ""
             self.allow_fills = False
             # A result accepted before /stop belongs to the waiting dispatch.
             self.action = None
@@ -321,7 +323,7 @@ class ChromeExtensionBridge:
                 return self._ended_message()
             self.last_use = time.monotonic()
             if self.extension_origin:
-                if self.managed_origins:
+                if self.managed_scope:
                     fills = (
                         "Eligible ordinary fills may skip panel confirmation."
                         if self.allow_fills else "Ordinary fills require Allow once in Chrome."
@@ -330,8 +332,8 @@ class ChromeExtensionBridge:
                         "Connected to a managed Chrome session. No tabs are created by pairing. "
                         "Use browser_tabs for inventory; browser_navigate(url=..., tab_id='new') "
                         "opens and selects a managed tab, or omit tab_id to navigate the selected tab. "
-                        "Select only handles returned by browser_tabs. Permitted origins: "
-                        + ", ".join(self.managed_origins) + ". " + fills
+                        "Select only handles returned by browser_tabs. All HTTPS websites "
+                        "(default port 443, no credentials). " + fills
                         + " Reads/navigation use initial consent. Sensitive/consequential actions retain "
                         "confirmation; secret fields remain blocked. Operator approval policies still apply. "
                         "Confirmation window is 25 seconds; action deadline is 29 seconds. "
@@ -347,7 +349,7 @@ class ChromeExtensionBridge:
             if self.native_mode:
                 return (
                     "Pending native Chrome pairing for this session. Connect from TARS for Chrome "
-                    "on this Mac and approve exact managed HTTPS origins and optional ordinary fills. "
+                    "on this Mac and approve all HTTPS websites and optional ordinary fills. "
                     "The native host transfers the private code automatically; never request or print it. "
                     "Managed pairing starts with no tabs. "
                     f"Expires in {remaining} seconds. No browser actions are available until paired."
@@ -355,7 +357,7 @@ class ChromeExtensionBridge:
             return (
                 "Pending Chrome extension pairing. Use the backend's private local display "
                 "to enter the code in TARS for Chrome, then consent to legacy tab sharing or "
-                "explicit managed origins and optional ordinary fills. Never print the code or ask "
+                "all HTTPS websites and optional ordinary fills. Never print the code or ask "
                 "the user to send it to chat. Managed pairing starts with no tabs. "
                 f"Expires in {remaining} seconds. No browser actions are available until paired."
             )
@@ -373,28 +375,19 @@ class ChromeExtensionBridge:
             if self.ended or self.extension_origin:
                 raise _ProtocolError(409, "Pairing is no longer available.")
             code = body.get("code")
-            shared = body.get("origin")
-            if (not {"code", "origin"} <= set(body)
-                    or set(body) - {"code", "origin", "managedOrigins", "allowFills"}
-                    or not isinstance(code, str)
-                    or not _PAIR_CODE.fullmatch(code) or not secrets.compare_digest(code, self.code)
-                    or not isinstance(shared, str)):
+            if (not isinstance(code, str) or not _PAIR_CODE.fullmatch(code)
+                    or not secrets.compare_digest(code, self.code)):
                 raise _ProtocolError(403, "Invalid pairing request.")
             try:
-                canonical = _web_origin(shared)
-                managed_origins, allow_fills = managed_grant(body)
+                shared, managed_scope, allow_fills = pairing_grant(body)
             except ValueError as exc:
                 raise _ProtocolError(400, "Invalid shared origin or managed grant.") from exc
-            if shared != canonical:
-                raise _ProtocolError(400, "Shared origin must be a canonical HTTP(S) origin.")
             if self.native_mode and (
-                set(body) != {"code", "origin", "managedOrigins", "allowFills"}
-                or not managed_origins
-                or self.native_grant != (managed_origins, allow_fills)
+                managed_scope != MANAGED_SCOPE or self.native_grant != (managed_scope, allow_fills)
             ):
                 raise _ProtocolError(403, "Pairing must exactly match the native managed grant.")
-            self.shared_origin = canonical
-            self.managed_origins = managed_origins
+            self.shared_origin = shared
+            self.managed_scope = managed_scope
             self.allow_fills = allow_fills
             self.extension_origin = origin
             self.token = secrets.token_hex(32)
@@ -405,7 +398,7 @@ class ChromeExtensionBridge:
             self.last_use = self.last_poll = time.monotonic()
             self.condition.notify_all()
             # The ongoing token is returned only on the authenticated pairing channel.
-            return {"token": self.token, "managed": True} if managed_origins else {"token": self.token}
+            return {"token": self.token, "managed": True} if managed_scope else {"token": self.token}
 
     def authenticate(self, body: dict[str, Any], origin: str) -> None:
         with self.condition:
@@ -478,7 +471,7 @@ class ChromeExtensionBridge:
 
     def _needs_authorization(self, name: str) -> bool:
         return name in {"browser_click", "browser_type", "browser_navigate"} or (
-            bool(self.managed_origins) and name == "browser_select_tab"
+            bool(self.managed_scope) and name == "browser_select_tab"
         )
 
     def _arguments(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -497,7 +490,7 @@ class ChromeExtensionBridge:
                 clean[key] = value
         if name == "browser_select_tab":
             tab_id = clean.get("tab_id", "")
-            if self.managed_origins:
+            if self.managed_scope:
                 if not re.fullmatch(r"managed-[1-9][0-9]*", tab_id):
                     raise CDPError("Select a managed tab handle returned by browser_tabs.")
                 # Chrome checks membership in the live managed inventory, not just syntax.
@@ -515,15 +508,16 @@ class ChromeExtensionBridge:
             if abs(clean["delta_y"]) > 10000:
                 raise CDPError("Scroll delta exceeds the shared-tab limit.")
         if name == "browser_navigate":
-            if "tab_id" in clean and (not self.managed_origins or clean["tab_id"] != "new"):
+            if "tab_id" in clean and (not self.managed_scope or clean["tab_id"] != "new"):
                 raise CDPError("Navigation accepts only tab_id='new' in managed mode; otherwise omit it.")
             try:
-                destination = _web_origin(clean.get("url", ""))
+                destination = (managed_https_origin(clean.get("url", "")) if self.managed_scope
+                               else _web_origin(clean.get("url", "")))
             except ValueError as exc:
-                raise CDPError("Navigation requires an absolute HTTP(S) URL without credentials.") from exc
-            permitted = self.managed_origins or (self.shared_origin,)
-            if destination not in permitted:
-                raise CDPError("Extension navigation must stay within the human-granted origins.")
+                scope = "canonical default-port HTTPS" if self.managed_scope else "absolute HTTP(S)"
+                raise CDPError(f"Navigation requires a {scope} URL without credentials.") from exc
+            if not self.managed_scope and destination != self.shared_origin:
+                raise CDPError("Legacy extension navigation must stay within the shared origin.")
         return clean
 
     def dispatch(self, name: str, args: dict[str, Any]) -> str:

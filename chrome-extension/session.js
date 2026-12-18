@@ -14,7 +14,7 @@ export class SharingSession {
   constructor(tab, pairing, channel, view) {
     this.tabId = tab.id;
     this.windowId = tab.windowId;
-    this.origin = originOf(tab.url);
+    this.origin = tab.id === null ? '' : originOf(tab.url);
     this.handle = 'shared';
     this.endpoint = pairing.endpoint;
     this.code = pairing.code;
@@ -99,7 +99,7 @@ export class SharingSession {
     try {
       await this.setup;
       await this.assertConnected();
-      this.view.shared(this.managed ? this.origins.join('\n') : this.origin, this.managed);
+      this.view.shared(this.managed ? 'All HTTPS websites' : this.origin, this.managed);
       void this.poll();
     } catch (error) {
       await this.stop(error.message);

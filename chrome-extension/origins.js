@@ -1,27 +1,25 @@
-// Chrome grants host patterns; the connection separately enforces exact origins.
-export function managedOrigins(value) {
-  const origins = value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  if (origins.length < 1 || origins.length > 8 || new Set(origins).size !== origins.length) {
-    throw new Error('Enter 1–8 different exact HTTPS origins, one per line.');
-  }
-  for (const origin of origins) {
-    let url;
-    try { url = new URL(origin); } catch { throw new Error('Invalid HTTPS origin.'); }
-    if (url.protocol !== 'https:' || url.port || url.username || url.password ||
-        origin.includes('*') || url.origin !== origin) {
-      throw new Error('Use canonical HTTPS origins only, without paths, wildcards, credentials or explicit ports.');
-    }
-  }
-  return origins;
-}
+export const ALL_HTTPS_PATTERNS = ['https://*/*'];
+export const MANAGED_SCOPE = 'all-https';
 
-export const hostPatterns = origins => origins.map(origin => `${origin}/*`);
-
-export function scopedUrl(value, origins) {
+export function scopedUrl(value) {
+  if (typeof value !== 'string' || !value.startsWith('https://') || /[\s\x00-\x1f\x7f\\]/.test(value)) {
+    throw new Error('Use an absolute HTTPS URL without whitespace, controls or backslashes.');
+  }
+  // Inspect the authority before URL parsing can erase ports or normalize hosts.
+  const authority = value.slice('https://'.length).split(/[/?#]/, 1)[0];
+  if (/[%*@]|[^\x00-\x7f]/.test(authority)) {
+    throw new Error('Use a canonical HTTPS host without credentials or encoded characters.');
+  }
   let url;
-  try { url = new URL(value); } catch { throw new Error('Use an absolute approved HTTPS URL.'); }
-  if (url.protocol !== 'https:' || url.port || url.username || url.password || !origins.includes(url.origin)) {
-    throw new Error('URL must remain within the exact approved HTTPS origins, without credentials.');
+  try { url = new URL(value); } catch { throw new Error('Use an absolute HTTPS URL.'); }
+  // hostname retains IPv6 brackets but no port, including an explicit :443.
+  if (url.protocol !== 'https:' || url.port || url.username || url.password || authority !== url.hostname) {
+    throw new Error('Use a canonical, credential-free HTTPS URL at the default port 443.');
+  }
+  const lastLabel = url.hostname.replace(/\.+$/, '').split('.').at(-1);
+  if (!url.hostname.startsWith('[') && /^(?:[0-9]+|0x[0-9a-f]+)$/.test(lastLabel) &&
+      !/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/.test(url.hostname)) {
+    throw new Error('Use a canonical HTTPS host or IP address.');
   }
   return url;
 }

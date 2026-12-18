@@ -1,12 +1,11 @@
 """Strict, bounded bootstrap messages shared by the native host and consent store."""
 from __future__ import annotations
 
-import ipaddress
 import json
 import re
 from typing import Any
-from urllib.parse import urlsplit
 
+MANAGED_SCOPE = "all-https"
 MAX_MESSAGE = 16_384
 EXTENSION_ID = re.compile(r"[a-p]{32}\Z")
 DEVICE_ID = re.compile(r"[0-9a-f]{64}\Z")
@@ -58,58 +57,21 @@ def extension_from_caller(caller: str) -> str:
     return extension
 
 
-def canonical_origin(value: Any) -> str:
-    if not isinstance(value, str) or not value.isascii() or len(value) > 300:
-        raise NativeError("Use canonical default-port HTTPS origins.")
-    try:
-        parsed = urlsplit(value)
-        host = parsed.hostname
-        if (parsed.scheme != "https" or not host or parsed.username is not None
-                or parsed.password is not None or parsed.port is not None
-                or parsed.path or parsed.query or parsed.fragment):
-            raise ValueError
-        if ":" in host:
-            # Bracketed IPv6 is canonical only in its compressed lowercase form.
-            authority = "[" + ipaddress.IPv6Address(host).compressed + "]"
-        else:
-            if len(host) > 253 or any(
-                not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
-                for label in host.split(".")
-            ):
-                raise ValueError
-            if re.fullmatch(r"[0-9.]+", host):
-                authority = str(ipaddress.IPv4Address(host))
-            else:
-                # Chrome interprets a numeric/hex final label as an IPv4 address.
-                # Reject alternate encodings rather than remembering a different origin.
-                if re.fullmatch(r"(?:[0-9]+|0x[0-9a-f]*)", host.rsplit(".", 1)[-1]):
-                    raise ValueError
-                authority = host
-        if value != "https://" + authority:
-            raise ValueError
-    except ValueError:
-        raise NativeError("Use canonical default-port HTTPS origins.") from None
-    return value
+def validate_scope(scope: Any, allow_fills: Any) -> tuple[str, bool]:
+    if scope != MANAGED_SCOPE or type(allow_fills) is not bool:
+        raise NativeError("Expected all-https scope and a boolean fill scope.")
+    return MANAGED_SCOPE, allow_fills
 
 
-def scope(origins: Any, allow_fills: Any) -> tuple[list[str], bool]:
-    if type(allow_fills) is not bool or not isinstance(origins, list) or not 1 <= len(origins) <= 8:
-        raise NativeError("Expected 1–8 distinct HTTPS origins and a boolean fill scope.")
-    checked = [canonical_origin(origin) for origin in origins]
-    if len(set(checked)) != len(checked):
-        raise NativeError("Origins must be distinct.")
-    return checked, allow_fills
-
-
-def request(value: dict[str, Any]) -> tuple[str, str, list[str], bool]:
+def request(value: dict[str, Any]) -> tuple[str, str, str, bool]:
     action = value.get("action")
     if action not in ("connect", "poll", "forget"):
         raise NativeError("Unknown action.")
     required = {"action", "deviceId"}
     if action != "forget":
-        required |= {"origins", "allowFills"}
+        required |= {"scope", "allowFills"}
     device = value.get("deviceId")
     if set(value) != required or not isinstance(device, str) or not DEVICE_ID.fullmatch(device):
         raise NativeError("Invalid request fields or device identity.")
-    origins, fills = scope(value["origins"], value["allowFills"]) if action != "forget" else ([], False)
-    return action, device, origins, fills
+    scope, fills = validate_scope(value["scope"], value["allowFills"]) if action != "forget" else ("", False)
+    return action, device, scope, fills

@@ -32,7 +32,7 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 class NativePairingListener:
     """No credentials on disk: the socket name is independent of the pairing code."""
 
-    def __init__(self, grant: Callable[[tuple[str, ...], bool], dict[str, str]]) -> None:
+    def __init__(self, grant: Callable[[str, bool], dict[str, str]]) -> None:
         self.grant = grant
         self.lock = threading.Lock()
         self.closed = False
@@ -158,14 +158,9 @@ class NativePairingListener:
         if trailing:
             raise ValueError("One request per connection.")
         body = json.loads(line.decode("utf-8"), object_pairs_hook=_unique_object)
-        if not isinstance(body, dict) or set(body) != {"origins", "allowFills"}:
+        if not isinstance(body, dict) or set(body) != {"scope", "allowFills"}:
             raise ValueError("Invalid fields.")
-        origins = body["origins"]
-        if not isinstance(origins, list) or not origins:
-            raise ValueError("Managed scope required.")
-        scope, fills = managed_grant({
-            "origin": origins[0], "managedOrigins": origins, "allowFills": body["allowFills"],
-        })
+        scope, fills = managed_grant({"managedScope": body["scope"], "allowFills": body["allowFills"]})
         return self.grant(scope, fills)
 
     def _forget(self, client: socket.socket) -> None:

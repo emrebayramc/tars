@@ -101,7 +101,7 @@ exist on the backend's machine, because that is where the tools run.
 
 ## TARS for Chrome
 
-[TARS for Chrome 0.3.0](chrome-extension/README.md) connects Chrome to a local Mac
+[TARS for Chrome 0.4.0](chrome-extension/README.md) connects Chrome to a local Mac
 terminal backend or Desktop extension host without remote debugging. Install the
 separate source native host `com.tars.chrome` for the extension's actual ID. The
 installer's `--enable` flag saves explicit user opt-in in
@@ -113,20 +113,20 @@ Persistent opt-in activates Python pairing only on an established loopback-only,
 single-user Mac backend; Desktop requires a local Mac extension host. It does not
 switch your configured backend or browser source, or authorize actions by itself.
 
-In Chrome's side panel, enter 1–8 exact canonical default-port HTTPS origins yourself
-(no trailing slash, paths, wildcards, credentials or explicit ports). Choose optional
-ordinary-fill consent, then **Connect to TARS on this Mac**, grant the sites and
-confirm the scope in the native Mac dialog. Request an extension connection in your
+In Chrome's side panel, choose optional ordinary-fill consent and click
+**Connect to TARS on this Mac**. Chrome requests optional `https://*/*` access
+on that click; confirm **All HTTPS websites (default port 443, no credentials)**
+in the native Mac dialog. No origin allowlist is needed. Request an extension connection in your
 TARS session. The open panel polls for one authorized pending session and transfers
 the one-time code privately; codes and channel tokens are not saved or sent to chat.
 The local trust boundary is your OS user, not protection from malicious same-user code.
 
 Each managed connection starts with zero tabs and accesses only tabs TARS directly
 creates in that window—not existing tabs, site popups, moved or replacement tabs.
-Old tabs are never reclaimed. Approved-site opening/navigation, selection, reading
+Old tabs are never reclaimed. HTTPS opening/navigation, selection, reading
 and scrolling run without repeated panel prompts; switching active tabs does not
-change TARS's selected tab. Site permissions must remain granted. Unapproved redirects
-block page access, not network traffic.
+change TARS's selected tab. HTTPS permission must remain granted. Non-HTTPS,
+non-default-port or credential-bearing redirects block page access, not network traffic.
 
 **Allow ordinary, labelled text fills without a prompt** is a separate opt-in for
 eligible non-private fields. Otherwise each permitted fill needs **Allow once**.
@@ -136,9 +136,11 @@ credential and sensitive fields remain blocked. Consent does not waive TARS tool
 approval or operator policy. Visible page text and action data can reach the configured
 backend/model provider and remain in TARS records; filtering is not a privacy guarantee.
 
-Chrome stores a random per-profile device ID, exact sites, fill consent and reconnect
-preferences locally; the helper stores scoped grants keyed by a hash of extension
-ID and device ID, not the raw device ID. Closing the panel ends the live connection
+Chrome stores a random per-profile device ID, `scope: "all-https"`, fill consent,
+consent flag and reconnect preference locally. The helper stores version-2 grants
+(`version`, `scope: "all-https"`, `allowFills`) keyed by a hash of extension ID and
+device ID, not the raw ID. Old per-site Chrome records are removed with a reconnect
+message; version-1 native grants require fresh confirmation, never silent expansion. Closing the panel ends the live connection
 but keeps enabled reconnect: reopening resumes polling, including after Chrome restart.
 Nothing polls or opens the panel while it is closed. **Stop connection and reconnect**
 disables reconnect until **Resume**, which uses only saved consent and existing site
