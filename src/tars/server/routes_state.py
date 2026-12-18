@@ -93,6 +93,13 @@ def register_state_routes(app: FastAPI, ctx: ServerContext) -> None:
                 sid, state, _ = get_or_create_state(
                     ctx, sid=existing_sid, user_id=user_id, workspace_dir=project
                 )
+                if sid != existing_sid:
+                    ctx.sessions.pop(sid, None)
+                    ctx.locks.pop(sid, None)
+                    sid, state, _ = get_or_create_state(
+                        ctx, sid=None, user_id=user_id, workspace_dir=project
+                    )
+                    cookie_sid = sid
             else:
                 sid, state, _ = get_or_create_state(
                     ctx, sid=None, user_id=user_id, workspace_dir=project

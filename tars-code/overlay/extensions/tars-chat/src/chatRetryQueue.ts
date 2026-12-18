@@ -66,8 +66,12 @@ function isTagNameDelimiter(ch: string): boolean {
   return ch === ">" || ch === "/" || /\s/.test(ch);
 }
 
+function asciiLower(text: string): string {
+  return text.replace(/[A-Z]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 32));
+}
+
 function stripHtmlToPlainText(body: string): string {
-  const lower = body.toLowerCase();
+  const lower = asciiLower(body);
   const out: string[] = [];
   let i = 0;
   while (i < body.length) {

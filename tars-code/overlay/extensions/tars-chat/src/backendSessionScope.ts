@@ -9,20 +9,24 @@ import { emptyWatchCursor, type SurfaceState } from "./watchState";
 
 const SCOPE_KEY_BYTES = 32;
 const SCOPE_SALT_PREFIX = "tars-backend-scope-v1:";
-const MAX_SCOPE_CACHE_ENTRIES = 64;
-const scopeCache = new Map<string, string>();
+const MAX_SCOPE_URLS = 16;
+let cachedApiKey: string | undefined;
+const scopeByUrl = new Map<string, string>();
 
 export function backendScopeId(url: string): string {
   const apiKey = resolveApiKey();
-  const cacheKey = JSON.stringify([url, apiKey]);
-  const cached = scopeCache.get(cacheKey);
+  if (apiKey !== cachedApiKey) {
+    cachedApiKey = apiKey;
+    scopeByUrl.clear();
+  }
+  const cached = scopeByUrl.get(url);
   if (cached) return cached;
   const derived = scryptSync(apiKey, `${SCOPE_SALT_PREFIX}${url}`, SCOPE_KEY_BYTES).toString("hex");
-  if (scopeCache.size >= MAX_SCOPE_CACHE_ENTRIES) {
-    const oldest = scopeCache.keys().next().value;
-    if (oldest !== undefined) scopeCache.delete(oldest);
+  if (scopeByUrl.size >= MAX_SCOPE_URLS) {
+    const oldest = scopeByUrl.keys().next().value;
+    if (oldest !== undefined) scopeByUrl.delete(oldest);
   }
-  scopeCache.set(cacheKey, derived);
+  scopeByUrl.set(url, derived);
   return derived;
 }
 

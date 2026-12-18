@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import shlex
 from collections.abc import Callable
@@ -77,7 +78,7 @@ def compile_readonly(
             if cwd != root:
                 return None
             root_prefix = root if root.endswith("/") else root + "/"
-            git_dir = os.path.normpath(os.path.join(root, ".git"))
+            git_dir = posixpath.normpath(posixpath.join(root, ".git"))
             if not git_dir.startswith(root_prefix):
                 return None
             if path_mapper is _path and (
