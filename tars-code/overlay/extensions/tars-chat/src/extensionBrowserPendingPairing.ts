@@ -8,18 +8,16 @@ export class ExtensionBrowserPendingPairing {
   constructor(code: () => string | undefined, failed: () => void) {
     this.listener = new ExtensionBrowserNative(scope => {
       const pendingCode = code();
-      if (!pendingCode || (this.scope && !this.matches(scope.origins, scope.allowFills))) return undefined;
-      this.scope ??= Object.freeze({ origins: Object.freeze([...scope.origins]), allowFills: scope.allowFills });
+      if (!pendingCode || (this.scope && !this.matches(scope.scope, scope.allowFills))) return undefined;
+      this.scope ??= Object.freeze({ scope: scope.scope, allowFills: scope.allowFills });
       return pendingCode;
     }, failed);
   }
 
   start(): Promise<void> { return this.listener.start(); }
 
-  matches(origins: readonly string[] | undefined, fills: unknown): boolean {
-    return !!this.scope && !!origins && fills === this.scope.allowFills
-      && origins.length === this.scope.origins.length
-      && origins.every((origin, index) => origin === this.scope!.origins[index]);
+  matches(scope: "all-https" | undefined, fills: unknown): boolean {
+    return !!this.scope && scope === this.scope.scope && fills === this.scope.allowFills;
   }
 
   close(): void {

@@ -73,20 +73,23 @@ export function readExtensionJson(request: IncomingMessage): Promise<Record<stri
   });
 }
 
-export function managedPageOrigins(value: unknown): readonly string[] {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 8) {
-    throw new Error("Managed pairing requires 1–8 distinct canonical HTTPS origins.");
+export const MANAGED_SCOPE = "all-https";
+
+export function managedPageScope(value: unknown): typeof MANAGED_SCOPE {
+  if (value !== MANAGED_SCOPE) throw new Error("Managed pairing requires the all-HTTPS scope.");
+  return MANAGED_SCOPE;
+}
+
+export function managedHttpsUrl(value: unknown): URL {
+  if (typeof value !== "string" || !value || value.length > 4096) {
+    throw new Error("Use a canonical, credential-free HTTPS URL on the default port.");
   }
-  const origins = value.map(item => {
-    const origin = sharedPageOrigin(item);
-    const url = new URL(origin);
-    if (url.protocol !== "https:" || url.port || origin.includes("*")) {
-      throw new Error("Managed origins require HTTPS, the default port and no wildcards.");
-    }
-    return origin;
-  });
-  if (new Set(origins).size !== origins.length) throw new Error("Managed origins must be distinct.");
-  return Object.freeze(origins);
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.port || url.username || url.password
+    || url.hostname.includes("*") || url.href !== value) {
+    throw new Error("Use a canonical, credential-free HTTPS URL on the default port.");
+  }
+  return url;
 }
 
 export function sharedPageOrigin(value: unknown): string {

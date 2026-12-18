@@ -1,3 +1,5 @@
+import { managedHttpsUrl } from "./extensionBrowserHttp";
+
 const fields: Record<string, readonly string[]> = {
   browser_tabs: [], browser_select_tab: ["tab_id"], browser_snapshot: [],
   browser_scroll: ["delta_y", "deltaY"], browser_click: ["selector", "text", "snapshot"],
@@ -13,7 +15,7 @@ export function assertExtensionBrowserTool(name: string): void {
 
 export function extensionBrowserArgs(
   name: string, args: Record<string, unknown>, origin: string,
-  managedOrigins?: readonly string[],
+  managed?: boolean,
 ): Record<string, unknown> {
   assertExtensionBrowserTool(name);
   const allowed = fields[name];
@@ -35,7 +37,7 @@ export function extensionBrowserArgs(
     result[key] = args[key];
   };
   if (name === "browser_select_tab") {
-    if (managedOrigins) {
+    if (managed) {
       if (typeof args.tab_id !== "string" || !/^managed-[1-9]\d*$/.test(args.tab_id)
         || args.tab_id.length > 64) throw new Error("BLOCKED: Select a managed tab_id returned by browser_tabs.");
       result.tab_id = args.tab_id;
@@ -67,17 +69,16 @@ export function extensionBrowserArgs(
   }
   if (name === "browser_navigate") {
     if (args.tab_id !== undefined) {
-      if (!managedOrigins || args.tab_id !== "new") {
+      if (!managed || args.tab_id !== "new") {
         throw new Error("BLOCKED: Only managed Chrome navigation accepts tab_id new; omit tab_id to navigate the selected tab.");
       }
       result.tab_id = "new";
     }
     string("url", 4096, true);
-    const url = new URL(result.url as string);
-    const scoped = managedOrigins ? url.protocol === "https:" && managedOrigins.includes(url.origin)
-      : ["http:", "https:"].includes(url.protocol) && url.origin === origin;
+    const url = managed ? managedHttpsUrl(result.url) : new URL(result.url as string);
+    const scoped = managed || (["http:", "https:"].includes(url.protocol) && url.origin === origin);
     if (!scoped || url.username || url.password) {
-      throw new Error("BLOCKED: Navigation must stay within the Chrome pairing's permitted origins, without credentials or a CDP endpoint.");
+      throw new Error("BLOCKED: Navigation must stay within the Chrome pairing's scope, without credentials or a CDP endpoint.");
     }
     result.url = url.href;
   }

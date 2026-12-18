@@ -7,10 +7,10 @@ import { join } from "path";
 import { TextDecoder } from "util";
 import * as vscode from "vscode";
 
-import { exactKeys, managedPageOrigins } from "./extensionBrowserHttp";
+import { exactKeys, managedPageScope } from "./extensionBrowserHttp";
 
 export interface NativePairingScope {
-  readonly origins: readonly string[];
+  readonly scope: "all-https";
   readonly allowFills: boolean;
 }
 
@@ -150,10 +150,10 @@ export class ExtensionBrowserNative {
         const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, newline)));
         if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid request.");
         const body = value as Record<string, unknown>;
-        if (!exactKeys(body, ["origins", "allowFills"]) || typeof body.allowFills !== "boolean") {
+        if (!exactKeys(body, ["scope", "allowFills"]) || typeof body.allowFills !== "boolean") {
           throw new Error("Invalid scope.");
         }
-        const scope = Object.freeze({ origins: managedPageOrigins(body.origins), allowFills: body.allowFills });
+        const scope = Object.freeze({ scope: managedPageScope(body.scope), allowFills: body.allowFills });
         const code = this.approve(scope);
         reply(code ? { pairingCode: code } : { error: "No unclaimed pending native pairing." });
       } catch { reply({ error: "Invalid native managed scope." }); }
