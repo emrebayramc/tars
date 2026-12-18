@@ -13,6 +13,7 @@ export class DeviceConnection {
     this.timer = null;
     this.closed = false;
     this.delay = 3000;
+    this.nextPollAt = 0;
     this.writes = Promise.resolve();
     this.nativeCalls = Promise.resolve();
     this.pending = 0;
@@ -85,6 +86,7 @@ export class DeviceConnection {
   invalidate() {
     clearTimeout(this.timer);
     this.timer = null;
+    this.nextPollAt = 0;
     return ++this.epoch;
   }
 
@@ -153,6 +155,7 @@ export class DeviceConnection {
       await this.native({ action: 'connect', deviceId, scope: MANAGED_SCOPE, autoActions }, epoch);
       if (!this.current(epoch)) return;
       this.record.enabled = true;
+      this.nextPollAt = 0;
       await this.save();
       if (this.current(epoch)) this.render('Device connected. Waiting for a TARS session…');
     } catch (error) {
@@ -218,6 +221,7 @@ export class DeviceConnection {
       await this.permissions();
       if (!this.current(epoch)) return;
       this.record.enabled = true;
+      this.nextPollAt = 0;
       await this.save();
       if (!this.current(epoch)) return;
       this.render('Reconnect enabled. Waiting for a TARS session…');
@@ -275,12 +279,25 @@ export class DeviceConnection {
 
   schedule() {
     clearTimeout(this.timer);
+    this.timer = null;
     if (this.closed || !this.record?.enabled || this.busy) return;
-    this.timer = setTimeout(() => { void this.poll(); }, this.delay);
+    const now = Date.now();
+    // Alarm wakes must preserve the deadline already set for this retry.
+    if (this.nextPollAt <= now) this.nextPollAt = now + this.delay;
+    this.timer = setTimeout(() => { void this.pollIfDue(); }, this.nextPollAt - now);
+  }
+
+  async pollIfDue() {
+    if (this.closed || !this.record?.enabled || this.busy) return;
+    if (Date.now() < this.nextPollAt) { this.schedule(); return; }
+    await this.poll();
   }
 
   async poll() {
     if (this.closed || !this.record?.enabled || this.busy) return;
+    clearTimeout(this.timer);
+    this.timer = null;
+    this.nextPollAt = 0;
     const epoch = this.epoch;
     const record = this.record;
     this.pending++;
@@ -302,10 +319,15 @@ export class DeviceConnection {
           await this.view.pair(record, pairing, () => this.current(epoch));
         } finally { pairing.code = null; }
       }
-      this.delay = 3000;
+      if (this.current(epoch)) {
+        this.delay = 3000;
+        this.nextPollAt = 0;
+      }
     } catch (error) {
-      if (this.current(epoch)) this.render(error.message);
-      this.delay = Math.min(this.delay * 2, 30000);
+      if (this.current(epoch)) {
+        this.render(error.message);
+        this.delay = Math.min(this.delay * 2, 30000);
+      }
     } finally {
       this.pending--;
       if (!this.closed) { this.render(); this.schedule(); }

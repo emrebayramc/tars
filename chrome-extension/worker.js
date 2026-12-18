@@ -120,7 +120,7 @@ void ready.catch(() => {});
 async function wake() {
   try {
     await ready;
-    if (device.record?.enabled && !session) await device.poll();
+    if (device.record?.enabled && !session) await device.pollIfDue();
   }
   catch (error) { status(error.message); }
 }
