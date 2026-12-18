@@ -17,11 +17,8 @@ from tars.server.approval_admission_recovery import (
 )
 from tars.server.auth import LOCAL_USER_ID
 from tars.server.chat_state import _new_state, _now_utc
-from tars.server.repository_context import (
-    apply_repository_context,
-    canonical_repository_path,
-    resolved_workspace_path,
-)
+from tars.server.repository_context import apply_repository_context
+from tars.server.request_workspace import query_workspace, validate_request_workspace
 from tars.server.session_checkpoint import checkpoint_journal_sequence
 from tars.server.session_store import (
     append_session_checkpoint_journal,
@@ -99,16 +96,7 @@ def request_user_id(request: Any, *, default: str = LOCAL_USER_ID) -> str:
 
 
 def request_workspace_dir(request: Any) -> str | None:
-    params = getattr(request, "query_params", None)
-    raw = ""
-    if params is not None:
-        raw = params.get("workspace_dir") or params.get("workspaceDir") or ""
-    if not raw:
-        return None
-    text = str(raw).strip()
-    if not text:
-        return None
-    return canonical_repository_path(text)
+    return query_workspace(request)
 
 
 def signal_session_update(ctx: ServerContext, sid: str) -> None:
@@ -276,7 +264,7 @@ def reuse_existing_state(
     enforce_ownership: bool = True,
 ) -> dict[str, Any] | None:
     """Hydrate and return an existing session only when it exists and matches ownership."""
-    workspace_dir = resolved_workspace_path(workspace_dir) if workspace_dir else None
+    workspace_dir = validate_request_workspace(workspace_dir)
     wait_for_startup_session(ctx, sid)
     sid_is_well_formed = is_client_session_id(sid)
     existing = ctx.sessions.get(sid)
@@ -337,7 +325,7 @@ def get_or_create_state(
     session-scope guarantee that the new-window/wrong-project bug
     needed.
     """
-    workspace_dir = resolved_workspace_path(workspace_dir) if workspace_dir else None
+    workspace_dir = validate_request_workspace(workspace_dir)
     if sid:
         wait_for_startup_session(ctx, sid)
     sid_is_well_formed = is_client_session_id(sid)

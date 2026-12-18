@@ -33,8 +33,15 @@ function resumeDrainedQueue(sessionId) {
   queuedSendNowTargets.delete(sessionId);
   if (target) {
     var index = window.TARS_QUEUED_MESSAGES.firstIndex(queuedMessage, sessionId);
-    if (index === -1 || queuedMessage[index].id !== target) return true;
-    releaseSendingQueue(sessionId);
+    if (index === -1 || queuedMessage[index].id !== target || queuedMessage[index].backendUnverified) return true;
+    if (queuedMessage[index].migrationRetryBlocked) {
+      delete queuedMessage[index].migrationRetryBlocked;
+      queuedMessage[index].retryBlocked = false;
+      queuedMessage[index].sending = false;
+      saveQueuedMessages();
+    } else {
+      releaseSendingQueue(sessionId);
+    }
   }
   flushQueue();
   return true;
@@ -70,7 +77,7 @@ function handleQueuedChatDeferred(message) {
   });
   if (!item) return;
   item.sending = false;
-  item.retryBlocked = false;
+  item.retryBlocked = !!(item.migrationRetryBlocked || item.backendUnverified);
   deferQueueUntilDrained(sessionId);
   saveQueuedMessages();
   if (sessionId !== queueSessionId()) {
@@ -113,15 +120,18 @@ function handleChatCancelled(message) {
   resumeDrainedQueue(sessionId);
 }
 
-function saveQueuedMessages() {
-  window.TARS_QUEUED_MESSAGES.persist(vsc, queuedMessage);
-  if (!queuedBackendScope) return;
+function saveQueuedMessages(byScope) {
   var state = vsc.getState() || {};
-  var byScope = state.queuedMessagesByBackend || {};
+  if (!queuedBackendScope) {
+    window.TARS_QUEUED_MESSAGES.persist(vsc, queuedMessage);
+    return;
+  }
+  byScope = byScope || Object.assign({}, state.queuedMessagesByBackend || {});
   byScope[queuedBackendScope] = queuedMessage;
   vsc.setState(Object.assign({}, state, {
     queuedMessagesByBackend: byScope,
-    queuedMessageScope: queuedBackendScope
+    queuedMessageScope: queuedBackendScope,
+    queuedMessages: queuedMessage
   }));
 }
 
@@ -130,10 +140,33 @@ window.addEventListener('message', function(event) {
   var nextScope = message.backendScope;
   if (message.type !== 'backendContext' || !nextScope || nextScope === queuedBackendScope) return;
   var state = vsc.getState() || {};
-  var byScope = state.queuedMessagesByBackend || {};
+  var byScope = Object.assign({}, state.queuedMessagesByBackend || {});
   if (queuedBackendScope) byScope[queuedBackendScope] = queuedMessage;
-  else if (!state.queuedMessageScope && queuedMessage.length) {
-    byScope[nextScope] = queuedMessage.map(function(item) {
+  else if (state.queuedMessageScope && !Object.prototype.hasOwnProperty.call(byScope, state.queuedMessageScope)) {
+    // Retain a scoped raw queue even when the first context belongs to another backend.
+    byScope[state.queuedMessageScope] = queuedMessage;
+  }
+  var hasCurrent = Object.prototype.hasOwnProperty.call(byScope, nextScope);
+  var legacyScope = message.legacyBackendScope;
+  var nextQueue = hasCurrent ? byScope[nextScope] :
+    state.queuedMessageScope === nextScope ? queuedMessage : undefined;
+  if (!hasCurrent && state.queuedMessageScope !== nextScope && legacyScope && legacyScope !== nextScope) {
+    var legacyQueue = Object.prototype.hasOwnProperty.call(byScope, legacyScope) ? byScope[legacyScope] :
+      state.queuedMessageScope === legacyScope ? queuedMessage : undefined;
+    if (Array.isArray(legacyQueue)) {
+      nextQueue = legacyQueue.map(function(item) {
+        return Object.assign({}, item, {
+          sending: false,
+          retryBlocked: true,
+          migrationRetryBlocked: true
+        });
+      });
+    }
+  }
+  // Only the first context can recover pre-scope messages; their backend is unknown.
+  if (!queuedBackendScope && !state.queuedMessageScope && nextQueue === undefined &&
+      Object.keys(byScope).length === 0 && queuedMessage.length) {
+    nextQueue = queuedMessage.map(function(item) {
       return Object.assign({}, item, {
         sending: false,
         retryBlocked: true,
@@ -141,7 +174,8 @@ window.addEventListener('message', function(event) {
       });
     });
   }
-  var nextQueue = state.queuedMessageScope === nextScope ? queuedMessage : byScope[nextScope];
+  // Consume even a superseded legacy entry in the same update as its replacement.
+  if (legacyScope && legacyScope !== nextScope) delete byScope[legacyScope];
   queuedMessage = Array.isArray(nextQueue) ? nextQueue.map(function(item) {
     return Object.assign({}, item, {
       sending: false,
@@ -153,6 +187,6 @@ window.addEventListener('message', function(event) {
   queuedSendNowTargets.clear();
   drainingSessions.clear();
   resumeQueueAfterDrain.clear();
-  saveQueuedMessages();
+  saveQueuedMessages(byScope);
   renderQueue();
 });

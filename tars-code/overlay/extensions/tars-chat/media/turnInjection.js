@@ -2,8 +2,8 @@
   var input = document.getElementById('input');
   var backendScope = (vsc.getState() || {}).turnInjectionBackendScope || '';
 
-  function restore(scope) {
-    var byScope = (vsc.getState() || {}).turnInjectionSubmissionsByBackend || {};
+  function restore(scope, byScope) {
+    byScope = byScope || (vsc.getState() || {}).turnInjectionSubmissionsByBackend || {};
     return new Map((byScope[scope] || []).map(function(saved) {
       return [saved.sessionId, Object.assign({}, saved, {
         signature: null, sending: false, uncertain: true,
@@ -13,9 +13,10 @@
 
   var submissions = restore(backendScope);
 
-  function persist() {
+  function persist(byScope) {
+    if (!backendScope) return;
     var state = vsc.getState() || {};
-    var byScope = Object.assign({}, state.turnInjectionSubmissionsByBackend || {});
+    byScope = byScope || Object.assign({}, state.turnInjectionSubmissionsByBackend || {});
     byScope[backendScope] = Array.from(submissions.values()).map(function(item) {
       return {
         sessionId: item.sessionId, messageId: item.messageId,
@@ -125,20 +126,24 @@
   window.addEventListener('message', function(event) {
     var message = event.data || {};
     if (message.type === 'backendContext') {
-      if (backendScope && message.backendScope && backendScope !== message.backendScope) {
-        persist();
-        backendScope = message.backendScope;
-        submissions = restore(backendScope);
-        persist();
-        updateSendButton();
+      var nextScope = message.backendScope;
+      if (!nextScope || (nextScope === backendScope && !message.legacyBackendScope)) return;
+      if (backendScope && backendScope !== nextScope) persist();
+      var byScope = Object.assign({}, (vsc.getState() || {}).turnInjectionSubmissionsByBackend || {});
+      var legacyScope = message.legacyBackendScope;
+      if (legacyScope && legacyScope !== nextScope &&
+          Object.prototype.hasOwnProperty.call(byScope, legacyScope)) {
+        // An explicitly saved empty current list is authoritative too.
+        if (!Object.prototype.hasOwnProperty.call(byScope, nextScope)) byScope[nextScope] = byScope[legacyScope];
+        delete byScope[legacyScope];
       }
-      else if (!backendScope && message.backendScope) {
-        backendScope = message.backendScope;
-        submissions = restore(backendScope);
-        persist();
-      }
+      backendScope = nextScope;
+      submissions = restore(backendScope, byScope);
+      persist(byScope);
+      updateSendButton();
       return;
     }
+    if (message.backendScope && message.backendScope !== backendScope) return;
     if (message.type === 'loadSession' && message.loading !== true) {
       var loaded = submissions.get(message.sessionId);
       if (loaded && (loaded.accepted || (message.history || []).some(function(entry) {

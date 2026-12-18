@@ -43,6 +43,7 @@ _log = logging.getLogger("tars.server")
 def register_watch_route(app: FastAPI, ctx: ServerContext) -> None:
     @app.get("/api/sessions/{session_id}/watch")
     async def api_sessions_watch(session_id: str, request: Request):
+        workspace_dir = request_workspace_dir(request)
         if session_id not in ctx.sessions:
             path = session_path(working_dir=ctx.working_dir, session_id=session_id)
             if not path.exists():
@@ -54,7 +55,7 @@ def register_watch_route(app: FastAPI, ctx: ServerContext) -> None:
             get_or_create_state, ctx,
             sid=session_id,
             user_id=user_id,
-            workspace_dir=request_workspace_dir(request),
+            workspace_dir=workspace_dir,
             enforce_ownership=False,
         )
         if not session_matches_request(state, user_id=user_id):

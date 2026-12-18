@@ -54,6 +54,7 @@ from tars.server.question_answers import (
     parse_submitted_question_answers,
     resolve_pending_question_answers,
 )
+from tars.server.request_workspace import WorkspaceRequestError, validate_request_workspace
 from tars.server.selected_next_action import selected_action_error_response
 from tars.server.server_context import (
     get_or_create_state,
@@ -129,7 +130,14 @@ def make_app(*, working_dir: str) -> FastAPI:
             request,
             default=ctx.auth.default_user_id if ctx.auth else LOCAL_USER_ID,
         )
-        ws_for_resolution = workspace_dir.strip() or None
+        try:
+            ws_for_resolution = validate_request_workspace(workspace_dir)
+        except WorkspaceRequestError as exc:
+            return done_response({
+                "ok": False, "text": exc.detail, "session_id": session_id,
+                "request_id": str(uuid.uuid4()),
+                "rejected_queued_message_id": queued_message_id,
+            })
         sid, state, _ = await asyncio.to_thread(
             get_or_create_state, ctx, sid=target_sid, user_id=user_id,
             workspace_dir=ws_for_resolution,
@@ -208,8 +216,8 @@ def make_app(*, working_dir: str) -> FastAPI:
             )
             if staged is not None:
                 state = staged.draft
-            if workspace_dir:
-                state["working_dir"] = workspace_dir
+            if ws_for_resolution:
+                state["working_dir"] = ws_for_resolution
             _apply_workspace_context(state, workspace_context)
             _apply_local_project_skills(state, local_project_skills)
 

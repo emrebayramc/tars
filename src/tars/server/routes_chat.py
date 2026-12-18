@@ -30,8 +30,8 @@ from tars.server.objective_recovery_route import persist_chat_admission, recover
 from tars.server.repository_context import (
     apply_repository_context,
     pin_turn_repository,
-    resolved_workspace_path,
 )
+from tars.server.request_workspace import WorkspaceRequestError, validate_request_workspace
 from tars.server.server_context import (
     ServerContext,
     attach_session_checkpoint,
@@ -98,6 +98,10 @@ def register_chat_routes(app: FastAPI, ctx: ServerContext) -> None:
         except ValueError as exc:
             _log.warning("invalid chat request parameters: %s", exc)
             return JSONResponse({"ok": False, "error": "Invalid request parameters"}, status_code=400)
+        try:
+            ws_for_resolution = validate_request_workspace(workspace_dir)
+        except WorkspaceRequestError as exc:
+            return JSONResponse({"ok": False, "error": exc.detail}, status_code=400)
         target_sid = session_id.strip() or _session_id(request)
         user_id = _resolve_user(ctx, request)
         if workspace_id.strip():
@@ -109,15 +113,17 @@ def register_chat_routes(app: FastAPI, ctx: ServerContext) -> None:
                 _log.warning("managed workspace lookup failed: %s", error)
                 return JSONResponse({"ok": False, "error": "Workspace not found"}, status_code=404)
             if (
-                workspace_dir.strip()
-                and resolved_workspace_path(workspace_dir) != managed_workspace
+                ws_for_resolution
+                and ws_for_resolution != managed_workspace
             ):
                 return JSONResponse(
                     {"ok": False, "error": "workspace_id and workspace_dir disagree"},
                     status_code=400,
                 )
-            workspace_dir = managed_workspace
-        ws_for_resolution = resolved_workspace_path(workspace_dir)
+            try:
+                ws_for_resolution = validate_request_workspace(managed_workspace)
+            except WorkspaceRequestError as exc:
+                return JSONResponse({"ok": False, "error": exc.detail}, status_code=400)
         sid, state, is_new = await asyncio.to_thread(
             get_or_create_state, ctx, sid=target_sid, user_id=user_id,
             workspace_dir=ws_for_resolution,

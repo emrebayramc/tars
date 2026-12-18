@@ -1,5 +1,5 @@
 import * as fs from "fs";
-import { scryptSync } from "crypto";
+import { createHash, scryptSync } from "crypto";
 import * as vscode from "vscode";
 
 import { backendModeForUrl, onDidChangeApiKey, resolveApiKey } from "./backendConfig";
@@ -31,16 +31,48 @@ export function backendScopeId(url: string): string {
   return derived;
 }
 
-const lastSessionKey = (url: string): string => `tars.lastSessionByBackend.${backendScopeId(url)}`;
-
-export function backendLastSessionId(state: vscode.Memento | undefined, url: string): string | undefined {
-  return state?.get<string>(lastSessionKey(url));
+export function matchingLegacyBackendScope(url: string, storedScopes: unknown): string | undefined {
+  if (!Array.isArray(storedScopes) || !storedScopes.some(scope => typeof scope === "string" && scope.length === 64)) {
+    return undefined;
+  }
+  const current = backendScopeId(url);
+  const candidates = storedScopes.filter(scope => typeof scope === "string" && scope.length === 64 && scope !== current);
+  if (!candidates.length) return undefined;
+  const legacy = createHash("sha256").update(JSON.stringify([url, resolveApiKey()])).digest("hex");
+  return candidates.includes(legacy) ? legacy : undefined;
 }
 
-export function persistBackendLastSessionId(
+export function backendContextMessage(url: string): Record<string, unknown> {
+  // Only opaque identifiers leave the extension host, never the key or its input tuple.
+  return {
+    type: "backendContext",
+    backendEnvironment: backendModeForUrl(url),
+    backendScope: backendScopeId(url),
+  };
+}
+
+const lastSessionKey = (scope: string): string => `tars.lastSessionByBackend.${scope}`;
+
+export function backendLastSessionId(state: vscode.Memento | undefined, url: string): string | undefined {
+  const current = state?.get<string>(lastSessionKey(backendScopeId(url)));
+  // An explicitly cleared current entry must not fall back to an old session.
+  if (current !== undefined || !state) return current;
+  const legacy = matchingLegacyBackendScope(url, state.keys()
+    .filter(key => key.startsWith("tars.lastSessionByBackend."))
+    .map(key => key.slice("tars.lastSessionByBackend.".length)));
+  return legacy ? state.get<string>(lastSessionKey(legacy)) : undefined;
+}
+
+export async function persistBackendLastSessionId(
   state: vscode.Memento | undefined, url: string, id: string,
-): Thenable<void> | undefined {
-  return state?.update(lastSessionKey(url), id);
+): Promise<void> {
+  if (!state) return;
+  const currentKey = lastSessionKey(backendScopeId(url));
+  const legacy = matchingLegacyBackendScope(url, state.keys()
+    .filter(key => key.startsWith("tars.lastSessionByBackend."))
+    .map(key => key.slice("tars.lastSessionByBackend.".length)));
+  await state.update(currentKey, id);
+  if (legacy) await state.update(lastSessionKey(legacy), undefined);
 }
 
 function isDirectory(path: string): boolean {
@@ -114,11 +146,7 @@ export async function resetBackendSessionScope(options: {
   options.setLastKnownSessions([]);
   for (const panel of options.editorChatPanels) panel.title = "TARS Chat";
   for (const webview of options.surfaceStates.keys()) {
-    void webview.postMessage({
-      type: "backendContext",
-      backendEnvironment: backendModeForUrl(options.url),
-      backendScope: backendScopeId(options.url),
-    });
+    void webview.postMessage(backendContextMessage(options.url));
   }
   if (interrupted) {
     void vscode.window.showWarningMessage(

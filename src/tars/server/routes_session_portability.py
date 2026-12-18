@@ -15,6 +15,7 @@ from starlette.background import BackgroundTask
 
 from tars.server.chat_state import _new_state, _now_utc
 from tars.server.repository_context import apply_repository_context
+from tars.server.request_workspace import validate_request_workspace
 from tars.server.server_context import ServerContext, request_workspace_dir
 from tars.server.session_exports import session_export_payload, session_prompt_export_payload, turn_export_payload
 from tars.server.session_helpers import write_session_export_json_gzip
@@ -267,10 +268,11 @@ def register_session_portability_routes(app: FastAPI, ctx: ServerContext) -> Non
         body = await request.json()
         if not isinstance(body, dict) or "history" not in body:
             raise RuntimeError("Invalid session data: must contain 'history'")
+        workspace_dir = validate_request_workspace(body.get("working_dir"))
         user_id = resolve_user(ctx, request)
         new_id = secrets.token_urlsafe(18)
         state = _new_state(
-            working_dir=ctx.working_dir,
+            working_dir=workspace_dir or ctx.working_dir,
             user_id=user_id,
         )
         state.update(
@@ -283,8 +285,8 @@ def register_session_portability_routes(app: FastAPI, ctx: ServerContext) -> Non
                 "history": body["history"],
             }
         )
-        if body.get("working_dir"):
-            apply_repository_context(state, body["working_dir"])
+        if workspace_dir is not None:
+            apply_repository_context(state, workspace_dir)
         ctx.sessions[new_id] = state
         ctx.locks[new_id] = asyncio.Lock()
         await asyncio.to_thread(

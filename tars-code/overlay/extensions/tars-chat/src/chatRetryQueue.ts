@@ -79,6 +79,11 @@ function stripHtmlToPlainText(body: string): string {
       out.push(body[i++]);
       continue;
     }
+    if (body[i + 1] === ">") {
+      out.push("<>");
+      i += 2;
+      continue;
+    }
     const closeIdx = body.indexOf(">", i + 1);
     if (closeIdx === -1) {
       out.push(body.slice(i));

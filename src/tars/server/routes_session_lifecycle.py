@@ -16,7 +16,8 @@ from tars.agentic.usage._usage import usage_payload
 from tars.server import session_list_channel
 from tars.server.chat_state import _now_utc
 from tars.server.queued_turn_receipts import accepted_queue_origin_ids, accepted_queued_message_ids
-from tars.server.repository_context import apply_repository_context, resolved_workspace_path
+from tars.server.repository_context import apply_repository_context
+from tars.server.request_workspace import WorkspaceRequestError, validate_request_workspace
 from tars.server.routes_repositories import repositories_payload
 from tars.server.server_context import (
     ServerContext,
@@ -214,7 +215,10 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
             return JSONResponse({"ok": False, "error": "Invalid body"}, status_code=400)
         if not isinstance(body, dict):
             return JSONResponse({"ok": False, "error": "Invalid body"}, status_code=400)
-        workspace_dir = resolved_workspace_path(body.get("workspace_dir") or "") or ""
+        try:
+            workspace_dir = validate_request_workspace(body.get("workspace_dir")) or ""
+        except WorkspaceRequestError as exc:
+            return JSONResponse({"ok": False, "error": exc.detail}, status_code=400)
         from tars.agentic.model.session_model import normalize_session_model, set_session_model
         from tars.server.client_provider_credentials import qwen_connection
 
@@ -386,12 +390,10 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
         if not isinstance(body, dict):
             return JSONResponse({"ok": False, "error": "Invalid body"}, status_code=400)
         user_id = resolve_user(ctx, request)
-        requested_workspace = body.get("workspace_dir")
-        if not isinstance(requested_workspace, str) or not requested_workspace.strip():
-            requested_workspace = None
-        requested_workspace = (
-            resolved_workspace_path(requested_workspace) if requested_workspace else None
-        )
+        try:
+            requested_workspace = validate_request_workspace(body.get("workspace_dir"))
+        except WorkspaceRequestError as exc:
+            return JSONResponse({"ok": False, "error": exc.detail}, status_code=400)
         source = await asyncio.to_thread(load_session_state_for_owner_check, ctx, session_id)
         if source is None:
             return JSONResponse({"ok": False, "error": "Unknown session id"}, status_code=404)
@@ -456,6 +458,10 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
             return JSONResponse({"ok": False, "error": "Invalid body"}, status_code=400)
         if not isinstance(body, dict):
             return JSONResponse({"ok": False, "error": "Invalid body"}, status_code=400)
+        try:
+            requested_workspace = validate_request_workspace(body.get("workspace_dir"))
+        except WorkspaceRequestError as exc:
+            return JSONResponse({"ok": False, "error": exc.detail}, status_code=400)
         sid = coerce_selected_session_id(body)
         if not sid:
             return JSONResponse({"ok": False, "error": "Missing id"}, status_code=400)
@@ -463,12 +469,6 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
         if not path.exists() and sid not in ctx.sessions:
             return JSONResponse({"ok": False, "error": "Unknown session id"}, status_code=404)
         user_id = resolve_user(ctx, request)
-        requested_workspace = body.get("workspace_dir")
-        if not isinstance(requested_workspace, str) or not requested_workspace.strip():
-            requested_workspace = None
-        requested_workspace = (
-            resolved_workspace_path(requested_workspace) if requested_workspace else None
-        )
         candidate = await asyncio.to_thread(load_session_state_for_owner_check, ctx, sid)
         if candidate is None:
             return JSONResponse({"ok": False, "error": "Unknown session id"}, status_code=404)
