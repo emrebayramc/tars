@@ -89,7 +89,25 @@ export class DeviceConnection {
       if (epoch !== null && !this.current(epoch)) return { ok: true };
       let response;
       try { response = await chrome.runtime.sendNativeMessage(host, request); }
-      catch { throw new Error('Cannot reach the TARS Mac host. Install/enable com.tars.chrome, then Resume or Connect.'); }
+      catch (error) {
+        // Match only known Chrome errors; never echo raw errors or native pairing data.
+        switch (error?.message) {
+          case 'Access to the specified native messaging host is forbidden.': {
+            const id = chrome.runtime.id;
+            if (typeof id === 'string' && /^[a-p]{32}$/.test(id)) {
+              throw new Error(`This extension ID (${id}) is not authorized by com.tars.chrome. Re-run: python -m tars.chrome_native.install --extension-id ${id} --enable (or pass your exact unpacked --extension-dir).`);
+            }
+            throw new Error('This extension is not authorized by com.tars.chrome. Re-run python -m tars.chrome_native.install --enable with your exact unpacked --extension-dir.');
+          }
+          case 'Specified native messaging host not found.':
+            throw new Error('com.tars.chrome is not installed for this Chrome user. Install it with python -m tars.chrome_native.install --enable using your extension ID or exact unpacked --extension-dir.');
+          case 'Native host has exited.':
+          case 'Error when communicating with the native messaging host.':
+            throw new Error('The com.tars.chrome native host exited unexpectedly before replying. Check the installed Python interpreter and source checkout.');
+          default:
+            throw new Error('Cannot reach the TARS Mac host. Install/enable com.tars.chrome, then Resume or Connect.');
+        }
+      }
       if (!isObject(response) || response.ok !== true ||
           Object.keys(response).some(name => !['ok', 'pairingCode'].includes(name)) ||
           (Object.hasOwn(response, 'pairingCode') &&

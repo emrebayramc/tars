@@ -13,17 +13,16 @@ h2 { font-size: 13px; margin: 0; font-weight: 650; }
 .badge.on { color: var(--accent); background: #087f6b15; }
 .site { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; white-space: pre-line; margin: 10px 0 16px; }
 label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
-input, textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 11px; font: 12px ui-monospace, monospace; }
-textarea { resize: vertical; }
+input { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 11px; font: 12px ui-monospace, monospace; }
 .choice { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0; }
 .choice input { width: auto; flex: none; margin-top: 3px; }
-input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid #19b59b80; outline-offset: 2px; }
+input:focus-visible, button:focus-visible { outline: 3px solid #19b59b80; outline-offset: 2px; }
 .hint, .privacy p { font-size: 12px; color: var(--muted); line-height: 1.6; }
 button { cursor: pointer; font: inherit; font-weight: 650; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--card); color: var(--text); min-height: 40px; }
 button:hover { filter: brightness(.96); }
 button:disabled { cursor: not-allowed; opacity: .55; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-#share, #stop { width: 100%; }
+#connect, #share, #stop { width: 100%; }
 .danger { border-color: var(--danger); color: var(--danger); }
 #status { font-size: 12px; color: var(--muted); margin: 12px 0 0; overflow-wrap: anywhere; }
 .approval { border-color: var(--accent); }
