@@ -218,6 +218,7 @@ def format_function_chain_replay(state: dict[str, Any]) -> list[dict[str, Any]]:
         chain, state.get("working_dir") or os.getcwd()
     )
     from tars.agentic.turn.turn_compaction import compaction_for_state
+    from tars.agentic.turn.turn_commentary import last_public_update
     from tars.skills.runtime_state import active_skill_replay_sources
 
     compacted_up_to = compaction_for_state(state).get("up_to_index", 0)
@@ -237,6 +238,7 @@ def format_function_chain_replay(state: dict[str, Any]) -> list[dict[str, Any]]:
     protected_ids = (
         requested_ids | pinned_ids | automatic_pins | protected_hot_reads | skill_ids | latest_batch
     )
+    update = last_public_update(state) if latest.get("turn_id") == state.get("_current_turn_id") else None
     for entry_index, entry in enumerate(chain):
         call_id = entry.get("call_id")
         if not call_id:
@@ -275,6 +277,10 @@ def format_function_chain_replay(state: dict[str, Any]) -> list[dict[str, Any]]:
             )
         from tars.agentic.tools.tool_image_input import function_output
 
+        # Full replay lacks the commentary already present in a chained call.
+        if update and call_id_str in latest_batch:
+            items.append({"role": "assistant", "content": f"Last public progress update: {update}"})
+            update = None
         items.append(
             {
                 "type": "function_call",

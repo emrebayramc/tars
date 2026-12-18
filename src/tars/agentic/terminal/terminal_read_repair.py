@@ -22,6 +22,7 @@ def begin_citation_repair(state, decision, error):
         return []
     turn_scratch(state)["_completion_citation_repair"] = {
         "status": decision.status,
+        "can_resume": decision.execution_scope == "goal" and error.details.get("issue") == "failed_execution",
         "failures": failures, "active": active, "revision": work.expected_revision,
     }
     return failures
@@ -46,7 +47,7 @@ def require_supported_repair(state, decision):
     work = decision.work_selection
     if work and work.expected_revision != repair["revision"] and any(c.node_id is None for c in work.completions):
         raise ObjectiveContractError("invalid_acceptance", "use explicit completion node IDs after a revision change")
-    if decision.status == "working" and repair["status"] != "working":
+    if decision.status == "working" and repair["status"] != "working" and not repair.get("can_resume"):
         raise ObjectiveContractError("invalid_acceptance", "citation repair requires a final decision")
     for failure in repair["failures"]:
         kinds = _criterion_kinds(repair, failure, decision)

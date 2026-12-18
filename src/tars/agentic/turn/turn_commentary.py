@@ -6,10 +6,30 @@ from collections.abc import Callable
 from typing import Any
 
 
+def _current_extras(state: dict[str, Any]) -> dict[str, Any]:
+    uid = state.get("_current_turn_uid")
+    if not uid:
+        return {}
+    return next((turn.get("extras") or {} for turn in reversed(state.get("turns") or [])
+                 if turn.get("turn_uid") == uid), {})
+
+
 def commentary_count(state: dict[str, Any]) -> int:
-    turn = next((turn for turn in state.get("turns") or []
-                 if turn.get("turn_uid") == state.get("_current_turn_uid")), None)
-    return len((turn.get("extras") or {}).get("commentary_messages", []) if turn else [])
+    return len(_current_extras(state).get("commentary_messages") or [])
+
+
+def last_public_update(state: dict[str, Any]) -> str | None:
+    """Carry one visible update across full replays, never across user steering."""
+    extras = _current_extras(state)
+    messages = extras.get("commentary_messages")
+    if not messages:
+        return None
+    steering = extras.get("steering_messages")
+    anchor = steering[-1]["turn_uid"] if steering else state["_current_turn_uid"]
+    last = messages[-1]
+    if last.get("after_user_turn_uid") == anchor:
+        return last.get("text")
+    return None
 
 
 def publish_unstreamed_commentary(
@@ -17,9 +37,7 @@ def publish_unstreamed_commentary(
     emit: Callable[[dict[str, Any]], None], first_message: int,
 ) -> None:
     turn_uid = state.get("_current_turn_uid")
-    turn = next((turn for turn in state.get("turns") or []
-                 if turn.get("turn_uid") == turn_uid), None)
-    messages = (turn.get("extras") or {}).get("commentary_messages", []) if turn else []
+    messages = _current_extras(state).get("commentary_messages") or []
     matching = [
         message for message in messages[first_message:]
         if message_id and message["id"] == message_id

@@ -200,7 +200,7 @@ def _http_check(
 
     status = str(payload.get("status") or "")
     if path.endswith("/ready"):
-        detail = f"status={status or 'unknown'}"
+        detail = f"status={status or 'unknown'} (server only; model not probed)"
         if "loop_latency_ms" in payload:
             detail += f", loop_latency_ms={payload['loop_latency_ms']}"
         return CheckResult(name, "ok" if status == "ready" else "error", detail, True)

@@ -121,6 +121,8 @@ def _resolve_project_working_dir(project: str | None) -> str:
 def text_mode(
     project: str = typer.Option(None, "--project", "-p", help="Project name or path"),
     session: str = typer.Option(None, "--session", "-s", help="Resume an existing session ID"),
+    model: str | None = typer.Option(None, "--model", help="Probe and select a model for new server sessions"),
+    stream: bool = typer.Option(False, "--stream", help="Require a streaming server; no standalone fallback"),
     message: str = typer.Option(
         None,
         "--message",
@@ -147,6 +149,8 @@ def text_mode(
     run_text_session(
         working_dir=working_dir,
         session_id=session,
+        model=model,
+        stream=stream,
         one_shot_message=message,
         mode=mode,
     )

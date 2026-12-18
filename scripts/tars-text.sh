@@ -68,7 +68,7 @@ while [[ $# -gt 0 ]]; do
       ARGS+=("-p$(_resolve_project_arg "${1#-p}")")
       shift
       ;;
-    -m|--message|-s|--session|--mode)
+    -m|--message|-s|--session|--mode|--model)
       ARGS+=("$1")
       if [[ $# -ge 2 ]]; then
         ARGS+=("$2")

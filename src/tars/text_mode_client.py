@@ -58,6 +58,28 @@ def format_http_error_body(body: str) -> str:
     return body.strip()[:500]
 
 
+def start_model_session(base_url: str, workspace_dir: str, model: str) -> str:
+    """Use the same allowlist and readiness probe as the editor."""
+    try:
+        response = httpx.post(
+            f"{base_url}/api/sessions/new",
+            json={"workspace_dir": workspace_dir, "model": model},
+            headers=auth_headers(),
+            timeout=http_turn_timeout_seconds(),
+        )
+        if not response.is_success:
+            detail = format_http_error_body(response.text)
+            raise SystemExit(f"Cannot start {model} (HTTP {response.status_code}): {detail}")
+        result = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise SystemExit(f"Cannot confirm a session with {model}: {exc}") from exc
+    if isinstance(result, dict) and result.get("ok") is True and result.get("model") == model:
+        sid = result.get("session_id")
+        if isinstance(sid, str) and sid.strip():
+            return sid
+    raise SystemExit(f"Backend did not confirm a session with {model}. No turn was sent.")
+
+
 def cancel_remote_turn(base_url: str, session_id: str | None, turn_uid: str | None) -> tuple[bool, str]:
     if not session_id or not turn_uid:
         return False, "no accepted turn identity; check the session before resubmitting"
