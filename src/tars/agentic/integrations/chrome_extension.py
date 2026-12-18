@@ -18,6 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from tars.agentic.integrations.cdp_client import CDPError
+from tars.agentic.integrations.chrome_pairing_ui import display_pairing, pairing_ui_mode
 
 _EXTENSION_ORIGIN = re.compile(r"chrome-extension://[a-p]{32}\Z")
 _PAIR_CODE = re.compile(r"[0-9a-f]{32}\Z")
@@ -213,6 +214,7 @@ class _BridgeHandler(BaseHTTPRequestHandler):
 
 class ChromeExtensionBridge:
     def __init__(self) -> None:
+        ui_mode = pairing_ui_mode()
         self.condition = threading.Condition()
         self.release_lock = threading.Lock()
         self.released = False
@@ -235,6 +237,25 @@ class ChromeExtensionBridge:
         self.serving.start()
         self.monitor = threading.Thread(target=self._monitor, daemon=True)
         self.monitor.start()
+        self.ui = threading.Thread(target=self._display_pairing, args=(ui_mode,), daemon=True)
+        self.ui.start()
+
+    def _pairing_pending(self) -> bool:
+        with self.condition:
+            self._expire_locked()
+            return not self.ended and not self.extension_origin
+
+    def _display_pairing(self, mode: str) -> None:
+        with self.condition:
+            if self.ended or self.extension_origin:
+                return
+            code = f"{self.server.server_port}.{self.code}"
+        try:
+            display_pairing(mode, code, self._pairing_pending)
+        except CDPError as exc:
+            with self.condition:
+                if not self.ended and not self.extension_origin:
+                    self._end_locked(str(exc))
 
     def _end_locked(self, reason: str) -> None:
         if not self.ended:
@@ -291,8 +312,8 @@ class ChromeExtensionBridge:
                 )
             remaining = max(0, int(120 - (time.monotonic() - self.created)))
             return (
-                "Pending Chrome extension pairing. Enter this one-time pairing code in "
-                f"TARS for Chrome, then Share this tab: {self.server.server_port}.{self.code}\n"
+                "Pending Chrome extension pairing. Use the backend's private local display "
+                "to enter the code in TARS for Chrome, then Share this tab. "
                 f"Expires in {remaining} seconds. No browser actions are available until paired."
             )
 

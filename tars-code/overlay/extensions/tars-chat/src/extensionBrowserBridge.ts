@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID, timingSafeEqual } from "crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "http";
 import type { Socket } from "net";
+import * as vscode from "vscode";
 
 import { extensionActionNeedsConfirmation } from "./extensionBrowserActions";
 import { exactKeys, extensionRequestOrigin, MAX_EXTENSION_OUTPUT, readExtensionJson,
@@ -23,8 +24,8 @@ interface Poll {
   timer: ReturnType<typeof setTimeout>;
 }
 
-// One listener and one outstanding action per editor browser session. Credentials
-// never leave this object except in the one-time /pair response to Chrome.
+// One listener and one outstanding action per editor browser session. The pairing
+// code goes only to the host modal; the ongoing token goes only to Chrome's /pair.
 export class ExtensionBrowserBridge {
   private server = createServer((request, response) => {
     void this.handle(request, response).catch(() => sendExtensionJson(response, 400));
@@ -42,6 +43,7 @@ export class ExtensionBrowserBridge {
   private idle?: ReturnType<typeof setTimeout>;
   private poll?: Poll;
   private action?: Action;
+  private pairingDisplayed = false;
 
   constructor(private onDisconnect: () => void) {
     this.server.headersTimeout = 5000;
@@ -68,6 +70,10 @@ export class ExtensionBrowserBridge {
 
   async connect(): Promise<string> {
     if (this.closed) throw new Error("The extension bridge closed. Reconnect explicitly.");
+    if (vscode.env.remoteName || vscode.env.uiKind !== vscode.UIKind.Desktop) {
+      this.close("Private pairing requires a local TARS Desktop extension host.");
+      throw new Error("Use TARS Desktop locally on Chrome's computer for private pairing. No code was sent to chat.");
+    }
     this.started ??= new Promise<void>((resolve, reject) => {
       const fail = () => reject(new Error("Could not open the extension loopback listener."));
       this.server.once("error", fail);
@@ -93,7 +99,20 @@ export class ExtensionBrowserBridge {
     await this.started;
     if (this.closed) throw new Error("The browser session stopped before pairing.");
     if (this.connected) return "TARS for Chrome is connected to the shared tab (tab_id: shared).";
-    return `Enter pairing code ${this.port}.${this.code} in TARS for Chrome, then choose Share this tab. `
+    if (!this.pairingDisplayed) {
+      this.pairingDisplayed = true;
+      // Host-native modal only: never send the credential to the chat webview or tool result.
+      void vscode.window.showInformationMessage("TARS private Chrome pairing", {
+        modal: true,
+        detail: `Enter this code in TARS for Chrome, then choose Share this tab:\n\n${this.port}.${this.code}\n\n`
+          + "Expires two minutes after the pairing request. Do not copy it to chat.",
+      }, "Done", "Cancel pairing").then(choice => {
+        if (!this.closed && !this.connected && choice !== "Done") {
+          this.close("Private pairing cancelled. Reconnect explicitly.");
+        }
+      }, () => this.close("Private pairing display failed. Use a local TARS Desktop host and reconnect explicitly."));
+    }
+    return "Use the private TARS Desktop modal to enter the code in TARS for Chrome, then choose Share this tab. "
       + `This code expires in ${Math.max(0, Math.ceil((this.expiresAt - Date.now()) / 1000))} seconds. `
       + "Only that tab is shared; no Chrome debugging endpoint is used.";
   }
