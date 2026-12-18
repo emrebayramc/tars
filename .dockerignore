@@ -13,8 +13,12 @@ venv/
 .envrc
 .slack_*_env
 *.pem
+*.key
 *.p12
 *.p8
+*.pfx
+*.jks
+*.keystore
 tars-code
 mobile
 tests
