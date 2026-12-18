@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import zlib
 from pathlib import Path
@@ -28,7 +29,11 @@ class CaptureReadError(Exception):
 
 
 def request_store_path(session_file: Path) -> Path:
-    return session_file.with_suffix(".llm-requests")
+    parent = os.path.realpath(str(session_file.parent))
+    candidate = os.path.realpath(os.path.join(parent, f"{session_file.stem}.llm-requests"))
+    if not candidate.startswith(parent + os.sep):
+        raise ValueError("Invalid session request store path")
+    return Path(candidate)
 
 
 def initialize_request_store(path: Path) -> None:
@@ -119,9 +124,13 @@ def list_requests(
 def load_request(path: Path, request_id: str) -> tuple[dict[str, Any], bytes] | None:
     if not _REQUEST_ID.fullmatch(request_id):
         return None
-    file = next(path.rglob(f"{request_id}.zip"), None)
+    root = os.path.realpath(str(path))
+    file = next((item for item in path.rglob("*.zip") if item.stem == request_id), None)
     if file is None:
         return None
-    metadata, body = _read_archive(file, include_body=True)
+    resolved_file = os.path.realpath(str(file))
+    if not resolved_file.startswith(root + os.sep):
+        return None
+    metadata, body = _read_archive(Path(resolved_file), include_body=True)
     assert body is not None
     return metadata, body

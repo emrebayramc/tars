@@ -235,7 +235,8 @@ def remote_tool_execution_error(state: dict[str, Any], request: Request) -> str 
         try:
             parse_remote_tools(request.headers.get(REMOTE_TOOLS_HEADER))
         except ValueError as exc:
-            return str(exc)
+            _log.warning("invalid remote tool capabilities header: %s", exc)
+            return "Invalid remote tool capabilities header."
     return None
 
 

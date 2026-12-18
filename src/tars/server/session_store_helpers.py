@@ -46,7 +46,11 @@ def session_path(*, working_dir: str, session_id: str) -> Path:
     safe = "".join(ch for ch in session_id if ch.isalnum() or ch in {"-", "_"})
     if not safe:
         raise RuntimeError("Invalid session id")
-    return sessions_dir(working_dir=working_dir) / f"{safe}.json"
+    root = os.path.realpath(str(sessions_dir(working_dir=working_dir)))
+    candidate = os.path.realpath(os.path.join(root, f"{safe}.json"))
+    if not candidate.startswith(root + os.sep):
+        raise RuntimeError("Invalid session id")
+    return Path(candidate)
 
 
 def default_legacy_user_id() -> str:

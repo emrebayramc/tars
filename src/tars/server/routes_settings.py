@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import threading
 from pathlib import Path
@@ -26,6 +27,7 @@ _SECRET_KEYS = {"AZURE_OPENAI_API_KEY"}
 _URL_KEYS = {"AZURE_OPENAI_ENDPOINT"}
 _INT_KEYS = {"TARS_TURN_TIMEOUT"}
 _settings_save_lock = threading.Lock()
+_log = logging.getLogger("tars.server")
 
 
 def _mask(key: str, value: str) -> str:
@@ -141,5 +143,6 @@ def register_settings_routes(app: FastAPI, ctx: ServerContext) -> None:
         try:
             updated = await asyncio.to_thread(_save_settings, ctx.working_dir, body)
         except ValueError as exc:
-            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+            _log.warning("invalid settings update: %s", exc)
+            return JSONResponse({"ok": False, "error": "Invalid settings value"}, status_code=400)
         return JSONResponse({"ok": True, "updated": updated})

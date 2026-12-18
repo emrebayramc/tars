@@ -37,8 +37,9 @@ export class ChromeTabConnection {
       if (typeof data !== "string") return;
       let packet: Packet;
       try { packet = JSON.parse(data); } catch { this.close(); return; }
-      if (packet.id !== undefined && !packet.sessionId) {
-        this.requests.get(packet.id)?.(packet);
+      if (typeof packet.id === "number" && !packet.sessionId && this.requests.has(packet.id)) {
+        const finish = this.requests.get(packet.id);
+        if (typeof finish === "function") finish(packet);
       } else for (const receive of this.selections.keys()) receive(packet);
     });
     socket.addEventListener("close", () => {

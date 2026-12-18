@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -28,8 +29,12 @@ def _append_capture_failure(state: dict[str, Any], failure: dict[str, Any]) -> N
 
 def bind_request_capture(state: dict[str, Any], session_file: Path) -> None:
     root = request_store_path(session_file)
+    root_str = os.path.realpath(str(root))
     # A deleted/recreated session must never accept writes from its old workers.
-    store = root / uuid4().hex
+    store_str = os.path.realpath(os.path.join(root_str, uuid4().hex))
+    if not store_str.startswith(root_str + os.sep):
+        raise ValueError("Invalid request capture store path")
+    store = Path(store_str)
     state["_llm_request_store"] = str(store)
     state["_llm_request_failure_sink"] = lambda failure: _append_capture_failure(state, failure)
     try:

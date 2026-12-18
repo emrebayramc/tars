@@ -209,6 +209,21 @@ class PolicyBinding:
     lock: threading.RLock = field(default_factory=threading.RLock)
 
 
+def _resolved_root(raw: str) -> str:
+    normalized = os.path.realpath(raw)
+    if os.name == "nt":
+        drive, _ = os.path.splitdrive(os.getcwd())
+        fs_root = f"{drive}{os.sep}" if drive else os.sep
+        if normalized.startswith(fs_root):
+            return normalized
+        if len(normalized) >= 3 and normalized[0].isalpha() and normalized[1:3] == ":\\":
+            return normalized
+        raise ValueError("invalid root path")
+    if not normalized.startswith(os.sep):
+        raise ValueError("invalid root path")
+    return normalized
+
+
 def bind_policy(
     state: dict[str, Any],
     policy: ExecutionPolicy,
@@ -221,8 +236,8 @@ def bind_policy(
         if live is not None:
             existing.live = live
         return existing
-    root = str(
-        Path(state.get("_turn_working_dir") or state.get("working_dir") or os.getcwd()).resolve()
+    root = _resolved_root(
+        state.get("_turn_working_dir") or state.get("working_dir") or os.getcwd()
     )
     binding = PolicyBinding(policy, state, root=root, live=live)
     state["_execution_policy_provider"] = lambda: binding
@@ -320,7 +335,7 @@ def invocation(
     root = (
         binding.root
         if binding and binding.root
-        else str(Path(state.get("_turn_working_dir") or state.get("working_dir") or cwd).resolve())
+        else _resolved_root(state.get("_turn_working_dir") or state.get("working_dir") or cwd)
     )
     cwd = _path(cwd, cwd, root)
     if "_execution_cwd" in args and (tool != "CheckoutCommand" or args["_execution_cwd"] != cwd):

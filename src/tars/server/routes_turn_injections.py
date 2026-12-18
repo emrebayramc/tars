@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import logging
 from json import JSONDecodeError
 from typing import Any
 from uuid import uuid4
@@ -13,6 +14,8 @@ from tars.attachments import is_image_mime
 from tars.server.auth import LOCAL_USER_ID
 from tars.server.server_context import ServerContext, request_user_id, signal_session_update
 from tars.server.session_store import session_matches_request
+
+_log = logging.getLogger("tars.server")
 
 
 def _injected_image_attachments(payload: dict[str, Any]) -> list[dict[str, str]]:
@@ -63,6 +66,7 @@ def register_turn_injection_routes(app: FastAPI, ctx: ServerContext) -> None:
                 message, attachments,
             )
         except ValueError as error:
-            return JSONResponse({"error": str(error)}, status_code=409)
+            _log.warning("turn injection rejected sid=%s: %s", session_id, error)
+            return JSONResponse({"error": "Turn injection rejected"}, status_code=409)
         signal_session_update(ctx, session_id)
         return JSONResponse({"ok": True, **receipt})

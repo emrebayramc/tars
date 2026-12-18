@@ -62,13 +62,54 @@ export function isBackendUnavailableError(error: unknown): boolean {
   return /fetch failed|econnrefused|enotfound|network|connection/i.test(message);
 }
 
+function isTagNameDelimiter(ch: string): boolean {
+  return ch === ">" || ch === "/" || /\s/.test(ch);
+}
+
+function stripHtmlToPlainText(body: string): string {
+  const lower = body.toLowerCase();
+  const out: string[] = [];
+  let i = 0;
+  while (i < body.length) {
+    if (body[i] !== "<") {
+      out.push(body[i++]);
+      continue;
+    }
+    const closeIdx = body.indexOf(">", i + 1);
+    if (closeIdx === -1) {
+      out.push(body.slice(i));
+      break;
+    }
+    let nameStart = i + 1;
+    while (nameStart < closeIdx && /\s/.test(body[nameStart])) nameStart++;
+    let nameEnd = nameStart;
+    while (nameEnd < closeIdx && !isTagNameDelimiter(body[nameEnd])) nameEnd++;
+    const tagName = lower.slice(nameStart, nameEnd);
+    out.push(" ");
+    i = closeIdx + 1;
+    if (tagName === "script" || tagName === "style") {
+      const endNeedle = `</${tagName}`;
+      let searchFrom = i;
+      let matchedEnd = -1;
+      while (searchFrom < lower.length) {
+        const idx = lower.indexOf(endNeedle, searchFrom);
+        if (idx === -1) break;
+        const after = idx + endNeedle.length;
+        if (after >= lower.length || isTagNameDelimiter(lower[after])) {
+          const endGt = lower.indexOf(">", after);
+          matchedEnd = endGt === -1 ? body.length : endGt + 1;
+          break;
+        }
+        searchFrom = after;
+      }
+      i = matchedEnd === -1 ? body.length : matchedEnd;
+    }
+  }
+  return out.join("").replace(/\s+/g, " ").trim();
+}
+
 export function sanitizeHttpError(status: number, body: string): string {
-  const plain = body
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const plain = stripHtmlToPlainText(body);
   return `HTTP ${status}${plain ? `: ${plain}` : ""}`;
 }
 

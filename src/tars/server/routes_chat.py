@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from functools import partial
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
@@ -49,6 +50,8 @@ from tars.server.stream_state import _configure_remote_tool_execution, remote_to
 from tars.server.turn_admission import admit_turn, draining_turn_response
 from tars.server.workspace_registry import WorkspaceError
 
+_log = logging.getLogger("tars.server")
+
 
 def _clone_workspace_command(ctx: ServerContext, *, user_id: str, message: str) -> str | None:
     command, _separator, repository_url = message.strip().partition(" ")
@@ -60,7 +63,8 @@ def _clone_workspace_command(ctx: ServerContext, *, user_id: str, message: str) 
     try:
         workspace = ctx.workspace_store.start_clone(user_id=user_id, repo_url=repository_url)
     except WorkspaceError as error:
-        return f"Clone request failed: {error}"
+        _log.warning("clone workspace request failed: %s", error)
+        return "Clone request failed."
     return (
         f"Clone started for `{workspace.name}` as workspace `{workspace.id}`. "
         "Refresh workspaces when its status is ready, then select it to start a session."
@@ -92,7 +96,8 @@ def register_chat_routes(app: FastAPI, ctx: ServerContext) -> None:
             connection = qwen_connection(request)
             approval_decision = parse_approval_decision(approval)
         except ValueError as exc:
-            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+            _log.warning("invalid chat request parameters: %s", exc)
+            return JSONResponse({"ok": False, "error": "Invalid request parameters"}, status_code=400)
         target_sid = session_id.strip() or _session_id(request)
         user_id = _resolve_user(ctx, request)
         if workspace_id.strip():
@@ -101,7 +106,8 @@ def register_chat_routes(app: FastAPI, ctx: ServerContext) -> None:
                     workspace_id=workspace_id.strip(), user_id=user_id
                 )
             except WorkspaceError as error:
-                return JSONResponse({"ok": False, "error": str(error)}, status_code=404)
+                _log.warning("managed workspace lookup failed: %s", error)
+                return JSONResponse({"ok": False, "error": "Workspace not found"}, status_code=404)
             if (
                 workspace_dir.strip()
                 and resolved_workspace_path(workspace_dir) != managed_workspace
@@ -146,7 +152,11 @@ def register_chat_routes(app: FastAPI, ctx: ServerContext) -> None:
                     state, approval_decision, message, workspace_dir=ws_for_resolution,
                 )
             except ValueError as exc:
-                return JSONResponse({"ok": False, "error": str(exc)}, status_code=409)
+                _log.warning("approval resolution failed sid=%s: %s", sid, exc)
+                return JSONResponse(
+                    {"ok": False, "error": "Approval request is invalid for current session state"},
+                    status_code=409,
+                )
             plan_error = pending_plan_approval_error(state) if approval_kind == "plan" else ""
             if plan_error:
                 return JSONResponse({"ok": False, "error": plan_error}, status_code=409)

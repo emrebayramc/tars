@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
+
+_log = logging.getLogger("tars.server")
 
 
 def parse_selected_action(value: str) -> tuple[str, str]:
@@ -148,5 +151,6 @@ def selected_action_error_response(state, source_turn_uid, text, *, has_attachme
     except ValueError as exc:
         from fastapi.responses import JSONResponse
 
-        return JSONResponse({"error": str(exc)}, status_code=400)
+        _log.warning("selected next action rejected: %s", exc)
+        return JSONResponse({"error": "Invalid selected next action."}, status_code=400)
     return None

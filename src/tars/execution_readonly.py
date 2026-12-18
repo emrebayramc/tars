@@ -76,11 +76,14 @@ def compile_readonly(
         if cmd == "git":
             if cwd != root:
                 return None
-            git_dir = root.rstrip("/") + "/.git"
+            root_prefix = root if root.endswith("/") else root + "/"
+            git_dir = os.path.normpath(os.path.join(root, ".git"))
+            if not git_dir.startswith(root_prefix):
+                return None
             if path_mapper is _path and (
-                Path(git_dir).is_symlink()
-                or not Path(git_dir).is_dir()
-                or str(Path(git_dir).resolve()) != git_dir
+                os.path.islink(git_dir)
+                or not os.path.isdir(git_dir)
+                or os.path.realpath(git_dir) != git_dir
             ):
                 return None
             prefix = [*_GIT_PREFIX, "--git-dir=" + git_dir, "--work-tree=" + root]

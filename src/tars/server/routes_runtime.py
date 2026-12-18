@@ -305,7 +305,10 @@ def register_runtime_routes(app: FastAPI, ctx: ServerContext) -> None:
         def cancellation_response(result: dict, error: str | None) -> JSONResponse:
             result["session_draining"] = session_is_draining(state, ctx.locks.get(sid))
             if error is not None:
-                return JSONResponse({**result, "ok": False, "error": error}, status_code=503)
+                return JSONResponse(
+                    {**result, "ok": False, "error": "Cancellation persistence failed."},
+                    status_code=503,
+                )
             return JSONResponse(result)
 
         async def cancel_and_save() -> JSONResponse:

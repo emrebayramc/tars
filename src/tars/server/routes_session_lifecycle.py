@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -44,6 +45,8 @@ from tars.server.session_view import session_turns_view
 from tars.server.stream_state import _live_stream_snapshot
 from tars.server.turn_cancellation import session_is_draining
 from tars.skills.runtime_state import skills_payload
+
+_log = logging.getLogger("tars.server")
 
 
 async def _hydrate_selected_session(
@@ -197,7 +200,8 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
         try:
             connection = qwen_connection(request)
         except ValueError as exc:
-            return JSONResponse({"error": str(exc)}, status_code=400)
+            _log.warning("invalid provider credentials for session-models: %s", exc)
+            return JSONResponse({"error": "Invalid provider credentials"}, status_code=400)
         return JSONResponse({"models": available_session_models(connection)})
 
     @app.post("/api/sessions/new")
@@ -218,7 +222,8 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
             connection = qwen_connection(request)
             selected_model = normalize_session_model(body.get("model"), connection)
         except ValueError as exc:
-            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+            _log.warning("invalid session model configuration: %s", exc)
+            return JSONResponse({"ok": False, "error": "Invalid model or provider configuration"}, status_code=400)
         from tars import model_provider
 
         sid, state, _ = await asyncio.to_thread(
@@ -247,7 +252,8 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
                     supplied=connection if selected_model.startswith("qwencloud/") else None,
                 )
             except (model_provider.APIError, model_provider.ModelConfigurationError) as exc:
-                error = f"Model readiness check failed for {selected_model}: {exc}"
+                _log.warning("model readiness check failed for %s: %s", selected_model, exc)
+                error = f"Model readiness check failed for {selected_model}."
                 state["history"].append({
                     "role": "assistant", "content": error, "tag": "system/model_readiness",
                 })
@@ -315,18 +321,21 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
                     )
                 model = change_session_model(state, selected_model, connection)
             except ValueError as exc:
-                return JSONResponse({"ok": False, "error": str(exc)}, status_code=409)
+                _log.warning("session model change rejected sid=%s: %s", session_id, exc)
+                return JSONResponse(
+                    {"ok": False, "error": "Invalid model selection or session state"},
+                    status_code=409,
+                )
             except (model_provider.APIError, model_provider.ModelConfigurationError) as exc:
+                _log.warning("session model readiness failed sid=%s: %s", session_id, exc)
                 await asyncio.to_thread(
                     _save_session, working_dir=ctx.working_dir, session_id=session_id, state=state,
                 )
-                return JSONResponse({"ok": False, "error": str(exc)}, status_code=503)
+                return JSONResponse({"ok": False, "error": "Model readiness check failed"}, status_code=503)
             await asyncio.to_thread(
                 _save_session, working_dir=ctx.working_dir, session_id=session_id, state=state
             )
-        response = JSONResponse({"ok": True, "session_id": session_id, "model": model})
-        response.set_cookie("tars_session", session_id, httponly=True, samesite="lax")
-        return response
+        return JSONResponse({"ok": True, "session_id": session_id, "model": model})
 
     @app.post("/api/sessions/{session_id}/objective/retry")
     async def api_sessions_retry_interpretation(session_id: str, request: Request) -> JSONResponse:
@@ -362,7 +371,8 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
                     retry_original_interpretation, state, body["turn_uid"], body["user_text"],
                 )
             except (ObjectiveRuntimeError, SemanticClassificationError) as exc:
-                return JSONResponse({"ok": False, "error": str(exc)}, status_code=409)
+                _log.warning("objective interpretation retry failed sid=%s: %s", session_id, exc)
+                return JSONResponse({"ok": False, "error": "Objective retry failed"}, status_code=409)
             return await asyncio.to_thread(
                 _persist_retry_result, ctx, session_id, state, tree.revision,
             )
