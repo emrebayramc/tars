@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TARS for Chrome</title>
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="panel.js"></script>
+</head>
+<body>
+  <header><img src="icons/tars-48.png" width="36" height="36" alt=""><h1>TARS <span>for Chrome</span></h1></header>
+  <main>
+    <section class="card" aria-labelledby="sharing-heading">
+      <div class="row"><h2 id="sharing-heading">Tab sharing</h2><span id="badge" class="badge">OFF</span></div>
+      <p id="site" class="site">No site shared</p>
+      <form id="pair-form" autocomplete="off">
+        <label for="pairing">Pairing code</label>
+        <input id="pairing" name="pairing" type="password" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="Code from TARS" required aria-describedby="pair-help">
+        <p id="pair-help" class="hint">One tab only. Codes expire in two minutes.</p>
+        <button id="share" type="submit" class="primary">Share this tab</button>
+      </form>
+      <button id="stop" type="button" class="danger" hidden>Stop sharing</button>
+      <p id="status" role="status" aria-live="polite">Ready to pair</p>
+    </section>
+    <section id="approval" class="card approval" aria-labelledby="approval-title" hidden>
+      <div class="row"><h2 id="approval-title">Allow this action?</h2><span id="countdown" class="badge">25s</span></div>
+      <p class="hint">Requested by TARS, not by this page. Only this action is approved.</p>
+      <dl id="details"></dl>
+      <div class="buttons"><button id="decline" type="button">Decline</button><button id="allow" type="button" class="primary">Allow once</button></div>
+    </section>
+    <section class="privacy" aria-labelledby="privacy-heading"><h2 id="privacy-heading">Before sharing</h2><p>Visible page text goes to your TARS session and its model provider. Avoid confidential pages.</p><p>Clicks, typing and navigation require approval. Switching tabs or leaving this site ends sharing.</p></section>
+  </main>
+  <footer>Local connection · No saved codes or tokens</footer>
+</body>
+</html>

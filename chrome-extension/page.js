@@ -1,0 +1,230 @@
+// Serialized by chrome.scripting; everything it uses must live inside this function.
+export function pageCommand(request) {
+  function execute() {
+  const fail = text => { throw new Error(text); };
+  const origin = location.origin;
+  if (!['http:', 'https:'].includes(location.protocol) || origin !== request.origin || window !== top) {
+    fail('The shared page origin changed.');
+  }
+  const privateWords = /pass(?:word|code)?|secret|token|api.?key|auth|credential|private|sensitive|confidential|credit|card|payment|billing|bank|account|iban|cvv|cvc|otp|totp|mfa|2fa|\bpin\b|\bcode\b|\bcc(?:[-_ ]|\b)|one.?time|verification|security.?code|social.?security|ssn|birth|medical|email|phone|address/i;
+  const stateKey = '__tarsChromeApproval';
+  const clean = text => String(text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  const redact = text => clean(text)
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email omitted]')
+    .replace(/\b(?:eyJ[A-Za-z0-9_-]+\.)[A-Za-z0-9_.-]+/g, '[token omitted]')
+    .replace(/\b[a-f0-9]{24,}\b/gi, '[identifier omitted]')
+    .replace(/\b[A-Za-z0-9_+/=-]{32,}\b/g, '[identifier omitted]')
+    .replace(/(?:\+?\d[\d ().-]*){7,}/g, '[number omitted]')
+    .replace(/\b\d{4,8}\b/g, '[number omitted]')
+    .replace(/https?:\/\/\S+/gi, '[URL omitted]');
+  const visible = element => {
+    if (!(element instanceof Element) || !element.isConnected || element.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+    for (let parent = element; parent; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      if (style.display === 'none' || style.visibility !== 'visible' || Number(style.opacity) === 0) return false;
+    }
+    const rect = element.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth;
+  };
+  const attributes = element => ['id', 'name', 'type', 'autocomplete', 'aria-label', 'placeholder', 'class', 'data-private', 'data-sensitive'].map(key => element.getAttribute(key) || '').join(' ');
+  const isPrivate = element => {
+    for (let parent = element; parent; parent = parent.parentElement) {
+      if (parent.hasAttribute('data-private') || parent.hasAttribute('data-sensitive') || privateWords.test(attributes(parent))) return true;
+    }
+    return false;
+  };
+  const safeText = element => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let text = '';
+    let node;
+    let count = 0;
+    while ((node = walker.nextNode()) && count++ < 1000 && text.length < 400) {
+      const parent = node.parentElement;
+      if (parent && !parent.closest('input, textarea, select, [contenteditable], script, style, code, pre') &&
+          visible(parent) && !isPrivate(parent)) text += ' ' + node.textContent;
+    }
+    return clean(text);
+  };
+  const label = element => {
+    const labels = element.labels ? [...element.labels].map(safeText).join(' ') : '';
+    return clean(element.getAttribute('aria-label') || labels || element.getAttribute('placeholder') ||
+      (element.matches('input, textarea, select, [contenteditable]') ? '' : safeText(element))).slice(0, 180);
+  };
+  const safeControl = element => !isPrivate(element) && !privateWords.test(label(element));
+  const selectorFor = element => {
+    const parts = [];
+    for (let node = element; node && node !== document.documentElement; node = node.parentElement) {
+      const tag = node.localName;
+      if (!/^[a-z][a-z0-9-]*$/.test(tag)) return '';
+      const siblings = [...node.parentElement.children].filter(sibling => sibling.localName === tag);
+      parts.unshift(`${tag}:nth-of-type(${siblings.indexOf(node) + 1})`);
+    }
+    return 'html > ' + parts.join(' > ');
+  };
+  const selectorTarget = selector => {
+    if (typeof selector !== 'string' || !selector || selector.length > 1000) fail('Invalid selector.');
+    let matches;
+    try { matches = [...document.querySelectorAll(selector)]; }
+    catch { fail('Invalid selector.'); }
+    if (matches.length !== 1 || !visible(matches[0])) fail('Selector must identify exactly one visible element.');
+    return matches[0];
+  };
+  const resolveTarget = args => {
+    if (args.selector) return selectorTarget(args.selector);
+    const query = clean(args.text || args.label);
+    const candidates = [...document.querySelectorAll(request.name === 'browser_type' ? 'input, textarea' : 'button, a, [role="button"], input[type="button"], input[type="submit"]')]
+      .filter(element => visible(element) && label(element) === query);
+    if (candidates.length !== 1) fail('Text or label must identify exactly one visible control.');
+    return candidates[0];
+  };
+  const checkedUrl = value => {
+    let url;
+    try { url = new URL(value, location.href); } catch { fail('Invalid navigation URL.'); }
+    if (!['http:', 'https:'].includes(url.protocol) || url.origin !== origin || url.username || url.password) {
+      fail('Only credential-free URLs on the shared origin are allowed.');
+    }
+    return url.href;
+  };
+  const targetChecks = (element, name) => {
+    if (!visible(element) || !safeControl(element) || element.matches(':disabled, [aria-disabled="true"]')) fail('Control is hidden, private or disabled.');
+    const rect = element.getBoundingClientRect();
+    const x = Math.max(0, rect.left) + (Math.min(innerWidth, rect.right) - Math.max(0, rect.left)) / 2;
+    const y = Math.max(0, rect.top) + (Math.min(innerHeight, rect.bottom) - Math.max(0, rect.top)) / 2;
+    const hit = document.elementFromPoint(x, y);
+    if (!hit || (hit !== element && !element.contains(hit))) fail('Control is covered by another element.');
+    if (name === 'browser_type') {
+      if (!element.matches('input, textarea') || element.readOnly ||
+          (element instanceof HTMLInputElement && !['text', 'search', 'url'].includes(element.type))) {
+        fail('Only non-private text, search, URL inputs or textareas can be typed into.');
+      }
+      const autocomplete = (element.getAttribute('autocomplete') || '').toLowerCase();
+      if (autocomplete && !['on', 'off'].includes(autocomplete)) fail('Personal or specialized autocomplete fields are not supported.');
+    }
+    const link = element.closest('a[href]');
+    if (link) {
+      checkedUrl(link.href);
+      if (link.hasAttribute('download') || (link.target && link.target !== '_self')) fail('Downloads and new-window links are not allowed.');
+    }
+    const form = element.form || element.closest('form');
+    if (form) {
+      checkedUrl(form.action || location.href);
+      if (form.target && form.target !== '_self') fail('New-window forms are not allowed.');
+      if (element.hasAttribute('formaction')) checkedUrl(element.formAction);
+      if (element.hasAttribute('formtarget') && element.formTarget !== '_self') fail('New-window forms are not allowed.');
+      if (name === 'browser_click' && [...form.elements].some(field =>
+          !safeControl(field) || field.matches('input[type="password"], input[type="file"], input[type="hidden"]'))) {
+        fail('Actions on forms containing private or hidden fields are not allowed.');
+      }
+    }
+    const fields = [element, ...element.querySelectorAll('input, textarea, select')];
+    if (element instanceof HTMLLabelElement && element.control) fields.push(element.control);
+    for (const field of fields) {
+      if (!safeControl(field) || field.matches('input[type="file"], input[type="password"], input[type="hidden"]')) {
+        fail('Private fields are not allowed.');
+      }
+    }
+  };
+  const signature = element => element ? JSON.stringify({
+    tag: element.tagName, attributes: attributes(element), label: label(element),
+    rect: [...['x', 'y', 'width', 'height'].map(key => element.getBoundingClientRect()[key])],
+    href: element.closest('a[href]')?.href || '', form: element.form?.action || '',
+    // Compare locally only; never include existing field values in results.
+    value: element.matches('input, textarea') ? element.value : null,
+  }) : '';
+  const clearPlan = () => {
+    const plan = globalThis[stateKey];
+    if (plan) { plan.observer.disconnect(); clearTimeout(plan.timer); }
+    delete globalThis[stateKey];
+  };
+
+  if (request.phase === 'cancel') { clearPlan(); return { text: 'Approval cleared.' }; }
+  if (request.name === 'browser_snapshot') {
+    const lines = [`Site: ${origin}`, 'Visible page text (values and sensitive patterns omitted):'];
+    let length = lines[0].length + lines[1].length + 2;
+    const add = text => {
+      if (!text || length >= 11800) return;
+      const part = text.slice(0, 11800 - length);
+      lines.push(part);
+      length += part.length + 1;
+    };
+    const excluded = 'script, style, noscript, input, textarea, select, option, [contenteditable], pre, code';
+    const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+    let node;
+    let visited = 0;
+    while ((node = walker.nextNode()) && visited++ < 20000 && length < 7800) {
+      const parent = node.parentElement;
+      if (!parent || parent.closest(excluded) || !visible(parent) || isPrivate(parent)) continue;
+      const text = clean(node.textContent);
+      if (!text || privateWords.test(text)) continue;
+      add(redact(text).slice(0, 500));
+    }
+    add('\nVisible controls (CSS selectors; no field values):');
+    for (const element of document.querySelectorAll('a, button, input, textarea, select, [role="button"]')) {
+      if (length >= 11800) break;
+      if (!visible(element) || !safeControl(element) || element.matches('input[type="password"], input[type="file"], input[type="hidden"]')) continue;
+      const selector = selectorFor(element);
+      if (!selector || selector.length > 1000) continue;
+      add(`${element.localName}${element instanceof HTMLInputElement ? ':' + element.type : ''} | ${redact(label(element)) || '(unlabelled)'} | selector: ${selector}`);
+    }
+    return { text: lines.join('\n').slice(0, 12000) };
+  }
+  if (request.name === 'browser_scroll') {
+    window.scrollBy({ top: request.args.delta_y, left: 0, behavior: 'instant' });
+    return { text: `Scrolled by ${request.args.delta_y} CSS pixels.` };
+  }
+  if (request.phase === 'prepare') {
+    clearPlan();
+    const element = request.name === 'browser_navigate' ? null : resolveTarget(request.args);
+    if (element) targetChecks(element, request.name);
+    const url = request.name === 'browser_navigate' ? checkedUrl(request.args.url) : null;
+    const plan = {
+      nonce: request.nonce, name: request.name, element, url, href: location.href,
+      signature: signature(element), viewport: [scrollX, scrollY, innerWidth, innerHeight].join(','),
+      changed: false, expires: Date.now() + 25000,
+      observer: new MutationObserver(() => { plan.changed = true; }),
+    };
+    plan.observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    globalThis[stateKey] = plan;
+    plan.timer = setTimeout(clearPlan, 25000);
+    return { text: 'Prepared.', expires: plan.expires, target: element ? redact(label(element)) || element.localName : url, selector: element ? selectorFor(element) : '' };
+  }
+  if (request.phase === 'execute') {
+    const plan = globalThis[stateKey];
+    if (!plan || plan.nonce !== request.nonce || plan.name !== request.name) fail('Prepared action is no longer available.');
+    const changed = plan.changed || plan.observer.takeRecords().length > 0;
+    clearPlan();
+    if (Date.now() >= plan.expires || changed || location.href !== plan.href ||
+        [scrollX, scrollY, innerWidth, innerHeight].join(',') !== plan.viewport || signature(plan.element) !== plan.signature) {
+      fail('Page or target changed, or approval expired. Request a fresh action.');
+    }
+    if (request.name === 'browser_navigate') {
+      if (checkedUrl(request.args.url) !== plan.url) fail('Navigation target changed.');
+      // Navigate in this document after the final origin and approval checks.
+      location.assign(plan.url);
+      return { text: 'Same-origin navigation requested.' };
+    }
+    targetChecks(plan.element, request.name);
+    if (request.name === 'browser_click') {
+      plan.element.click();
+      return { text: 'Click dispatched once; page outcome is not confirmed.' };
+    }
+    if (request.name === 'browser_type') {
+      const element = plan.element;
+      const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      element.focus();
+      Object.getOwnPropertyDescriptor(prototype, 'value').set.call(element, request.args.value);
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+      if (request.args.press_enter) {
+        // Synthetic Enter is untrusted. Do not turn it into an implicit form submit.
+        element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+        element.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true }));
+      }
+      return { text: request.args.press_enter ? 'Text set once; synthetic Enter dispatched. Native submission is not guaranteed.' : 'Text set once; input and change events dispatched.' };
+    }
+  }
+  fail('Action is not implemented in the page bridge.');
+  }
+  try { return execute(); }
+  catch (error) { return { error: error.message || 'Page action failed.' }; }
+}

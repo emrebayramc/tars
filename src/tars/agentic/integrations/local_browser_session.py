@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from tars.agentic.integrations.cdp_client import CDPClient, CDPError
+from tars.agentic.integrations.chrome_extension import ChromeExtensionBridge
 
 _log = logging.getLogger("tars.agentic.integrations.local_browser_session")
 
@@ -187,10 +188,14 @@ class BrowserSession:
     profile_dir: str | None = None
     active_tab_id: str | None = None
     client: CDPClient | None = None
+    extension: ChromeExtensionBridge | None = None
     retired: bool = False
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def close(self) -> None:
+        extension, self.extension = self.extension, None
+        if extension is not None:
+            extension.close()
         client = self.client
         self.client = None
         self.active_tab_id = None
@@ -218,6 +223,8 @@ class BrowserSession:
         self.page_direct = False
 
     def is_alive(self) -> bool:
+        if self.source == "extension":
+            return self.extension is not None and not self.extension.ended
         if self.process is not None and self.process.poll() is not None:
             return False
         return self.client is not None and not self.client.closed
@@ -357,6 +364,19 @@ class BrowserSession:
         user_data_dir: str | None = None,
         cdp_endpoint: str | None = None,
     ) -> list[dict[str, Any]]:
+        if source == "extension":
+            if user_data_dir or cdp_endpoint:
+                raise CDPError("source='extension' accepts no profile or CDP endpoint.")
+            if self.source == "extension" and self.extension is not None:
+                self.extension.status()
+                if not self.extension.ended:
+                    return []
+            self.close()
+            self.extension = ChromeExtensionBridge()
+            self.source = "extension"
+            return []
+        if self.source == "extension" and source in {"workspace", "chrome", "cdp"}:
+            self.close()
         if source == "workspace":
             if self.source == "workspace" and self.is_alive() and self.client is not None:
                 targets = _list_targets_over_cdp(self.client, page_direct=False)
@@ -491,6 +511,9 @@ def close_browser_session(session_id: str) -> None:
         if sess is not None:
             sess.retired = True
     if sess is not None:
+        # Wake an in-flight extension action before waiting for serial dispatch.
+        if sess.extension is not None:
+            sess.extension.close()
         with sess.lock:
             sess.close()
 
@@ -502,6 +525,8 @@ def close_all_browser_sessions() -> None:
             sess.retired = True
         _SESSIONS.clear()
     for sess in sessions:
+        if sess.extension is not None:
+            sess.extension.close()
         with sess.lock:
             sess.close()
 

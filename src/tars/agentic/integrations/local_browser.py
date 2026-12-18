@@ -339,7 +339,7 @@ def execute_local_browser_tool(
     state: dict[str, Any] | None,
     call_id: str,
 ) -> str:
-    """Execute a browser_* tool locally via headless Chromium/CDP."""
+    """Execute serial browser tools via CDP or the explicitly paired extension."""
     try:
         session = session_for_state(state)
     except CDPError as exc:
@@ -350,15 +350,25 @@ def execute_local_browser_tool(
         try:
             if name == "browser_connect":
                 source = str(args.get("source") or "workspace").strip().lower()
+                if source == "extension" and not ((state or {}).get("session_id") or (state or {}).get("id")):
+                    raise CDPError("Extension pairing requires a TARS session.")
                 targets = session.connect(
                     source=source,
                     user_data_dir=args.get("user_data_dir"),
                     cdp_endpoint=args.get("cdp_endpoint"),
                 )
+                if source == "extension" and session.extension is not None:
+                    return session.extension.status()
                 return (
                     f"Connected to {source} browser.\n"
                     f"{format_tabs(targets, session.active_tab_id)}"
                 )
+
+            # Intercept before any CDP endpoint switch or browser fallback.
+            if session.source == "extension":
+                if session.extension is None:
+                    raise CDPError("Extension sharing ended; explicitly connect source='extension' again.")
+                return session.extension.dispatch(name, args)
 
             if name == "browser_tabs":
                 targets = session.list_targets()

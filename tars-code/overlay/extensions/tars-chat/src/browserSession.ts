@@ -2,8 +2,13 @@ import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import type { ChromeTabConnection } from "./chromeTabConnection";
+import type { ExtensionBrowserBridge } from "./extensionBrowserBridge";
 
 export interface BrowserState {
+  sessionId?: string;
+  extension?: ExtensionBrowserBridge;
+  extensionSelected?: boolean;
+  extensionGeneration: number;
   connectionMarker?: string;
   workspaceSelected?: boolean;
   chrome?: ChromeTabConnection;
@@ -33,6 +38,8 @@ export function browserState(workspaceDir: string, sessionId?: string): BrowserS
         `${crypto.createHash("sha256").update(sessionId).digest("hex")}.source`)
       : undefined;
     state = {
+      sessionId,
+      extensionGeneration: 0,
       connectionMarker,
       requiresReconnect: connectionMarker ? fs.existsSync(connectionMarker) : false,
       attachedPages: new WeakSet(),
@@ -45,13 +52,13 @@ export function browserState(workspaceDir: string, sessionId?: string): BrowserS
   return state;
 }
 
-export function recordBrowserSource(state: BrowserState, source: "chrome" | "workspace"): void {
+export function recordBrowserSource(state: BrowserState, source: "chrome" | "workspace" | "extension"): void {
   if (!state.connectionMarker) return;
   if (source === "workspace") {
     fs.rmSync(state.connectionMarker, { force: true });
   } else {
     fs.mkdirSync(path.dirname(state.connectionMarker), { recursive: true });
-    fs.writeFileSync(state.connectionMarker, "chrome\n");
+    fs.writeFileSync(state.connectionMarker, `${source}\n`);
   }
 }
 
@@ -85,7 +92,17 @@ export function workspaceContext(workspaceDir: string) {
   return pending;
 }
 
+export function closeExtensionBrowserSessions(sessionId?: string): void {
+  for (const state of sessions.values()) {
+    if (sessionId !== undefined && state.sessionId !== sessionId) continue;
+    state.extensionGeneration++;
+    state.extension?.close("The editor browser session stopped. Reconnect explicitly; no action was retried.");
+    if (state.extensionSelected) state.requiresReconnect = true;
+  }
+}
+
 export function closeAllBrowserSessions(): void {
+  closeExtensionBrowserSessions();
   for (const state of sessions.values()) {
     state.chrome?.close();
     void state.cdpBrowser?.close?.().catch(() => undefined);

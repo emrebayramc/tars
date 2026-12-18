@@ -113,6 +113,14 @@ exist on the backend's machine, because that is where the tools run.
 
 `tars-doctor` checks your setup without printing secrets.
 
+## TARS for Chrome
+
+[Install the Chrome extension](chrome-extension/README.md) to share one tab
+with a terminal or desktop session without enabling remote debugging. Ask
+TARS for a Chrome extension pairing code, open the panel on the intended
+page, then choose **Share this tab**. Review clicks, typing and navigation
+in Chrome. Visible text is shared with the session and its model provider.
+
 ## Running modes
 
 | Mode | Command | Notes |

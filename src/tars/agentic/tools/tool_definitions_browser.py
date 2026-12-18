@@ -30,17 +30,17 @@ def _browser_tool(
 BROWSER_TOOL_DEFINITIONS = [
     _browser_tool(
         "browser_connect",
-        "Choose a browser before navigation. For account-specific work, connect to signed-in Chrome first; "
-        "use workspace for isolated browsing. "
-        "Chrome requires remote debugging enabled at chrome://inspect/#remote-debugging. "
-        "Lists tabs; wait for the result before another browser call. After Chrome is selected, do not "
-        "request a workspace switch unless the user wants another profile.",
+        "Choose a browser first and wait for the result. For TARS for Chrome use extension: "
+        "give the user the 2-minute code to Share this tab, then wait for them. Only tab shared, "
+        "tabs/select/snapshot/scroll and confirmed click/type/same-origin navigation; no wait_for_url. "
+        "Use exactly one selector or text. Never retry unknown outcomes or switch profiles unasked. "
+        "The separate chrome source requires remote debugging. Use workspace for isolation.",
         {
             "source": {
                 "type": "string",
-                "enum": ["chrome", "cdp", "workspace"],
+                "enum": ["chrome", "cdp", "workspace", "extension"],
                 "description": "chrome uses opted-in local Chrome; cdp uses an explicit endpoint; "
-                "workspace uses the isolated browser.",
+                "workspace uses the isolated browser; extension pairs one explicitly user-shared tab.",
             },
             "user_data_dir": {
                 "type": "string",
@@ -57,19 +57,20 @@ BROWSER_TOOL_DEFINITIONS = [
     _browser_tool(
         "browser_tabs",
         "List open tabs and their IDs for this connection; never changes the selected tab. "
-        "If accounts are ambiguous, ask the user which tab to use.",
+        "If accounts are ambiguous, ask the user which tab to use. Extension exposes only ID shared.",
         {},
     ),
     _browser_tool(
         "browser_select_tab",
         "Select one tab ID returned by browser_connect or browser_tabs. "
-        "Wait for confirmation before another browser call.",
+        "Wait for confirmation before another browser call. Extension accepts only ID shared.",
         {"tab_id": {"type": "string", "description": "Exact tab handle returned by the current browser inventory."}},
         ["tab_id"],
     ),
     _browser_tool(
         "browser_navigate",
-        "Open a URL in the selected browser tab. Choose a browser source first; navigation never selects a profile.",
+        "Open a URL in the selected browser tab. Choose a browser source first; navigation never selects a profile. "
+        "Extension requires the exact shared origin, no CDP endpoint, and user confirmation within 25s.",
         {
             "url": {"type": "string", "description": "URL to visit"},
             "cdp_endpoint": {

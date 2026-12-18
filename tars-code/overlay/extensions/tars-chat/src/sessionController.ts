@@ -5,6 +5,7 @@ import { createLatestRequestCoordinator } from "./latestRequestCoordinator";
 import { loadSessionHistoryCache, reconcileHistoryPayload, saveSessionHistoryCache } from "./sessionHistoryCache";
 import { markWatchTerminalsDeliveredFromHistory, type SurfaceState } from "./watchState";
 import { backendScopeId } from "./backendSessionScope";
+import { closeExtensionBrowserSessions } from "./browserSession";
 
 export interface SessionControllerOptions {
   stopWatchStream: (webview?: vscode.Webview) => void;
@@ -398,6 +399,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
     }
+    closeExtensionBrowserSessions(sessionId);
     opts.setLastKnownSessions(
       opts.getLastKnownSessions().filter(session => session.id !== sessionId),
     );
