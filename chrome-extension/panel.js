@@ -3,11 +3,15 @@ import { parsePairing } from './protocol.js';
 import { SharingSession, currentShareableTab } from './session.js';
 import { ManagedSession } from './managed.js';
 import { managedOrigins, hostPatterns } from './origins.js';
+import { DeviceConnection } from './device.js';
 
 const $ = id => document.getElementById(id);
 let session = null;
 let approval = null;
 let busy = false;
+let ready = false;
+let closing = false;
+let device = null;
 const status = text => { $('status').textContent = text; };
 
 function settleApproval(allowed) {
@@ -64,8 +68,12 @@ function approve(command, prepared, signal) {
 }
 
 const channel = new PanelChannel(() => {
+  device?.dispose();
   if (session) void session.stop('Sharing ended: extension connection closed.');
-  else { $('share').disabled = true; status('Extension connection closed. Reopen this panel.'); }
+  $('connect').disabled = true;
+  $('resume').disabled = true;
+  $('share').disabled = true;
+  status('Extension connection closed. Reopen this panel to reconnect.');
 });
 
 const view = {
@@ -90,64 +98,121 @@ const view = {
     busy = false;
     $('pair-form').hidden = false;
     $('pairing').value = '';
-    $('allow-fills').checked = false;
-    $('stop').hidden = true;
     $('stop').disabled = false;
-    $('share').disabled = channel.closed;
+    $('share').disabled = channel.closed || !ready;
     status(reason);
+    device?.render();
   },
 };
 
+device = new DeviceConnection({
+  active: () => Boolean(session) || busy || channel.closed,
+  disconnect: async () => {
+    if (!session) return '';
+    await session.stop('Connection stopped.');
+    return $('status').textContent;
+  },
+  forgot: () => { $('origins').value = ''; $('allow-fills').checked = false; },
+  device(record, pending, message) {
+    const enabled = record?.enabled === true;
+    $('connect').disabled = !ready || channel.closed || pending || enabled || Boolean(session);
+    $('resume').hidden = !record || enabled;
+    $('resume').disabled = !ready || channel.closed || pending || Boolean(session);
+    $('forget').hidden = !record;
+    $('forget').disabled = !ready || device.forgetting;
+    $('stop').hidden = !enabled && !session && !pending;
+    $('origins').disabled = enabled || pending || Boolean(session);
+    $('allow-fills').disabled = enabled || pending || Boolean(session);
+    $('share').disabled = !ready || channel.closed || pending || busy || Boolean(session);
+    if (record) {
+      $('origins').value = record.origins.join('\n');
+      $('allow-fills').checked = record.allowFills;
+      if (!session) $('site').textContent = `${enabled ? 'Reconnect enabled' : 'Reconnect stopped'}\n${record.origins.join('\n')}`;
+    } else if (!session) {
+      $('site').textContent = 'No device connected';
+    }
+    if (message) status(message);
+  },
+  async pair(record, pairing, current) {
+    const window = await chrome.windows.getCurrent();
+    if (!current() || channel.closed || session || closing) return;
+    if (!Number.isInteger(window.id) || window.incognito || window.type !== 'normal') {
+      throw new Error('Use a normal, non-incognito Chrome window.');
+    }
+    const connecting = new ManagedSession(window.id, record.origins, record.allowFills, pairing, channel, view);
+    session = connecting;
+    pairing.code = null;
+    $('stop').hidden = false;
+    device.render();
+    status('Connecting privately to your TARS session…');
+    await connecting.start();
+    if (current() && connecting.stopped) {
+      throw new Error('Private pairing failed. Reconnect remains enabled; waiting for a fresh pending TARS session.');
+    }
+  },
+});
+
+const report = operation => { void operation.catch(error => status(error.message || 'Connection failed.')); };
+$('connect-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (!ready || device.busy || device.record?.enabled || session || channel.closed) return;
+  try {
+    const origins = managedOrigins($('origins').value);
+    const allowFills = $('allow-fills').checked;
+    // The only site-grant request is made directly in this human gesture.
+    const permissionRequest = chrome.permissions.request({ origins: hostPatterns(origins) });
+    report(device.connect(origins, allowFills, permissionRequest));
+  } catch (error) { status(error.message); }
+});
+$('resume').addEventListener('click', () => report(device.resume()));
+$('forget').addEventListener('click', () => report(device.forget()));
+$('stop').addEventListener('click', () => report(device.stop()));
+
 $('pair-form').addEventListener('submit', async event => {
   event.preventDefault();
-  if (busy || session) return;
+  if (!ready || busy || session || device.busy || channel.closed) return;
   busy = true;
   $('share').disabled = true;
+  let pairing;
   try {
-    const pairing = parsePairing($('pairing').value);
+    pairing = parsePairing($('pairing').value);
     $('pairing').value = '';
-    if ($('managed-mode').checked) {
-      const origins = managedOrigins($('origins').value);
-      const allowFills = $('allow-fills').checked;
-      // Call directly during the submit gesture, before any asynchronous work.
-      const granted = await chrome.permissions.request({ origins: hostPatterns(origins) });
-      if (!granted) throw new Error('Approved site permissions were not granted.');
-      const window = await chrome.windows.getCurrent();
-      if (!Number.isInteger(window.id) || window.incognito || window.type !== 'normal') {
-        throw new Error('Use a normal, non-incognito Chrome window.');
-      }
-      session = new ManagedSession(window.id, origins, allowFills, pairing, channel, view);
-    } else {
-      const tab = await currentShareableTab();
-      session = new SharingSession(tab, pairing, channel, view);
-    }
+    // Manual legacy sharing explicitly disables automatic managed reconnect.
+    const stopping = device.stop();
+    const epoch = device.epoch;
+    await stopping;
+    if (closing || channel.closed || epoch !== device.epoch) return;
+    busy = true;
+    const tab = await currentShareableTab();
+    if (closing || channel.closed || epoch !== device.epoch) return;
+    session = new SharingSession(tab, pairing, channel, view);
     pairing.code = null;
     $('pair-form').hidden = true;
     $('stop').hidden = false;
-    $('site').textContent = session.managed ? session.origins.join('\n') : session.origin;
     status('Pairing with your local server…');
     await session.start();
   } catch (error) {
-    $('pairing').value = '';
     if (session) await session.stop(error.message);
-    else {
-      busy = false;
-      $('share').disabled = channel.closed;
-      status(error.message || 'Could not start sharing.');
-    }
+    else status(error.message || 'Could not start sharing.');
+  } finally {
+    if (pairing) pairing.code = null;
+    $('pairing').value = '';
+    busy = false;
+    device.render();
   }
 });
-$('managed-mode').addEventListener('change', () => {
-  const managed = $('managed-mode').checked;
-  $('managed-options').hidden = !managed;
-  $('origins').required = managed;
-  $('share').textContent = managed ? 'Connect approved sites' : 'Share this tab';
-});
-$('stop').addEventListener('click', () => { if (session) void session.stop(); });
+report(channel.request('device-claim').then(() => device.load()).then(() => {
+  if (closing || channel.closed) return;
+  ready = true;
+  device.render('Ready. Connect this Mac once, or wait for a TARS session if reconnect is enabled.');
+}));
 $('allow').addEventListener('click', () => settleApproval(true));
 $('decline').addEventListener('click', () => settleApproval(false));
 window.addEventListener('pagehide', () => {
+  closing = true;
+  device.dispose();
   settleApproval(false);
-  if (session) { session.controller.abort(); channel.port.disconnect(); }
+  if (session) session.controller.abort();
+  channel.port.disconnect();
   $('pairing').value = '';
 });

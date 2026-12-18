@@ -1,11 +1,138 @@
 # TARS for Chrome
 
-Share a single tab, or opt in to scoped TARS-created tabs, with a TARS terminal
-or desktop session. No remote debugging, credential access or arbitrary script
-commands. Managed mode requests optional site permissions only for human-entered
-HTTPS origins; legacy sharing keeps using `activeTab`.
+Connect to TARS on this Mac once, then let new TARS terminal or Desktop sessions
+connect privately to scoped TARS-created tabs. Manual single-tab pairing remains
+available as a secondary option. No remote debugging, credential access or arbitrary
+script commands. Site permissions are requested only for human-entered HTTPS origins.
 
-## Install
+## One-time Mac connection (0.3.0)
+
+Install the extension in Chrome 116+ (load `chrome-extension/` unpacked from
+`chrome://extensions`, or use the distributed extension) and install the separate
+TARS Mac native messaging host **`com.tars.chrome`**. Its Chrome native-host manifest
+must allow this extension’s actual ID. The host lives in `src/tars/chrome_native/`;
+this extension folder does not install it. Use the Python environment with this TARS
+source installed, and load the same resolved unpacked folder in Chrome:
+
+```sh
+python -B -m tars.chrome_native.install --extension-dir /absolute/path/to/tars/chrome-extension --enable
+```
+
+For a store/keyed extension, use `--extension-id <actual-public-extension-id>` instead.
+Moving an unkeyed unpacked folder changes its ID. Installation is per-user, without
+`sudo`: it writes `~/.tars/chrome-native/native-host` (`0700`) and
+`~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.tars.chrome.json`
+(`0600`) allowing exactly that extension ID. Retain the installing Python interpreter
+and source paths. This is a source installer, not a signed app/PKG distribution.
+
+**`--enable`** explicitly persists native pairing opt-in after successful host
+installation as `~/.tars/chrome-native/enabled-v1` (`0600`, exactly seven bytes:
+`native` followed by a newline). Existing markers must already have safe ownership,
+permissions and exact contents; they are not overwritten or repaired. Omit the flag
+to install without creating opt-in; this does not remove an existing marker.
+Installation and owner opt-in are separate from device/site pairing consent.
+Restart the local backend or Desktop after setup. Explicit process launch with
+`TARS_CHROME_PAIRING_UI=native` remains an alternative to the marker.
+For terminal streaming, set this on the backend, not the streaming client:
+
+```sh
+TARS_CHROME_PAIRING_UI=native tars serve
+# In another terminal, using that same backend:
+tars text --stream
+```
+
+Restart the existing backend with the setting; preserve its configured port, URL
+and session rather than starting a competing backend. Persistent opt-in is admitted
+by Python only for an established loopback-only, single-user Mac backend; it does
+not activate on shared/multi-user or publicly bound servers or an unbound in-process
+client. Explicit process settings override the marker, including manual UI modes.
+Use explicit native mode only for a trusted local single-user owner. Desktop reads
+local process state or the private marker only on a local Mac Desktop extension host,
+not remote/web hosts or workspace settings. Launch/restart Desktop with the environment
+setting if using that alternative. No path switches the active backend/browser source.
+Without the host, Connect shows an actionable error; there is no code-printing fallback.
+
+1. Open the TARS side panel. Type 1–8 exact canonical default-port HTTPS origins.
+   Optionally consent to ordinary labelled fills; the warning explains autosave risks.
+2. Click **Connect to TARS on this Mac**. Grant those sites in Chrome, then confirm
+   the device and scope in the native Mac dialog. It shows the extension ID, sites
+   and fill consent; Cancel is the default. No user-entered pairing code is needed.
+   A remembered grant covering the requested sites/fill scope needs no new dialog.
+   Expanding it requires confirmation and replaces it with exactly the displayed scope.
+3. Request an extension browser connection from a TARS session on this Mac. While
+   the panel is open, it polls for a pending session and performs managed `/pair`
+   privately. Routine operations use the existing scoped managed contract below.
+4. Leave the panel open for automation. Closing it ends the live connection, not
+   the saved reconnect preference. Reopening, including after Chrome restart,
+   resumes polling if enabled. Nothing runs or opens the panel while it is closed.
+
+**Stop connection and reconnect** disables reconnect durably and aborts the live
+session. **Resume** reuses only saved consent/sites and never grants permissions or
+requests native confirmation. To change sites/fill consent or restore permissions,
+Stop and explicitly Connect again. **Forget device** disables reconnect, stops the
+session, asks the host to remove the grant, then removes local device settings.
+If Forget fails, the identity remains with reconnect disabled so you can retry.
+Chrome site permissions remain until removed in extension settings.
+
+Only a random 64-character lowercase hexadecimal device ID, exact origins, fill
+consent, consent flag and enabled preference are saved in `chrome.storage.local`;
+access is restricted to trusted extension contexts before reading/writing. No codes,
+tokens, tab IDs or handles are saved. Every new connection starts with zero tabs;
+previously created tabs become ordinary tabs and are never reclaimed. Site permissions
+are checked before every pending-session poll and again before pairing. Permission
+loss never causes a grant request. Native polling is sequential, normally every
+3 seconds, backing off to 30 seconds after errors; it skips existing live sessions.
+Permission loss ends a live managed session and prevents pairing without prompting;
+restore grants only through explicit Connect, not Resume or background polling.
+Late replies after Stop/Forget/panel closure cannot pair. Forget waits behind any
+already-dispatched native Connect; Stop persists without waiting for that native call.
+Unknown browser write outcomes remain unreplayed even when a fresh session connects.
+Only one TARS side panel per profile owns device enrollment/polling at a time; close
+that panel before opening a connection in another window.
+
+### Local trust and helper storage
+
+The helper processes one bounded native message and exits; it is not a daemon. It
+never starts/discovers a backend, scans ports, opens the panel, grants site permissions
+or executes browser actions. It accepts scoped Poll only under a remembered grant,
+then checks the private same-user pending socket and Darwin peer identity. No pending
+session means no code; multiple pending sockets or stale/unsafe sockets fail closed
+rather than selecting a session. Resolve competing pending requests in the local app.
+Each TARS session still needs an explicit authorized extension connection request.
+
+Under `~/.tars/chrome-native/` (`0700`), the helper stores
+`grant-<sha256(extensionId + NUL + deviceId)>.json` (`0600`) with version, exact sites
+and fill consent, plus an empty `consent.lock` (`0600`). It does not store raw device
+IDs, pairing codes or channel tokens. Owners publish random `pending-*.sock` sockets
+only while pairing is pending; the socket name contains no code. Existing ownership,
+permissions and symlinks are checked, not silently repaired. Trust is the local OS
+user: this is not isolation from malicious software already running as that user.
+Native confirmation metadata travels on stdin, not in process arguments.
+
+The marker, remembered device grant and Chrome site permissions are separate controls.
+Removing `enabled-v1` prevents future marker-based owner activation, not an already
+running connection or explicit `TARS_CHROME_PAIRING_UI=native` override. Stop/Forget
+in Chrome handles the live session/reconnect preference; remove Chrome site grants
+separately. Uninstalling the extension does not itself erase helper grant files or
+TARS/provider records.
+
+### Native host contract
+
+The trusted panel calls `chrome.runtime.sendNativeMessage("com.tars.chrome", request)`:
+
+- `{action:"connect", deviceId, origins, allowFills}` enrolls or explicitly confirms.
+- `{action:"poll", deviceId, origins, allowFills}` returns `{ok:true, pairingCode?}`;
+  the host supplies a code only for a pending session covered by the device grant.
+- `{action:"forget", deviceId}` removes the grant.
+
+Connect/Forget return `{ok:true}`; failures return `{ok:false,error:string}`.
+The host must enforce grants and make Poll noninteractive; automatic paths never
+call Connect. Raw host replies/errors are not shown or logged. `pairingCode` stays
+only in memory, is parsed with the existing version protocol and used for the existing
+managed handshake requiring `managed:true`; it is never printed, logged or persisted.
+No new browser command or HTTP endpoint is introduced.
+
+## Manual single-tab install and pairing (secondary)
 
 1. Use a version of TARS that offers `browser_connect(source="extension")`.
    Restart the local backend after updating. For the terminal, run `tars serve`
@@ -23,12 +150,15 @@ HTTPS origins; legacy sharing keeps using `activeTab`.
    and choose **Share this tab**. A code works once and expires two minutes
    after the pairing request. Only enter codes from a TARS session you started.
 5. Return to that session and ask, for example, *Read the shared tab and
-   tell me which lots need review.* Leave the panel open. Use **Stop connection**
-   to end the connection.
+   tell me which lots need review.* Leave the panel open. Use **Stop connection and reconnect**
+   to end the connection and disable reconnect. Manual pairing itself disables
+   automatic managed reconnect; it does not erase remembered grants or site permissions.
 
 ## Private pairing UI
 
-For **TARS Desktop**, use a local desktop extension host on Chrome's computer.
+For **manual TARS Desktop pairing**, use a local desktop extension host on Chrome's
+computer and a non-native launch setting (for example `TARS_CHROME_PAIRING_UI=mac-dialog`)
+to override persistent native opt-in.
 The authorized connection request opens a host-native **TARS private Chrome
 pairing** modal, outside chat. After entering the code in Chrome, click **Done**;
 **Cancel pairing** (or dismissing the modal before pairing) stops the listener.
@@ -72,14 +202,14 @@ ports 8787 or 8791. Keep browser work in the same client/session that paired it.
 
 ## Managed mode
 
-Use a connection owner (Python or Desktop) supporting the managed pairing contract
-below. In the panel select **Manage TARS-created tabs**, type 1–8 distinct canonical
-HTTPS origins, one per line (for example `https://example.com`, with no trailing
-slash, path, wildcard, credentials or explicit port). Click **Connect approved
-sites** to grant Chrome optional permissions during that gesture. There are no
-suggested or automatically collected sites. The ongoing panel displays the exact
-approved sites and **Stop connection**. Site grants may persist in Chrome settings;
-stopping always discards the connection's handles and consent, not existing tabs.
+Use a native-enabled connection owner (Python or Desktop) supporting the managed
+pairing contract below. The current panel's primary Mac connection flow accepts
+1–8 distinct canonical HTTPS origins,
+one per line (for example `https://example.com`, with no trailing slash, path,
+wildcard, credentials or explicit port). Optional Chrome site permissions are granted
+only in the explicit Connect gesture. There are no suggested or automatically collected
+sites. The panel displays the exact saved sites and Stop. Stopping discards live handles,
+not tabs; consent persists only for explicit Resume or enabled reconnect.
 
 The session initially has **zero tabs**. TARS can open and select only its own
 directly created tabs. Ordinary tabs, site popups, moved and replacement tabs are
@@ -115,7 +245,10 @@ contains `optional_host_permissions: ["https://*/*"]` to permit site-specific ru
 requests, not a mandatory all-sites grant. No cookies, debugger or broad `tabs`
 permission is added. Store listing and privacy disclosures must describe scoped
 automation, optional permissions and page data sent to TARS/model providers; Store
-approval is not guaranteed. All execution code is bundled, not downloaded.
+approval is not guaranteed. The listing/privacy policy must also disclose locally
+stored device consent and the separately installed Mac native host, justify `storage`
+and `nativeMessaging`, and explain Stop versus closing the panel. All execution code
+is bundled, not downloaded.
 
 ## Legacy boundaries
 
@@ -126,8 +259,9 @@ resolved action for **Allow once** or **Decline**. Approval expires after
 pages can reject an action even if they look unchanged. A website can still
 redirect or open a new window; no new tab or origin is shared automatically.
 
-The extension uses `activeTab`, `scripting`, `sidePanel` and a loopback host
-permission. It does not request cookies, debugger, downloads, screenshots or
+The extension uses `activeTab`, `scripting`, `sidePanel`, `storage`, `nativeMessaging`
+and a loopback host permission. Storage/native messaging support the local device
+connection, not website credential access. It does not request cookies, debugger, downloads, screenshots or
 access to every site. Passwords and other sensitive fields are not supported.
 Filtering is not a guarantee of privacy: visible text can reach your model
 provider and be saved in TARS history. Do not share confidential pages.

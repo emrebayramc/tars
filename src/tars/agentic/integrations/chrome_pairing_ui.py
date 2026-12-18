@@ -8,9 +8,13 @@ import sys
 import time
 
 from tars.agentic.integrations.cdp_client import CDPError
+from tars.agentic.integrations.chrome_pairing_config import configured_pairing_mode
 
 _INSTRUCTIONS = (
-    "Private Chrome pairing requires a local human UI. On the backend computer, "
+    "Private Chrome pairing requires a local human UI or native host. On this Mac, "
+    "enable the native host installer once for a trusted loopback-only single-user backend, "
+    "or opt in with TARS_CHROME_PAIRING_UI=native for code-free managed pairing; "
+    "otherwise "
     "set TARS_CHROME_PAIRING_UI=mac-dialog under the Mac graphical login and restart "
     "the backend; or set it to terminal for an unrecorded interactive backend terminal. "
     "Then explicitly request extension pairing and approve it if prompted. "
@@ -33,7 +37,9 @@ if (result.gaveUp) throw new Error('Pairing display expired');
 
 def pairing_ui_mode() -> str:
     """Reject unavailable/private-display configurations before starting a listener."""
-    mode = os.environ.get("TARS_CHROME_PAIRING_UI", "")
+    mode = configured_pairing_mode()
+    if mode == "native" and sys.platform == "darwin":
+        return mode
     if mode == "mac-dialog" and sys.platform == "darwin" and os.path.isfile("/usr/bin/osascript"):
         return mode
     if mode == "terminal" and sys.stdin.isatty() and sys.stdout.isatty():

@@ -2,6 +2,7 @@ import { post, requireEmpty } from './protocol.js';
 
 // The panel owns execution; this worker owns one ephemeral lease and teardown.
 let owner = null;
+let deviceOwner = null;
 
 async function configurePanel() {
   await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -38,7 +39,12 @@ chrome.runtime.onConnect.addListener(port => {
         reply(true);
         return;
       }
-      if (message.type === 'claim') {
+      if (message.type === 'device-claim') {
+        if (deviceOwner && deviceOwner !== port) {
+          throw new Error('Another TARS side panel owns this device. Close it, then reopen this panel.');
+        }
+        deviceOwner = port;
+      } else if (message.type === 'claim') {
         if (owner) throw new Error('Stop the existing sharing session first.');
         if (!(message.managed === true && message.tabId === null) && !Number.isInteger(message.tabId)) {
           throw new Error('Invalid tab.');
@@ -66,6 +72,7 @@ chrome.runtime.onConnect.addListener(port => {
     }
   });
   port.onDisconnect.addListener(() => {
+    if (deviceOwner === port) deviceOwner = null;
     void release(port).catch(() => { console.warn('TARS stopped locally; server stop was not confirmed.'); });
   });
 });

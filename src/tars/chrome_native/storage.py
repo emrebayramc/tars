@@ -1,0 +1,151 @@
+"""Same-user, no-symlink consent metadata; never persist device IDs or pairing codes."""
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import os
+import pwd
+import secrets
+import stat
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+from .protocol import MAX_MESSAGE, NativeError, decode, encode, scope
+
+_DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+_FILE_FLAGS = os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+
+
+def user_home() -> Path:
+    if os.getuid() != os.geteuid() or os.getgid() != os.getegid():
+        raise NativeError("Run as the local Mac user, without elevated privileges.")
+    return Path(pwd.getpwuid(os.getuid()).pw_dir)
+
+
+def open_directory(parent: int, name: str, mode: int, exact: bool) -> int:
+    try:
+        os.mkdir(name, mode, dir_fd=parent)
+    except FileExistsError:
+        # Existing directories are inspected, never chmodded or replaced.
+        pass
+    fd = os.open(name, _DIRECTORY_FLAGS, dir_fd=parent)
+    info = os.fstat(fd)
+    permissions = stat.S_IMODE(info.st_mode)
+    if info.st_uid != os.getuid() or (permissions != mode if exact else bool(permissions & 0o022)):
+        os.close(fd)
+        raise NativeError("Local TARS directory ownership or permissions are unsafe.")
+    return fd
+
+
+@contextmanager
+def private_directory() -> Iterator[tuple[Path, int]]:
+    home = user_home()
+    with_fd = os.open(home, _DIRECTORY_FLAGS)
+    parent = root = None
+    try:
+        if os.fstat(with_fd).st_uid != os.getuid():
+            raise NativeError("Local home ownership is unsafe.")
+        parent = open_directory(with_fd, ".tars", 0o700, False)
+        root = open_directory(parent, "chrome-native", 0o700, True)
+        yield home / ".tars" / "chrome-native", root
+    finally:
+        if root is not None:
+            os.close(root)
+        if parent is not None:
+            os.close(parent)
+        os.close(with_fd)
+
+
+def check_file(fd: int, mode: int = 0o600) -> None:
+    info = os.fstat(fd)
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != mode or info.st_nlink != 1):
+        raise NativeError("Local metadata ownership or permissions are unsafe.")
+
+
+def read_private(root: int, name: str) -> bytes | None:
+    try:
+        fd = os.open(name, os.O_RDONLY | _FILE_FLAGS, dir_fd=root)
+    except FileNotFoundError:
+        return None
+    try:
+        check_file(fd)
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            raw = stream.read(MAX_MESSAGE + 1)
+        if not raw or len(raw) > MAX_MESSAGE:
+            raise NativeError("Local metadata is invalid.")
+        return raw
+    finally:
+        os.close(fd)
+
+
+def write_private(root: int, name: str, raw: bytes, mode: int = 0o600) -> None:
+    """Atomic writes inside the already verified directory; caller owns the destination."""
+    temporary = ".write-" + secrets.token_hex(16)
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _FILE_FLAGS, mode, dir_fd=root)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "wb", closefd=False) as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(fd)
+        os.replace(temporary, name, src_dir_fd=root, dst_dir_fd=root)
+        os.fsync(root)
+    finally:
+        os.close(fd)
+        try:
+            os.unlink(temporary, dir_fd=root)
+        except FileNotFoundError:
+            # A successful replace already removed the temporary name.
+            pass
+
+
+@contextmanager
+def consent_lock(root: int) -> Iterator[None]:
+    fd = os.open("consent.lock", os.O_RDWR | os.O_CREAT | _FILE_FLAGS, 0o600, dir_fd=root)
+    try:
+        check_file(fd)
+        deadline = time.monotonic() + 3
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise NativeError("Local consent is busy; no connection was made.") from None
+                time.sleep(0.05)
+        yield
+    finally:
+        os.close(fd)
+
+
+def grant_name(extension: str, device: str) -> str:
+    digest = hashlib.sha256((extension + "\0" + device).encode("ascii")).hexdigest()
+    return "grant-" + digest + ".json"
+
+
+def read_grant(root: int, name: str) -> tuple[list[str], bool] | None:
+    raw = read_private(root, name)
+    if raw is None:
+        return None
+    value = decode(raw)
+    if (set(value) != {"version", "origins", "allowFills"}
+            or type(value["version"]) is not int or value["version"] != 1):
+        raise NativeError("Local consent metadata is invalid.")
+    return scope(value["origins"], value["allowFills"])
+
+
+def covers(grant: tuple[list[str], bool] | None, origins: list[str], fills: bool) -> bool:
+    return grant is not None and set(origins) <= set(grant[0]) and (not fills or grant[1])
+
+
+def save_grant(root: int, name: str, origins: list[str], fills: bool) -> None:
+    write_private(root, name, encode({"version": 1, "origins": origins, "allowFills": fills}))
+
+
+def forget_grant(root: int, name: str) -> None:
+    if read_private(root, name) is not None:
+        os.unlink(name, dir_fd=root)
+        os.fsync(root)

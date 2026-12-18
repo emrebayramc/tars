@@ -12,6 +12,10 @@ from tars.execution_policy import freeze_startup_policy
 
 freeze_startup_policy()
 
+from tars.agentic.integrations.chrome_pairing_config import freeze_pairing_configuration
+
+freeze_pairing_configuration()  # Capture before workspace-aware runtime imports.
+
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 
