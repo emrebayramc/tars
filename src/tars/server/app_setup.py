@@ -11,8 +11,14 @@ from tars.execution_policy import freeze_startup_policy
 
 freeze_startup_policy()
 
-from fastapi import FastAPI
+from tars.agentic.integrations.chrome_pairing_config import (
+    configure_backend_users,
+    freeze_pairing_configuration,
+)
 
+freeze_pairing_configuration()
+
+from fastapi import FastAPI
 from tars.channels.manager import ChannelManager
 from tars.hooks import load_plugins
 from tars.server import agent_turns as _agent_turns
@@ -74,6 +80,10 @@ def build_app(
         await channel_mgr.stop_all()
 
     auth_cfg = load_auth_config()
+    user_ids = set(auth_cfg.user_keys)
+    if auth_cfg.legacy_key or not user_ids:
+        user_ids.add(auth_cfg.default_user_id)
+    configure_backend_users(user_ids=user_ids)
     ctx.auth = auth_cfg
     ctx.workspace_store = ManagedWorkspaceStore(working_dir=working_dir)
     ctx.repository_preferences = RepositoryPreferencesStore(working_dir=working_dir)

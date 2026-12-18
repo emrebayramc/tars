@@ -40,8 +40,7 @@ Experimental:
 
 ## Quick start (from source)
 
-You need Python 3.11+, git, and a model API key. No other cloud account is
-needed. On Windows, follow the PowerShell steps in
+You need Python 3.11+, git, and a model API key. On Windows, follow the PowerShell steps in
 [local development](docs/local_development.md#windows) instead.
 
 ```bash
@@ -102,36 +101,58 @@ exist on the backend's machine, because that is where the tools run.
 
 ## TARS for Chrome
 
-[Install the Chrome extension](chrome-extension/README.md) to connect Chrome
-with a terminal or desktop session without enabling remote debugging. Request
-extension pairing in TARS and read the one-time code in its private local UI,
-not chat. Enter it in Chrome's panel. Legacy **Share this tab** remains supported:
-it shares only the intended active HTTP(S) tab and requires **Allow once** for
-clicks, typing and same-origin navigation.
+[TARS for Chrome 0.3.0](chrome-extension/README.md) connects Chrome to a local Mac
+terminal backend or Desktop extension host without remote debugging. Install the
+separate source native host `com.tars.chrome` for the extension's actual ID. The
+installer's `--enable` flag saves explicit user opt-in in
+`~/.tars/chrome-native/enabled-v1` after successful host installation. Without that
+flag, installation does not create opt-in or remove an existing marker. Explicit
+`TARS_CHROME_PAIRING_UI=native` launch remains an alternative. See the extension README
+for the install command and manual alternatives. Do not enable native pairing for a shared backend.
+Persistent opt-in activates Python pairing only on an established loopback-only,
+single-user Mac backend; Desktop requires a local Mac extension host. It does not
+switch your configured backend or browser source, or authorize actions by itself.
 
-Alternatively, opt in to **Manage TARS-created tabs instead of sharing this tab**.
-Enter 1–8 exact HTTPS origins yourself (no paths, wildcards, credentials or explicit
-ports), then choose **Connect approved sites** to grant optional site permissions.
-The session starts with no tabs and accesses only tabs TARS directly creates in
-that window—not existing tabs, site popups, moved or replacement tabs. Approved-site
-opening/navigation, tab selection, reading and scrolling run without repeated panel
-prompts; switching active tabs does not change TARS's selected tab. Unapproved
-redirects block page access, not network traffic.
+In Chrome's side panel, enter 1–8 exact canonical default-port HTTPS origins yourself
+(no trailing slash, paths, wildcards, credentials or explicit ports). Choose optional
+ordinary-fill consent, then **Connect to TARS on this Mac**, grant the sites and
+confirm the scope in the native Mac dialog. Request an extension connection in your
+TARS session. The open panel polls for one authorized pending session and transfers
+the one-time code privately; codes and channel tokens are not saved or sent to chat.
+The local trust boundary is your OS user, not protection from malicious same-user code.
+
+Each managed connection starts with zero tabs and accesses only tabs TARS directly
+creates in that window—not existing tabs, site popups, moved or replacement tabs.
+Old tabs are never reclaimed. Approved-site opening/navigation, selection, reading
+and scrolling run without repeated panel prompts; switching active tabs does not
+change TARS's selected tab. Site permissions must remain granted. Unapproved redirects
+block page access, not network traffic.
 
 **Allow ordinary, labelled text fills without a prompt** is a separate opt-in for
-permitted non-private fields. Leave it unchecked to require **Allow once** for each
-otherwise permitted fill. Fills emit input/change events and may autosave or
-trigger website actions without submission. Every click, Enter and uncertain fill
-still needs **Allow once**; credential and sensitive fields remain blocked. Site
-consent does not waive TARS tool approval or operator policy. Do not supply secrets.
-Visible page text and action data can reach the configured backend/model provider
-and remain in TARS records; filtering is not a privacy guarantee.
+eligible non-private fields. Otherwise each permitted fill needs **Allow once**.
+Fills emit input/change events and may autosave or trigger website actions without
+submission. Every click, Enter and uncertain fill still needs **Allow once**;
+credential and sensitive fields remain blocked. Consent does not waive TARS tool
+approval or operator policy. Visible page text and action data can reach the configured
+backend/model provider and remain in TARS records; filtering is not a privacy guarantee.
 
-Use **Stop connection** or close the panel to end it. Stopping clears the connection's
-scope, handles and fill consent, but does not close its tabs, undo dispatched actions,
-delete sent data or remove Chrome site grants. Remove persistent grants in extension
-settings; each new managed connection still needs explicit site selection and consent.
-See the [privacy policy](docs/chrome-privacy.md) for permissions, data flow and controls.
+Chrome stores a random per-profile device ID, exact sites, fill consent and reconnect
+preferences locally; the helper stores scoped grants keyed by a hash of extension
+ID and device ID, not the raw device ID. Closing the panel ends the live connection
+but keeps enabled reconnect: reopening resumes polling, including after Chrome restart.
+Nothing polls or opens the panel while it is closed. **Stop connection and reconnect**
+disables reconnect until **Resume**, which uses only saved consent and existing site
+grants. **Forget device** stops the session and removes the native grant and local
+preferences; a failed Forget retains the identity disabled for an explicit retry.
+Neither operation closes tabs, undoes actions, deletes sent data or removes Chrome
+site permissions. Remove site grants in extension settings. Unknown write outcomes
+are not replayed, even after reconnect.
+
+Manual **Share this tab** remains a secondary option: read a one-time code in the
+owner's private local UI, never chat, and enter it on the intended HTTP(S) tab. It
+disables automatic reconnect and requires **Allow once** for clicks, typing and
+same-origin navigation. See the [privacy policy](docs/chrome-privacy.md) for data flow,
+permissions and separate revocation controls.
 
 ## Running modes
 

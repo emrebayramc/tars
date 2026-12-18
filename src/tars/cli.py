@@ -12,6 +12,10 @@ from tars.execution_policy import freeze_startup_policy
 
 freeze_startup_policy()  # Must precede workspace-aware runtime imports.
 
+from tars.agentic.integrations.chrome_pairing_config import freeze_pairing_configuration
+
+freeze_pairing_configuration()  # Workspace dotenv must not opt in to native pairing.
+
 from tars.cli_customization import skill_app, soul_app
 from tars.cli_memory import memory_app
 from tars.cli_projects import project_app

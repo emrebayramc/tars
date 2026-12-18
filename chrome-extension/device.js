@@ -1,0 +1,218 @@
+import { managedOrigins, hostPatterns } from './origins.js';
+import { parsePairing, isObject } from './protocol.js';
+
+const key = 'tarsDevice';
+const host = 'com.tars.chrome';
+
+// Only the trusted panel owns native requests. Codes and tab registries stay ephemeral.
+export class DeviceConnection {
+  constructor(view) {
+    this.view = view;
+    this.record = null;
+    this.epoch = 0;
+    this.timer = null;
+    this.closed = false;
+    this.delay = 3000;
+    this.writes = Promise.resolve();
+    this.nativeCalls = Promise.resolve();
+    this.pending = 0;
+    this.forgetting = false;
+  }
+
+  get busy() { return this.pending > 0; }
+
+  async load() {
+    await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+    const stored = (await chrome.storage.local.get(key))[key];
+    if (stored !== undefined) {
+      if (!isObject(stored) || !/^[0-9a-f]{64}$/.test(stored.deviceId) ||
+          stored.consent !== true || typeof stored.enabled !== 'boolean' ||
+          typeof stored.allowFills !== 'boolean' || !Array.isArray(stored.origins) ||
+          stored.origins.some(origin => typeof origin !== 'string')) {
+        throw new Error('Saved device settings are invalid. Clear this extension’s local data to reset.');
+      }
+      managedOrigins(stored.origins?.join('\n') || '');
+      this.record = { deviceId: stored.deviceId, consent: true, enabled: stored.enabled,
+        origins: [...stored.origins], allowFills: stored.allowFills };
+    }
+    if (this.closed) return;
+    this.render();
+    this.schedule();
+  }
+
+  render(message) { this.view.device(this.record, this.busy, message); }
+
+  save() {
+    const snapshot = this.record ? { ...this.record, origins: [...this.record.origins] } : null;
+    const write = this.writes.then(() => snapshot ? chrome.storage.local.set({ [key]: snapshot }) :
+      chrome.storage.local.remove(key));
+    this.writes = write.catch(() => {});
+    return write;
+  }
+
+  invalidate() {
+    clearTimeout(this.timer);
+    this.timer = null;
+    return ++this.epoch;
+  }
+
+  current(epoch) { return !this.closed && epoch === this.epoch; }
+
+  async native(request, epoch = null) {
+    // Serialize host side effects: Forget must follow an already dispatched Connect.
+    const call = this.nativeCalls.then(async () => {
+      if (epoch !== null && !this.current(epoch)) return { ok: true };
+      let response;
+      try { response = await chrome.runtime.sendNativeMessage(host, request); }
+      catch { throw new Error('Cannot reach the TARS Mac host. Install/enable com.tars.chrome, then Resume or Connect.'); }
+      if (!isObject(response) || response.ok !== true ||
+          Object.keys(response).some(name => !['ok', 'pairingCode'].includes(name)) ||
+          (Object.hasOwn(response, 'pairingCode') &&
+            (request.action !== 'poll' || typeof response.pairingCode !== 'string'))) {
+        // Never surface raw host responses: they may contain private pairing data.
+        throw new Error('TARS Mac host did not accept the request. Check its installation or confirmation, then retry explicitly.');
+      }
+      return response;
+    });
+    this.nativeCalls = call.then(() => {}, () => {});
+    return call;
+  }
+
+  async permissions(record) {
+    if (!await chrome.permissions.contains({ origins: hostPatterns(record.origins) })) {
+      throw new Error('Approved site permissions are missing. Stop and reconnect explicitly to grant them; no sites were added.');
+    }
+  }
+
+  async connect(origins, allowFills, permissionRequest) {
+    if (this.busy || this.record?.enabled || this.closed) return;
+    const epoch = this.invalidate();
+    this.pending++;
+    this.render('Grant site permissions, then confirm this device in the TARS Mac host once.');
+    try {
+      if (!await permissionRequest) throw new Error('Approved site permissions were not granted.');
+      if (!this.current(epoch)) return;
+      const deviceId = this.record?.deviceId || Array.from(crypto.getRandomValues(new Uint8Array(32)),
+        byte => byte.toString(16).padStart(2, '0')).join('');
+      this.record = { deviceId, origins: [...origins], allowFills, consent: true, enabled: false };
+      this.render('Confirm the chosen sites in the TARS Mac host…');
+      await this.save();
+      if (!this.current(epoch)) return;
+      await this.permissions(this.record);
+      if (!this.current(epoch)) return;
+      await this.native({ action: 'connect', deviceId, origins, allowFills }, epoch);
+      if (!this.current(epoch)) return;
+      this.record.enabled = true;
+      await this.save();
+      if (this.current(epoch)) this.render('Device connected. Waiting for a TARS session…');
+    } catch (error) {
+      if (this.current(epoch)) {
+        if (this.record) this.record.enabled = false;
+        this.render(error.message);
+      }
+    } finally {
+      this.pending--;
+      if (!this.closed) { this.render(); this.schedule(); }
+    }
+  }
+
+  async stop() {
+    this.invalidate();
+    if (this.record) this.record.enabled = false;
+    this.render('Reconnect disabled. Stopping the current connection…');
+    // Persist immediately, even when a native call cannot be cancelled.
+    const persisted = this.save();
+    const reason = await this.view.disconnect();
+    await persisted;
+    if (!this.closed) this.render(`Reconnect disabled. ${reason || 'Resume uses only the saved sites and consent.'}`);
+  }
+
+  async resume() {
+    if (!this.record || this.busy || this.closed) return;
+    const epoch = this.invalidate();
+    this.pending++;
+    this.render('Checking saved site permissions…');
+    try {
+      await this.permissions(this.record);
+      if (!this.current(epoch)) return;
+      this.record.enabled = true;
+      await this.save();
+      if (!this.current(epoch)) return;
+      this.render('Reconnect enabled. Waiting for a TARS session…');
+      this.schedule();
+    } catch (error) {
+      if (this.current(epoch)) { this.record.enabled = false; this.render(error.message); }
+    } finally {
+      this.pending--;
+      if (!this.closed) { this.render(); this.schedule(); }
+    }
+  }
+
+  async forget() {
+    if (this.closed || this.forgetting || !this.record) return;
+    const epoch = this.invalidate();
+    const record = this.record;
+    this.forgetting = true;
+    this.record.enabled = false;
+    this.pending++;
+    this.render('Forgetting device; waiting for any in-flight native request…');
+    try {
+      await this.save();
+      await this.view.disconnect();
+      await this.native({ action: 'forget', deviceId: record.deviceId });
+      if (this.closed || this.record !== record) return;
+      this.record = null;
+      try { await this.save(); }
+      catch (error) { this.record = record; throw error; }
+      this.view.forgot();
+      this.render('Device forgotten. Chrome site permissions remain; remove them in extension settings if desired.');
+    } catch (error) {
+      if (this.current(epoch)) this.render(`${error.message} Device retained with reconnect disabled; retry Forget device.`);
+    } finally {
+      this.forgetting = false;
+      this.pending--;
+      if (!this.closed) this.render();
+    }
+  }
+
+  schedule() {
+    clearTimeout(this.timer);
+    if (this.closed || !this.record?.enabled || this.busy) return;
+    this.timer = setTimeout(() => { void this.poll(); }, this.delay);
+  }
+
+  async poll() {
+    if (this.closed || !this.record?.enabled || this.busy) return;
+    const epoch = this.epoch;
+    const record = this.record;
+    this.pending++;
+    try {
+      if (this.view.active()) return;
+      await this.permissions(record);
+      if (!this.current(epoch)) return;
+      const response = await this.native({ action: 'poll', deviceId: record.deviceId,
+        origins: [...record.origins], allowFills: record.allowFills }, epoch);
+      if (!this.current(epoch)) { response.pairingCode = null; return; }
+      if (response.pairingCode) {
+        let pairing;
+        try { pairing = parsePairing(response.pairingCode); }
+        catch { throw new Error('TARS Mac host returned an invalid private pairing code.'); }
+        finally { response.pairingCode = null; }
+        try {
+          await this.permissions(record);
+          if (!this.current(epoch)) return;
+          await this.view.pair(record, pairing, () => this.current(epoch));
+        } finally { pairing.code = null; }
+      }
+      this.delay = 3000;
+    } catch (error) {
+      if (this.current(epoch)) this.render(error.message);
+      this.delay = Math.min(this.delay * 2, 30000);
+    } finally {
+      this.pending--;
+      if (!this.closed) { this.render(); this.schedule(); }
+    }
+  }
+
+  dispose() { this.closed = true; this.invalidate(); }
+}

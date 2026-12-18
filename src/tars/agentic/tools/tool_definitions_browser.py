@@ -31,7 +31,10 @@ BROWSER_TOOL_DEFINITIONS = [
     _browser_tool(
         "browser_connect",
         "Choose a browser first and wait for the result. For TARS for Chrome use extension: "
-        "pair through the private local display (expires in 2 minutes); never print or ask for the code. "
+        "pair within 2 minutes: an opted-in local Mac Python backend with TARS_CHROME_PAIRING_UI=native "
+        "uses the Chrome native host to transfer the private code automatically for this pending session's "
+        "exact managed HTTPS origins and fill consent. Otherwise use the private manual display. "
+        "Never print, request or retrieve the code. Native mode requires managed pairing, not legacy sharing. "
         "Reuse the authorized connection. Human pairing chooses legacy shared-tab mode or explicit "
         "managed HTTPS origins and ordinary-fill consent; model options cannot grant or widen access. "
         "Managed sessions start with no tabs: navigate with tab_id='new' to open/select one. "

@@ -4,6 +4,7 @@ import type { Socket } from "net";
 import * as vscode from "vscode";
 
 import { extensionActionNeedsConfirmation, extensionBrowserArgs } from "./extensionBrowserActions";
+import { ExtensionBrowserNative, nativeBrowserPairingEnabled, type NativePairingScope } from "./extensionBrowserNative";
 import { exactKeys, extensionRequestOrigin, MAX_EXTENSION_OUTPUT, readExtensionJson,
   managedPageOrigins, sendExtensionJson, sharedPageOrigin } from "./extensionBrowserHttp";
 
@@ -25,7 +26,8 @@ interface Poll {
 }
 
 // One listener and one outstanding action per editor browser session. The pairing
-// code goes only to the host modal; the ongoing token goes only to Chrome's /pair.
+// code goes only to the host modal or opted-in native helper; the ongoing token
+// goes only to Chrome's /pair.
 export class ExtensionBrowserBridge {
   private server = createServer((request, response) => {
     void this.handle(request, response).catch(() => sendExtensionJson(response, 400));
@@ -47,6 +49,10 @@ export class ExtensionBrowserBridge {
   private poll?: Poll;
   private action?: Action;
   private pairingDisplayed = false;
+  private readonly nativeMode = nativeBrowserPairingEnabled();
+  private native?: ExtensionBrowserNative;
+  private nativeStarted?: Promise<void>;
+  private nativeScope?: NativePairingScope;
 
   constructor(private onDisconnect: () => void) {
     this.server.headersTimeout = 5000;
@@ -112,6 +118,14 @@ export class ExtensionBrowserBridge {
         + "Clicks and Enter retain confirmation; secret fields stay blocked. Operator policies still apply."
         + lifecycle;
     }
+    if (this.nativeMode) {
+      this.nativeStarted ??= this.startNativePairing();
+      await this.nativeStarted;
+      if (this.closed) throw new Error("Native pairing stopped. Reconnect explicitly.");
+      return "Native Chrome pairing is pending on this trusted local Mac. Use TARS for Chrome to approve managed HTTPS origins and fill consent. "
+        + `Pairing expires in ${Math.max(0, Math.ceil((this.expiresAt - Date.now()) / 1000))} seconds. `
+        + "Only session-created managed tabs are available; no pairing code is shown or returned to chat.";
+    }
     if (!this.pairingDisplayed) {
       this.pairingDisplayed = true;
       // Host-native modal only: never send the credential to the chat webview or tool result.
@@ -132,9 +146,24 @@ export class ExtensionBrowserBridge {
       + "Managed mode starts with no tabs and controls only session-created tabs on approved HTTPS origins. No Chrome debugging endpoint is used.";
   }
 
+  private async startNativePairing(): Promise<void> {
+    this.native = new ExtensionBrowserNative(scope => {
+      if (this.closed || this.token || this.nativeScope || Date.now() >= this.expiresAt) return undefined;
+      this.nativeScope = scope;
+      return `${this.port}.${this.code}`;
+    }, () => this.close("Native pairing listener failed. Reconnect explicitly."));
+    try { await this.native.start(); }
+    catch {
+      this.close("Native pairing listener could not start. Reconnect explicitly.");
+      throw new Error("Native pairing requires a private local macOS listener. No code was displayed.");
+    }
+  }
+
   close(reason = "TARS for Chrome disconnected. Reconnect explicitly; no action was retried.", preserveSocket?: Socket): void {
     if (this.closed) return;
     this.closed = true;
+    this.native?.close();
+    this.nativeScope = undefined;
     clearTimeout(this.expiry);
     clearTimeout(this.idle);
     clearTimeout(this.pollLiveness);
@@ -231,12 +260,22 @@ export class ExtensionBrowserBridge {
         || (Object.hasOwn(body, "allowFills") && typeof body.allowFills !== "boolean"))) {
         sendExtensionJson(response, 400); return;
       }
+      // Native consent belongs to this pending code, never a workspace or a
+      // remembered site grant. Require the identical ordered scope and boolean.
+      if (this.nativeMode && (!this.nativeScope || !managedOrigins
+        || !Object.hasOwn(body, "allowFills") || body.allowFills !== this.nativeScope.allowFills
+        || managedOrigins.length !== this.nativeScope.origins.length
+        || managedOrigins.some((item, index) => item !== this.nativeScope!.origins[index]))) {
+        sendExtensionJson(response, 403); return;
+      }
       this.origin = sharedOrigin;
       this.managedOrigins = managedOrigins;
       this.allowFills = managed && body.allowFills === true;
       this.extensionOrigin = origin;
       this.token = randomBytes(32).toString("hex");
       this.code = "";
+      this.native?.close();
+      this.nativeScope = undefined;
       clearTimeout(this.expiry);
       this.touch();
       this.pollingAlive();

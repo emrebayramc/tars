@@ -19,6 +19,7 @@ from typing import Any
 
 from tars.agentic.integrations.cdp_client import CDPError
 from tars.agentic.integrations.chrome_pairing_ui import display_pairing, pairing_ui_mode
+from tars.agentic.integrations.chrome_native_pairing import NativePairingListener
 from tars.agentic.integrations.chrome_extension_scope import managed_grant, web_origin as _web_origin
 
 _EXTENSION_ORIGIN = re.compile(r"chrome-extension://[a-p]{32}\Z")
@@ -200,6 +201,9 @@ class _BridgeHandler(BaseHTTPRequestHandler):
 class ChromeExtensionBridge:
     def __init__(self) -> None:
         ui_mode = pairing_ui_mode()
+        self.native_mode = ui_mode == "native"
+        self.native: NativePairingListener | None = None
+        self.native_grant: tuple[tuple[str, ...], bool] | None = None
         self.condition = threading.Condition()
         self.release_lock = threading.Lock()
         self.released = False
@@ -220,12 +224,31 @@ class ChromeExtensionBridge:
         self.answer: tuple[bool, str] | None = None
         self.server = _BridgeServer(self)
         self.host = f"127.0.0.1:{self.server.server_port}"
+        if self.native_mode:
+            try:
+                self.native = NativePairingListener(self._native_grant)
+            except CDPError:
+                self.server.server_close()
+                self.code = ""
+                raise
         self.serving = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.serving.start()
         self.monitor = threading.Thread(target=self._monitor, daemon=True)
         self.monitor.start()
-        self.ui = threading.Thread(target=self._display_pairing, args=(ui_mode,), daemon=True)
-        self.ui.start()
+        if not self.native_mode:
+            self.ui = threading.Thread(target=self._display_pairing, args=(ui_mode,), daemon=True)
+            self.ui.start()
+
+    def _native_grant(self, origins: tuple[str, ...], fills: bool) -> dict[str, str]:
+        with self.condition:
+            self._expire_locked()
+            if self.ended or self.extension_origin:
+                return {"error": "Pairing is no longer pending."}
+            grant = (origins, fills)
+            if self.native_grant is not None and self.native_grant != grant:
+                return {"error": "Pairing is already bound to another managed grant."}
+            self.native_grant = grant
+            return {"pairingCode": f"{self.server.server_port}.{self.code}"}
 
     def _pairing_pending(self) -> bool:
         with self.condition:
@@ -248,6 +271,9 @@ class ChromeExtensionBridge:
         if not self.ended:
             self.ended = reason
             self.code = self.token = ""
+            if self.native is not None:
+                self.native.close()
+            self.native_grant = None
             self.managed_origins = ()
             self.allow_fills = False
             # A result accepted before /stop belongs to the waiting dispatch.
@@ -318,6 +344,14 @@ class ChromeExtensionBridge:
                     "10 minutes idle or 40 seconds without extension polling."
                 )
             remaining = max(0, int(120 - (time.monotonic() - self.created)))
+            if self.native_mode:
+                return (
+                    "Pending native Chrome pairing for this session. Connect from TARS for Chrome "
+                    "on this Mac and approve exact managed HTTPS origins and optional ordinary fills. "
+                    "The native host transfers the private code automatically; never request or print it. "
+                    "Managed pairing starts with no tabs. "
+                    f"Expires in {remaining} seconds. No browser actions are available until paired."
+                )
             return (
                 "Pending Chrome extension pairing. Use the backend's private local display "
                 "to enter the code in TARS for Chrome, then consent to legacy tab sharing or "
@@ -353,12 +387,21 @@ class ChromeExtensionBridge:
                 raise _ProtocolError(400, "Invalid shared origin or managed grant.") from exc
             if shared != canonical:
                 raise _ProtocolError(400, "Shared origin must be a canonical HTTP(S) origin.")
+            if self.native_mode and (
+                set(body) != {"code", "origin", "managedOrigins", "allowFills"}
+                or not managed_origins
+                or self.native_grant != (managed_origins, allow_fills)
+            ):
+                raise _ProtocolError(403, "Pairing must exactly match the native managed grant.")
             self.shared_origin = canonical
             self.managed_origins = managed_origins
             self.allow_fills = allow_fills
             self.extension_origin = origin
             self.token = secrets.token_hex(32)
             self.code = ""
+            if self.native is not None:
+                self.native.close()
+            self.native_grant = None
             self.last_use = self.last_poll = time.monotonic()
             self.condition.notify_all()
             # The ongoing token is returned only on the authenticated pairing channel.

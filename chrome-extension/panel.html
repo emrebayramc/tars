@@ -13,22 +13,32 @@
     <section class="card" aria-labelledby="sharing-heading">
       <div class="row"><h2 id="sharing-heading">Chrome connection</h2><span id="badge" class="badge">OFF</span></div>
       <p id="site" class="site">No site shared</p>
-      <form id="pair-form" autocomplete="off">
-        <label for="pairing">Pairing code</label>
-        <input id="pairing" name="pairing" type="password" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="Code from TARS" required aria-describedby="pair-help">
-        <p id="pair-help" class="hint">Codes expire in two minutes. Leave this panel open while connected.</p>
-        <label class="choice"><input id="managed-mode" type="checkbox"> Manage TARS-created tabs instead of sharing this tab</label>
-        <div id="managed-options" hidden>
+      <form id="connect-form" autocomplete="off">
+        <p>Connect to TARS on this Mac once. Choose sites yourself and confirm in the native TARS host. No pairing code needed.</p>
+        <div id="managed-options">
           <label for="origins">Approved HTTPS origins (1–8, one per line)</label>
-          <textarea id="origins" rows="4" maxlength="2048" spellcheck="false" autocapitalize="none" placeholder="https://example.com"></textarea>
+          <textarea id="origins" rows="4" maxlength="2048" spellcheck="false" autocapitalize="none" placeholder="https://example.com" required></textarea>
           <p class="hint">Type exact origins yourself: no paths, wildcards or explicit ports. Chrome will ask for site permissions. This connection starts with no tabs; existing tabs and site popups are never included.</p>
           <label class="choice"><input id="allow-fills" type="checkbox"> Allow ordinary, labelled text fills without a prompt</label>
           <p class="hint">Fills send input/change events and may autosave or trigger site actions. Enable only for trusted sites. Clicks, Enter and uncertain fills still require Allow once; private fields remain blocked.</p>
         </div>
-        <button id="share" type="submit" class="primary">Share this tab</button>
+        <button id="connect" type="submit" class="primary" disabled>Connect to TARS on this Mac</button>
       </form>
-      <button id="stop" type="button" class="danger" hidden>Stop connection</button>
-      <p id="status" role="status" aria-live="polite">Ready to pair</p>
+      <div class="buttons">
+        <button id="resume" type="button" hidden>Resume</button>
+        <button id="forget" type="button" hidden>Forget device</button>
+      </div>
+      <button id="stop" type="button" class="danger" hidden>Stop connection and reconnect</button>
+      <p id="status" role="status" aria-live="polite">Loading device preferences…</p>
+      <details>
+        <summary>Manual single-tab pairing (secondary option)</summary>
+        <form id="pair-form" autocomplete="off">
+          <label for="pairing">Private pairing code</label>
+          <input id="pairing" name="pairing" type="password" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="Code from TARS" required aria-describedby="pair-help">
+          <p id="pair-help" class="hint">Codes expire in two minutes. Manual sharing disables automatic reconnect. Leave this panel open.</p>
+          <button id="share" type="submit" class="primary" disabled>Share this tab</button>
+        </form>
+      </details>
     </section>
     <section id="approval" class="card approval" aria-labelledby="approval-title" hidden>
       <div class="row"><h2 id="approval-title">Allow this action?</h2><span id="countdown" class="badge">25s</span></div>
@@ -36,8 +46,8 @@
       <dl id="details"></dl>
       <div class="buttons"><button id="decline" type="button">Decline</button><button id="allow" type="button" class="primary">Allow once</button></div>
     </section>
-    <section class="privacy" aria-labelledby="privacy-heading"><h2 id="privacy-heading">Before sharing</h2><p>Visible page text goes to your TARS session and its model provider. Avoid confidential pages.</p><p>Legacy sharing: clicks, typing and navigation require approval; switching tabs or leaving the site ends sharing. Managed mode: approved-site navigation/read/scroll and opted-in ordinary fills run without repeated panel prompts; switching tabs does not disconnect. Unapproved redirects block page access.</p><p>Stop or close this panel to revoke this connection. Chrome site permissions may remain granted; remove them in extension settings if desired.</p></section>
+    <section class="privacy" aria-labelledby="privacy-heading"><h2 id="privacy-heading">Before sharing</h2><p>Visible page text goes to your TARS session and its model provider. Avoid confidential pages.</p><p>Legacy sharing: clicks, typing and navigation require approval; switching tabs or leaving the site ends sharing. Managed mode: approved-site navigation/read/scroll and opted-in ordinary fills run without repeated panel prompts; switching tabs does not disconnect. Unapproved redirects block page access.</p><p>Closing the panel ends the live connection, but reopening or restarting Chrome reconnects to pending sessions if enabled. Stop disables reconnect until Resume. Forget device removes the native grant and local device preferences. No old tabs are reclaimed. Chrome site permissions may remain granted; remove them in extension settings if desired.</p></section>
   </main>
-  <footer>Local connection · No saved codes or tokens</footer>
+  <footer>Local connection · Device consent saved locally · No saved codes or tokens</footer>
 </body>
 </html>
