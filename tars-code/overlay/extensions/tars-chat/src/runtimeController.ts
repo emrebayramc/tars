@@ -2,8 +2,7 @@ import { spawn, type ChildProcess } from "child_process";
 import * as fs from "fs";
 
 import * as vscode from "vscode";
-import { backendScopeId } from "./backendSessionScope";
-import { backendModeForUrl } from "./backendConfig";
+import { backendContextMessage, backendScopeId } from "./backendSessionScope";
 import { cancelWorkspaceBrowserSwitches } from "./browserSourceConfirmation";
 import { closeExtensionBrowserSessions } from "./browserSession";
 
@@ -129,11 +128,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
 
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
-    webview.postMessage({
-      type: "backendContext",
-      backendEnvironment: backendModeForUrl(base),
-      backendScope: scope,
-    });
+    webview.postMessage(backendContextMessage(base));
     const activeSessionId = stateForWebview.currentSessionId || opts.getLastSessionId();
     const wsDir = opts.repositoryPathForSession(activeSessionId)
       ?? (activeSessionId ? undefined : opts.defaultRepositoryPath());

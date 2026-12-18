@@ -6,9 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from tars.server.chat_state import _now_utc
-from tars.server.repository_context import (
-    resolved_workspace_path,
-)
+from tars.server.request_workspace import WorkspaceRequestError, validate_request_workspace
 from tars.server.server_context import (
     ServerContext,
     get_or_create_state,
@@ -46,14 +44,10 @@ def register_session_maintenance_routes(app: FastAPI, ctx: ServerContext) -> Non
         if not title:
             return JSONResponse({"ok": False, "error": "Missing title"}, status_code=400)
         user_id = resolve_user(ctx, request)
-        requested_workspace = body.get("workspace_dir")
-        if not isinstance(requested_workspace, str) or not requested_workspace.strip():
-            requested_workspace = None
-        requested_workspace = (
-            resolved_workspace_path(requested_workspace)
-            if requested_workspace
-            else None
-        )
+        try:
+            requested_workspace = validate_request_workspace(body.get("workspace_dir"))
+        except WorkspaceRequestError as exc:
+            return JSONResponse({"ok": False, "error": exc.detail}, status_code=400)
         candidate = await asyncio.to_thread(load_session_state_for_owner_check, ctx, session_id)
         if candidate is None and not (
             is_client_session_id(session_id) and requested_workspace

@@ -26,8 +26,8 @@ from tars.server.remote_tool_inbox import clear_pending_tool_calls, clear_result
 from tars.server.repository_context import (
     apply_repository_context,
     pin_turn_repository,
-    resolved_workspace_path,
 )
+from tars.server.request_workspace import WorkspaceRequestError, validate_request_workspace
 from tars.server.server_context import (
     ServerContext,
     attach_session_checkpoint,
@@ -95,10 +95,12 @@ def register_turn_route(app: FastAPI, ctx: ServerContext) -> None:
             return JSONResponse({"error": "Invalid request parameters"}, status_code=400)
         user_text = str(body.get("user_text") or "").strip()
         session_id = body.get("session_id")
+        try:
+            workspace_dir = validate_request_workspace(body.get("workspace_dir")) or ""
+        except WorkspaceRequestError as exc:
+            return JSONResponse({"error": exc.detail}, status_code=400)
         if not user_text and approval is None:
             raise RuntimeError("Missing user_text")
-
-        workspace_dir = resolved_workspace_path(body.get("workspace_dir") or "") or ""
         user_id = request_user_id(
             request, default=ctx.auth.default_user_id if ctx.auth else LOCAL_USER_ID
         )

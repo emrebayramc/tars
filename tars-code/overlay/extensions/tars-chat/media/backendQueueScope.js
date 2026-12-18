@@ -34,7 +34,14 @@ function resumeDrainedQueue(sessionId) {
   if (target) {
     var index = window.TARS_QUEUED_MESSAGES.firstIndex(queuedMessage, sessionId);
     if (index === -1 || queuedMessage[index].id !== target) return true;
-    releaseSendingQueue(sessionId);
+    if (queuedMessage[index].migrationRetryBlocked) {
+      delete queuedMessage[index].migrationRetryBlocked;
+      queuedMessage[index].retryBlocked = false;
+      queuedMessage[index].sending = false;
+      saveQueuedMessages();
+    } else {
+      releaseSendingQueue(sessionId);
+    }
   }
   flushQueue();
   return true;
@@ -132,16 +139,30 @@ window.addEventListener('message', function(event) {
   var state = vsc.getState() || {};
   var byScope = state.queuedMessagesByBackend || {};
   if (queuedBackendScope) byScope[queuedBackendScope] = queuedMessage;
-  else if (!state.queuedMessageScope && queuedMessage.length) {
-    byScope[nextScope] = queuedMessage.map(function(item) {
-      return Object.assign({}, item, {
-        sending: false,
-        retryBlocked: true,
-        backendUnverified: true
-      });
-    });
+  else if (state.queuedMessageScope && !Object.prototype.hasOwnProperty.call(byScope, state.queuedMessageScope)) {
+    // Retain a scoped raw queue even when the first context belongs to another backend.
+    byScope[state.queuedMessageScope] = queuedMessage;
   }
-  var nextQueue = state.queuedMessageScope === nextScope ? queuedMessage : byScope[nextScope];
+  var hasCurrent = Object.prototype.hasOwnProperty.call(byScope, nextScope);
+  var legacyScope = message.legacyBackendScope;
+  var nextQueue = hasCurrent ? byScope[nextScope] :
+    state.queuedMessageScope === nextScope ? queuedMessage : undefined;
+  if (!hasCurrent && state.queuedMessageScope !== nextScope && legacyScope && legacyScope !== nextScope) {
+    var legacyQueue = Object.prototype.hasOwnProperty.call(byScope, legacyScope) ? byScope[legacyScope] :
+      state.queuedMessageScope === legacyScope ? queuedMessage : undefined;
+    if (Array.isArray(legacyQueue)) {
+      nextQueue = legacyQueue.map(function(item) {
+        return Object.assign({}, item, {
+          sending: false,
+          retryBlocked: true,
+          migrationRetryBlocked: true
+        });
+      });
+    }
+  }
+  // Consume even a superseded legacy entry so deletion cannot resurrect it later.
+  if (legacyScope && legacyScope !== nextScope) delete byScope[legacyScope];
+  vsc.setState(Object.assign({}, state, { queuedMessagesByBackend: byScope }));
   queuedMessage = Array.isArray(nextQueue) ? nextQueue.map(function(item) {
     return Object.assign({}, item, {
       sending: false,

@@ -20,6 +20,7 @@ from tars.server import postgres_checkpoint
 from tars.server.auth import load_auth_config
 from tars.server.repository_identities import configure_identity_store
 from tars.server.repository_preferences import RepositoryPreferencesStore
+from tars.server.request_workspace import WorkspaceRequestError, workspace_error_response
 from tars.server.routes_health import build_health_router
 from tars.server.server_auth import auth_middleware_class
 from tars.server.server_context import ServerContext
@@ -77,6 +78,7 @@ def build_app(
     ctx.workspace_store = ManagedWorkspaceStore(working_dir=working_dir)
     ctx.repository_preferences = RepositoryPreferencesStore(working_dir=working_dir)
     app = FastAPI(lifespan=lifespan)
+    app.add_exception_handler(WorkspaceRequestError, workspace_error_response)
     app.add_middleware(auth_middleware_class(auth_cfg))
     app.include_router(
         build_health_router(

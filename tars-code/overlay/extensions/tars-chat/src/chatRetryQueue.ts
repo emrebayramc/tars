@@ -84,14 +84,28 @@ function stripHtmlToPlainText(body: string): string {
       out.push(body.slice(i));
       break;
     }
+    if (body.startsWith("<!--", i)) {
+      const endComment = body.indexOf("-->", i + 4);
+      i = endComment === -1 ? body.length : endComment + 3;
+      out.push(" ");
+      continue;
+    }
     let nameStart = i + 1;
-    while (nameStart < closeIdx && /\s/.test(body[nameStart])) nameStart++;
+    const closingTag = body[nameStart] === "/";
+    if (closingTag) nameStart++;
     let nameEnd = nameStart;
-    while (nameEnd < closeIdx && !isTagNameDelimiter(body[nameEnd])) nameEnd++;
+    if (/[a-z]/i.test(body[nameStart] || "")) {
+      while (nameEnd < closeIdx && /[a-z0-9:-]/i.test(body[nameEnd])) nameEnd++;
+    }
+    const declaration = /^<!doctype(?:\s|>)/i.test(body.slice(i, closeIdx + 1));
+    if (!declaration && (nameEnd === nameStart || !isTagNameDelimiter(body[nameEnd]))) {
+      out.push(body[i++]);
+      continue;
+    }
     const tagName = lower.slice(nameStart, nameEnd);
     out.push(" ");
     i = closeIdx + 1;
-    if (tagName === "script" || tagName === "style") {
+    if (!closingTag && (tagName === "script" || tagName === "style")) {
       const endNeedle = `</${tagName}`;
       let searchFrom = i;
       let matchedEnd = -1;

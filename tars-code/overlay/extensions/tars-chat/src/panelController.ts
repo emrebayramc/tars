@@ -4,8 +4,7 @@ import type { SessionStatePayload, SessionSummary } from "./sessionMessages";
 import type { SurfaceState } from "./watchState";
 import { RETAIN_HIDDEN_CHAT_CONTEXT } from "./webviewLifecyclePolicy";
 import { executorPanelOpenOptions, shouldRequestPanelInputFocus } from "./executorPanelOptions";
-import { backendModeForUrl } from "./backendConfig";
-import { backendScopeId } from "./backendSessionScope";
+import { backendContextMessage } from "./backendSessionScope";
 
 export interface OpenTarsPanelOptions {
   pinnedSessionId?: string;
@@ -192,11 +191,7 @@ export function createPanelController(opts: PanelControllerOptions): PanelContro
       opts.setWatchResumeCursor(panel.webview, null);
       // Pinned panels skip initPanel, but must accept their scoped session messages.
       const base = opts.serverUrl();
-      panel.webview.postMessage({
-        type: "backendContext",
-        backendEnvironment: backendModeForUrl(base),
-        backendScope: backendScopeId(base),
-      });
+      panel.webview.postMessage(backendContextMessage(base));
       if (openOpts.initializePinnedSession) {
         const loaded = await opts.selectSession(panel.webview, openOpts.pinnedSessionId);
         if (loaded) {

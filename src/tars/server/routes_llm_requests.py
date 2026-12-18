@@ -20,11 +20,12 @@ _log = logging.getLogger("tars.server")
 
 def register_llm_request_routes(app: FastAPI, ctx: ServerContext) -> None:
     def authorized_store(session_id: str, request: Request) -> Path | JSONResponse:
+        workspace_dir = request_workspace_dir(request)
         data = load_session_state_for_owner_check(ctx, session_id)
         if data is None:
             return JSONResponse({"error": "Unknown session id"}, status_code=404, headers=_NO_CACHE)
         if not session_matches_request(
-            data, user_id=resolve_user(ctx, request), workspace_dir=request_workspace_dir(request),
+            data, user_id=resolve_user(ctx, request), workspace_dir=workspace_dir,
         ):
             return JSONResponse({"error": "forbidden"}, status_code=403, headers=_NO_CACHE)
         return request_store_path(session_path(working_dir=ctx.working_dir, session_id=session_id))
