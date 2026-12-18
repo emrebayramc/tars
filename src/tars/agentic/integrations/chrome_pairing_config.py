@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import errno
 import ipaddress
 import os
 from pathlib import Path
@@ -41,8 +42,23 @@ def _trusted_local_backend() -> bool:
     if pid != os.getpid() or listener.family not in {socket.AF_INET, socket.AF_INET6}:
         return False
     try:
-        return (ipaddress.ip_address(listener.getsockname()[0]).is_loopback
-                and bool(listener.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN)))
+        if listener.fileno() < 0 or listener.type != socket.SOCK_STREAM:
+            return False
+        address = listener.getsockname()
+        if not ipaddress.ip_address(address[0]).is_loopback or address[1] <= 0:
+            return False
+        try:
+            listener.getpeername()
+        except OSError as exc:
+            if exc.errno != errno.ENOTCONN:
+                return False
+        else:
+            return False
+        try:
+            return bool(listener.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN))
+        except OSError as exc:
+            # Darwin may not expose SO_ACCEPTCONN for Uvicorn's bound socket.
+            return exc.errno == errno.ENOPROTOOPT
     except (OSError, ValueError):
         # Closed or unestablished bindings cannot authorize marker activation.
         return False
