@@ -1,6 +1,6 @@
 {
   "name": "tars-desktop",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "TARS desktop editor, derived from Code - OSS.",
   "author": {
     "name": "TARS contributors"
