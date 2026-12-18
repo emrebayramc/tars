@@ -1,6 +1,9 @@
 """Capture the file revision visible when a batch Read is dispatched."""
 from __future__ import annotations
 
+import hashlib
+import os
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -8,6 +11,33 @@ from tars.agentic.workspace.read_dedup import path_revision
 from tars.runtime_context import turn_scratch
 
 _PATH_SCOPED_MUTATIONS = {"Write", "MultiFileBulkStrReplace", "Delete"}
+_MAX_FINGERPRINT_BYTES = 2 * 1024 * 1024
+
+
+def _stat_version(st: os.stat_result) -> tuple[int, int, int, int, int]:
+    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+def _file_fingerprint(path: Path) -> tuple[int, str] | None:
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(str(path), flags)
+    except OSError:
+        return None
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or before.st_size > _MAX_FINGERPRINT_BYTES:
+            return None
+        with open(fd, "rb", closefd=False) as fh:
+            data = fh.read(before.st_size + 1)
+            after = os.fstat(fd)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+    if len(data) != before.st_size or _stat_version(before) != _stat_version(after):
+        return None
+    return (before.st_size, hashlib.sha256(data).hexdigest())
 
 
 def capture_mutation_paths(batch, cwd: str, state: dict[str, Any]) -> None:
@@ -46,10 +76,15 @@ def capture_read_revision(
         return
     from tars.agentic.workspace.file_safety import _resolve_path
 
-    resolved = str(Path(_resolve_path(path_arg, cwd)).resolve())
+    resolved_path = Path(_resolve_path(path_arg, cwd)).resolve()
+    resolved = str(resolved_path)
     state.setdefault("_read_revisions_by_tool_call", {})[str(tc_id)] = path_revision(
         state, resolved
     )
     if (state.get("_tool_result_queue") is None and not state.get("_remote_execution_required")
-            and Path(resolved).is_file()):
-        turn_scratch(state).setdefault("_local_file_reads_by_call", {})[str(tc_id)] = resolved
+            and resolved_path.is_file()):
+        scratch = turn_scratch(state)
+        scratch.setdefault("_local_file_reads_by_call", {})[str(tc_id)] = resolved
+        fingerprint = _file_fingerprint(resolved_path)
+        if fingerprint is not None:
+            scratch.setdefault("_local_file_fingerprints_by_call", {})[str(tc_id)] = fingerprint

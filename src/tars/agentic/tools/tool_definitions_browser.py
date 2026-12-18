@@ -130,13 +130,13 @@ BROWSER_TOOL_DEFINITIONS = [
     _browser_tool(
         "browser_screenshot",
         "Capture a screenshot of the current browser page, save it under .tars/browser-screenshots, "
-        "and return the path plus page snapshot.",
+        "and return the path and page snapshot (plus inline image when executed locally).",
         {"full_page": {"type": "boolean", "description": "Capture the full page instead of the viewport"}},
     ),
     _browser_tool(
         "browser_download",
-        "Save one browser-observed HTTP(S) resource or one browser-triggered download to a repository-relative path. "
-        "Provide either url, or selector/text to activate a single download link; "
+        "Save one browser-observed HTTP(S) resource or one HTTP(S) link to a repository-relative path. "
+        "Provide either url or selector/text for a single link. Only the editor supports download buttons; "
         "never use this for bulk downloading.",
         {
             "path": {"type": "string", "description": "Repository-relative destination file path"},
@@ -167,3 +167,5 @@ BROWSER_TOOL_DEFINITIONS = [
         {"lines": {"type": "integer", "description": "Number of recent network lines to return"}},
     ),
 ]
+
+BROWSER_TOOL_NAMES = frozenset(tool["function"]["name"] for tool in BROWSER_TOOL_DEFINITIONS)

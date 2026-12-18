@@ -52,10 +52,9 @@ _TOOL_PACK_CATALOG = {
         "new PR with linked task reconciliation, or read usage for a PR footer."
     ),
     "browser": (
-        "Browser UI: attach to opted-in Chrome and select a tab, or use an isolated workspace browser; "
-        "navigate, click, type, scroll, screenshot, "
-        "export one manually observed resource or download, "
-        "console, and network inspection."
+        "Browser UI (local headless Chromium/Chrome or opted-in Chrome/CDP): "
+        "navigate, click, type, scroll, snapshot, visual screenshot, "
+        "download observed resources, console, and network inspection."
     ),
     "media": (
         "Inspect local images visually; generate GPT Image stills, Sora video, and Azure audio."
@@ -172,10 +171,20 @@ def _prehydrate_continuation_tool_packs(
     if not current_root or previous.get("root_id") != current_root:
         return []
     enabled = _requested_tool_packs(state)
+    default_enabled = _default_enabled_packs(state)
+    from tars.agentic.objective.objective_tool import tree_controls_read_only
+
+    disallowed = {"editing", "planning"} if tree_controls_read_only(state) else set()
     added: list[str] = []
     for field in ("used_packs", "explicitly_requested_packs", "reused_continuation_packs"):
         for pack in previous.get(field, []):
-            if pack in _TOOL_PACK_CATALOG and pack not in enabled and pack not in added:
+            if (
+                pack in _TOOL_PACK_CATALOG
+                and pack not in enabled
+                and pack not in default_enabled
+                and pack not in disallowed
+                and pack not in added
+            ):
                 added.append(pack)
     if added:
         turn_scratch(state)["_requested_tool_packs"] = [*enabled, *added]
@@ -226,6 +235,40 @@ def _tool_schema_pack_for_name(name: str) -> str | None:
     return None
 
 
+def _default_enabled_packs(state: dict[str, Any] | None) -> set[str]:
+    if not isinstance(state, dict) or state.get("_review_task"):
+        return set()
+    from tars.agentic.objective.objective_admission import answer_only_scope
+    from tars.agentic.objective.objective_runtime import ObjectiveRuntimeError
+    from tars.agentic.objective.objective_storage import storage_for_state
+    from tars.agentic.objective.objective_tool import tree_controls_read_only
+    from tars.agentic.primary.primary_turn_scope import primary_scope_for_state
+
+    primary = primary_scope_for_state(state)
+    storage = storage_for_state(state)
+    if not primary and storage is not None:
+        sid = state.get("session_id") or state.get("id")
+        if isinstance(sid, str) and sid.strip():
+            try:
+                tree = storage.runtime(sid).resume()
+            except ObjectiveRuntimeError:
+                return set()
+            if answer_only_scope(state, tree):
+                return set()
+    read_only = tree_controls_read_only(state) and storage is not None
+    profile = _tool_schema_profile_for_state(state)
+    if profile == "full":
+        return (set(_TOOL_PACK_CATALOG) - {"editing", "planning"}) if read_only else set(_TOOL_PACK_CATALOG)
+    if profile == "core":
+        return set() if read_only else {"editing", "planning"}
+    if read_only:
+        return set()
+    if not primary:
+        return {"editing", "planning"}
+    execute_mode = str(state.get("_mode") or state.get("chat_mode") or "execute") == "execute"
+    return {"editing"} if execute_mode else set()
+
+
 def _exec_request_tool_pack(pack_name: str, state: dict[str, Any] | None) -> str:
     if _tool_schema_profile_for_state(state or {}) == "core":
         return (
@@ -238,10 +281,19 @@ def _exec_request_tool_pack(pack_name: str, state: dict[str, Any] | None) -> str
         available = ", ".join(sorted(_TOOL_PACK_CATALOG))
         return f"ERROR: unknown tool pack '{pack_name}'. Available packs: {available}."
     enabled = _requested_tool_packs(state or {})
+    default_enabled = _default_enabled_packs(state)
     requested_packs = list(_TOOL_PACK_CATALOG) if requested == "all" else [requested]
-    for pack in requested_packs:
-        if pack not in enabled:
-            enabled.append(pack)
+    added = [
+        pack for pack in requested_packs
+        if pack not in enabled and pack not in default_enabled
+    ]
+    if not added:
+        enabled_list = ", ".join(requested_packs)
+        return (
+            f"Tool pack already enabled: {enabled_list}. "
+            "Its tools are already available in your tool list."
+        )
+    enabled.extend(added)
     if state is not None:
         turn_scratch(state)["_requested_tool_packs"] = enabled
         turn_scratch(state)["_answer_only_tools_requested"] = state.get("_current_turn_id")
@@ -250,8 +302,8 @@ def _exec_request_tool_pack(pack_name: str, state: dict[str, Any] | None) -> str
             record["request_tool_pack_calls"] += 1
             if record.get("prehydrated_packs"):
                 record["fallback_request_tool_pack_calls"] += 1
-            _append_packs(record, "explicitly_requested_packs", requested_packs)
-    enabled_list = ", ".join(requested_packs)
+            _append_packs(record, "explicitly_requested_packs", added)
+    enabled_list = ", ".join(added)
     return (
         f"Tool pack enabled for the next model step: {enabled_list}. "
         "Continue the task now; the detailed tool schemas for that pack will be available."
@@ -495,19 +547,22 @@ def _tools_for_state(state: dict[str, Any]) -> list[dict[str, Any]]:
             and str(tool.get("name") or "") != "RequestToolPack"
         ]
     else:
+        execute_mode = str(state.get("_mode") or state.get("chat_mode") or "execute") == "execute"
         optional = (
-            _OPTIONAL_SCHEMA_TOOLS if primary
+            (_OPTIONAL_SCHEMA_TOOLS - _EDITING_TOOLS if execute_mode else _OPTIONAL_SCHEMA_TOOLS)
+            if primary
             else _OPTIONAL_SCHEMA_TOOLS - _EDITING_TOOLS - _PLANNING_TOOLS
         )
         filtered = [
             tool for tool in tools if str(tool.get("name") or "") not in optional
         ]
+        present = {str(tool.get("name") or "") for tool in filtered}
         for pack in _requested_tool_packs(state):
-            filtered.extend(
-                tool
-                for tool in tools
-                if _tool_schema_pack_for_name(str(tool.get("name") or "")) == pack
-            )
+            for tool in tools:
+                name = str(tool.get("name") or "")
+                if _tool_schema_pack_for_name(name) == pack and name not in present:
+                    filtered.append(tool)
+                    present.add(name)
     omitted = len(tools) - len(filtered)
     if omitted:
         schema_chars = len(

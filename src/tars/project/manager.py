@@ -1,11 +1,20 @@
 import json
 import logging
+import os
 from pathlib import Path
 
 from tars.project.context import ProjectContext
 from tars.project.discovery import discover_project
 
 _log = logging.getLogger("tars.project")
+
+
+def _looks_like_path(value: str) -> bool:
+    return (
+        value.startswith((".", "~"))
+        or os.sep in value
+        or (bool(os.altsep) and os.altsep in value)
+    )
 
 
 class ProjectManager:
@@ -63,6 +72,8 @@ class ProjectManager:
         as_path = Path(name).expanduser().resolve()
         if as_path.is_dir():
             return as_path
+        if _looks_like_path(name):
+            return None
 
         home = Path.home()
         search_dirs = [
@@ -103,6 +114,13 @@ class ProjectManager:
 
         p = self._locate(name_or_path)
         if not p or not p.exists():
+            if _looks_like_path(name_or_path):
+                resolved = Path(name_or_path).expanduser().resolve()
+                raise ValueError(
+                    f"Project directory '{resolved}' does not exist. "
+                    f"Create it first (mkdir -p {resolved}) or run: "
+                    f"tars project create {resolved.name} --path {resolved}"
+                )
             raise ValueError(
                 f"Project '{name_or_path}' not found. "
                 f"Searched registered projects and common directories under ~. "

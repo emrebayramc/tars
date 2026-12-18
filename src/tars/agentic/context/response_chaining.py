@@ -372,10 +372,6 @@ def response_chain_candidate(
         return None, ChainResetReason.DISABLED
     if current_model and not model_provider.supports_response_chaining(current_model):
         return None, ChainResetReason.DISABLED
-    if selected is ResponseChainingMode.CROSS_TURN and not state.get("_session_model"):
-        # Legacy dynamically routed sessions cannot safely assume provider and
-        # model continuity across an ordinary user-turn boundary.
-        return None, ChainResetReason.DISABLED
 
     info = state.get("_response_chaining") or {}
     if not isinstance(info, dict):

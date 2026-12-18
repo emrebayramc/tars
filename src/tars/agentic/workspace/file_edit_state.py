@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import tempfile
 import threading
 from contextlib import ExitStack, contextmanager
@@ -112,17 +113,23 @@ def create_file(path, content):
     path = Path(path)
     staged_path = None
     try:
-        with tempfile.NamedTemporaryFile(
-            dir=path.parent, prefix=".tars_create_", delete=False,
-            mode="w", encoding="utf-8", newline="",
-        ) as staged:
-            staged_path = Path(staged.name)
-            staged.write(content)
-            staged.flush()
-            if os.name == "nt":
-                # Windows cannot hard-link a file that is still open.
-                staged.close()
-            os.link(staged_path, path)
+        for _ in range(16):
+            candidate = path.parent / f".tars_create_{secrets.token_hex(8)}.tmp"
+            try:
+                fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+                staged_path = candidate
+                break
+            except FileExistsError:
+                continue
+        if staged_path is None:
+            raise FileExistsError(f"Could not allocate temporary file in {path.parent}")
+        try:
+            with open(fd, "w", encoding="utf-8", newline="", closefd=False) as staged:
+                staged.write(content)
+                staged.flush()
+        finally:
+            os.close(fd)
+        os.link(staged_path, path)
     finally:
         if staged_path is not None:
             staged_path.unlink(missing_ok=True)

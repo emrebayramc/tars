@@ -434,12 +434,31 @@ def dispatch_await_task(
     if not task_id:
         return "await_task: 'task_id' is required"
     if args.get("release_workspace") is True:
-        from tars.agentic.subagents.workspace_lifecycle import release_result
+        from tars.agentic.subagents.background_delivery import delivery_receipt
+        from tars.agentic.subagents.registry import await_task, get_task
+        from tars.agentic.subagents.workspace_lifecycle import project_workspace_lifecycle, release_result
         from tars.agentic.tools.remote_tool_bridge import _turn_was_invalidated
 
         if state is not None and turn_ref is not None and _turn_was_invalidated(state, turn_ref):
             return json.dumps({"ok": False, "error": "Originating turn ended; workspace retained."})
-        return release_result(task_id, state, turn_ref=turn_ref)
+        output = release_result(task_id, state, turn_ref=turn_ref)
+        if state is not None:
+            parsed = json.loads(output)
+            task = get_task(task_id)
+            session_id = state.get("session_id") or state.get("id")
+            owned = task is not None and (
+                not (task.owner_session_id or session_id) or task.owner_session_id == session_id
+            )
+            if isinstance(parsed, dict) and parsed.get("ok") is True and owned:
+                accepted = state.get("_accepted_background_receipts")
+                prior = accepted.get(task_id) if isinstance(accepted, dict) else None
+                if isinstance(prior, dict):
+                    refreshed = await_task(task_id, block_until_ms=0, include_output=False)
+                    project_workspace_lifecycle(state, refreshed)
+                    candidate = delivery_receipt(refreshed)
+                    if prior.get("status") == candidate.get("status"):
+                        accepted[task_id] = candidate
+        return output
     # Evidence inspection is read-only, even if a caller also supplies resume fields.
     exchange = args.get('evidence_exchange')
     continuation = args.get('continuation') if exchange is None else None
@@ -519,7 +538,7 @@ def dispatch_await_task(
         turn_scope=turn_scope,
         wait_guard=check_wait,
         after_progress_revision=(
-            (state.get("_accepted_background_receipts", {}).get(task_id) or {}).get("progress_revision", 0)
+            (state.get("_observed_background_progress_revision") or {}).get(task_id, 0)
             if state is not None and exchange is None else None
         ),
     )
@@ -534,6 +553,10 @@ def dispatch_await_task(
     if state is not None and exchange is None and receipt.get("ok") is True:
         from tars.agentic.subagents.background_delivery import delivery_receipt
 
+        if isinstance(receipt.get("progress_revision"), int):
+            state.setdefault("_observed_background_progress_revision", {})[task_id] = receipt[
+                "progress_revision"
+            ]
         state.setdefault("_accepted_background_receipts", {})[task_id] = delivery_receipt(receipt)
     if continuation is not None and receipt.get('error') == f'unknown task_id: {task_id}':
         return json.dumps({

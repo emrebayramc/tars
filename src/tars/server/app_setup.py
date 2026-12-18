@@ -67,6 +67,9 @@ def build_app(
             _log.info("channels started: %s", active)
         schedule_startup_reconcile(ctx)
         yield
+        from tars.agentic.integrations.local_browser import close_all_browser_sessions
+
+        await asyncio.to_thread(close_all_browser_sessions)
         await channel_mgr.stop_all()
 
     auth_cfg = load_auth_config()

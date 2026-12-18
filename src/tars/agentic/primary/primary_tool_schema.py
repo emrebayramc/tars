@@ -84,8 +84,7 @@ def planning_tools(tools, *, primary):
                 "evidence_by_criterion; cite the final outcome, not an upstream step. "
                 "Completed, blocked or retired work may remain "
                 "settled without a successor; select concrete work before further execution. "
-                "Do not invent a task just to close a milestone. Call separately from execution. "
-                "objective_workflow has focused guidance."
+                "Do not invent a task just to close a milestone. Call separately from execution."
             )
         result.append(tool)
     return result

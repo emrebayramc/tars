@@ -1,10 +1,14 @@
 """Read range and revision evidence for tool replay and verification."""
 from __future__ import annotations
 
+import hashlib
+import os
+import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from tars.agentic.tools.tool_batch_read_revision import _MAX_FINGERPRINT_BYTES
 from tars.agentic.tools.tool_mutation import MUTATING_TOOLS
 from tars.agentic.workspace.read_dedup import path_revision
 
@@ -114,6 +118,44 @@ def invalidates_evidence(entry: dict[str, Any]) -> bool:
     )
 
 
+def _local_file_unchanged_since_read(read: dict[str, Any]) -> bool:
+    if read.get("read_is_local_file") is not True:
+        return False
+    path_str = read.get("read_path")
+    recorded_size = read.get("read_file_size")
+    recorded_sha = read.get("read_file_sha256")
+    if (
+        not isinstance(path_str, str) or not path_str
+        or type(recorded_size) is not int or recorded_size < 0
+        or recorded_size > _MAX_FINGERPRINT_BYTES
+        or not isinstance(recorded_sha, str) or not recorded_sha
+    ):
+        return False
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(path_str, flags)
+    except OSError:
+        return False
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or before.st_size != recorded_size:
+            return False
+        with open(fd, "rb", closefd=False) as fh:
+            data = fh.read(recorded_size + 1)
+            after = os.fstat(fd)
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+    if (
+        len(data) != recorded_size
+        or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+        != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)
+    ):
+        return False
+    return hashlib.sha256(data).hexdigest() == recorded_sha
+
+
 @dataclass
 class _Mutations:
     latest: int = -1
@@ -128,9 +170,12 @@ class _Mutations:
         else:
             self.unknown = index
 
-    def latest_for(self, read: dict[str, Any]) -> int:
+    def latest_for(self, read: dict[str, Any], *, file_unchanged: bool = False) -> int:
         if read.get("read_is_local_file") is True:
-            return max(self.unknown, self.by_path.get(read["read_path"], -1))
+            path_hit = self.by_path.get(read["read_path"], -1)
+            if file_unchanged:
+                return path_hit
+            return max(self.unknown, path_hit)
         return self.latest
 
 
@@ -161,7 +206,16 @@ def current_read_call_ids(state: dict[str, Any]) -> set[str]:
         if call_id in conflicts or not _read_revision_is_current(state, read):
             continue
         batch = by_batch.get(evidence_batch_key(read))
-        if mutations.latest_for(read) <= index and (batch is None or batch.latest_for(read) < 0):
+        same_batch_unknown = batch is not None and batch.unknown >= 0
+        file_unchanged = (
+            mutations.unknown > index
+            and not same_batch_unknown
+            and _local_file_unchanged_since_read(read)
+        )
+        if (
+            mutations.latest_for(read, file_unchanged=file_unchanged) <= index
+            and (batch is None or batch.latest_for(read, file_unchanged=file_unchanged) < 0)
+        ):
             current.add(call_id)
     return current
 

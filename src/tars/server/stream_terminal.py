@@ -81,6 +81,15 @@ def last_assistant_terminal_payload(
         turn_uid = _turn_uid_for_id(state, turn_id_value)
     if turn_uid:
         payload["turn_uid"] = turn_uid
+        # A preserved answer can accompany rejected terminal controls. Report
+        # failure without publishing raw diagnostic or model control data.
+        turn = next((item for item in reversed(state.get("turns") or [])
+                     if item.get("turn_uid") == turn_uid and item.get("turn_id") == turn_id_value), {})
+        failure = (turn.get("extras") or {}).get("terminal_failure")
+        if turn.get("status") in {"failed", "interrupted", "cancelled"} or (
+            isinstance(failure, dict) and failure.get("turn_uid") == turn_uid
+        ):
+            payload["ok"] = False
 
     if isinstance(extras, dict):
         if isinstance(extras.get("tool_availability"), list):

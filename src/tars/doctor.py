@@ -34,7 +34,48 @@ class CheckResult:
 
 
 def _configured_value(key: str, env_values: dict[str, str | None]) -> str:
-    return (os.environ.get(key) or env_values.get(key) or "").strip()
+    if key in os.environ:
+        return os.environ[key].strip()
+    return (env_values.get(key) or "").strip()
+
+
+def _provider_env_groups(model: str) -> list[tuple[str, ...]]:
+    if model.startswith("azure/"):
+        return [("AZURE_OPENAI_API_KEY",), ("AZURE_OPENAI_ENDPOINT",), ("AZURE_OPENAI_API_VERSION",)]
+    if model.startswith("anthropic/"):
+        return [("ANTHROPIC_API_KEY",)]
+    if model.startswith("local/"):
+        return [("TARS_LOCAL_BASE_URL",)]
+    if model.startswith("qwencloud/"):
+        return [("QWEN_API_KEY", "OPENAI_API_KEY"), ("QWEN_API_BASE", "OPENAI_BASE_URL")]
+    return [("OPENAI_API_KEY",)]
+
+
+def _optional_provider_env_keys(model: str) -> tuple[str, ...]:
+    if model.startswith("anthropic/"):
+        return ("ANTHROPIC_BASE_URL",)
+    if model.startswith("local/"):
+        return ("TARS_LOCAL_API_KEY",)
+    if model.startswith(("azure/", "qwencloud/")):
+        return ()
+    return ("OPENAI_BASE_URL",)
+
+
+def _shadowed_provider_keys(model: str, env_values: dict[str, str | None]) -> list[str]:
+    keys = ["TARS_AGENTIC_MODEL"]
+    for group in _provider_env_groups(model):
+        keys.extend(group)
+    keys.extend(_optional_provider_env_keys(model))
+    shadowed: list[str] = []
+    for key in dict.fromkeys(keys):
+        file_val = (env_values.get(key) or "").strip()
+        if not file_val or key not in os.environ:
+            continue
+        shell_val = os.environ[key].strip()
+        if shell_val != file_val:
+            label = f"{key} (empty in shell)" if not shell_val else key
+            shadowed.append(label)
+    return shadowed
 
 
 def _model_check(env_values: dict[str, str | None]) -> CheckResult:
@@ -46,17 +87,12 @@ def _model_check(env_values: dict[str, str | None]) -> CheckResult:
             "TARS_AGENTIC_MODEL is not set (azure/<deployment>, openai/<model>, "
             "anthropic/<model>, local/<model> or qwencloud/<model>)", True,
         )
-    if model.startswith("azure/"):
-        groups = [("AZURE_OPENAI_API_KEY",), ("AZURE_OPENAI_ENDPOINT",),
-                  ("AZURE_OPENAI_API_VERSION",)]
-    elif model.startswith("anthropic/"):
-        groups = [("ANTHROPIC_API_KEY",)]
-    elif model.startswith("local/"):
-        groups = [("TARS_LOCAL_BASE_URL",)]
-    elif model.startswith("qwencloud/"):
-        groups = [("QWEN_API_KEY", "OPENAI_API_KEY"), ("QWEN_API_BASE", "OPENAI_BASE_URL")]
-    else:
-        groups = [("OPENAI_API_KEY",)]
+    if model == "openai/your-model" or model.endswith("/your-model"):
+        return CheckResult(
+            "model provider", "error",
+            f"{model} is a placeholder from .env.example; set a real model name", True,
+        )
+    groups = _provider_env_groups(model)
     missing = [
         " or ".join(group) for group in groups
         if not any(_configured_value(key, env_values) for key in group)
@@ -256,7 +292,23 @@ def inspect_environment(
         )
 
     if not configured_remote:
-        checks.append(_model_check(env_values))
+        model_check = _model_check(env_values)
+        checks.append(model_check)
+        model = _configured_value("TARS_AGENTIC_MODEL", env_values)
+        effective_model = model or (env_values.get("TARS_AGENTIC_MODEL") or "").strip()
+        if effective_model:
+            shadowed = _shadowed_provider_keys(effective_model, env_values)
+            if shadowed:
+                checks.append(
+                    CheckResult(
+                        "model provider env",
+                        "warning",
+                        (
+                            f"{', '.join(shadowed)} set in shell environment with a different value "
+                            f"than {env_file.name} (shell takes precedence; unset to use {env_file.name})"
+                        ),
+                    )
+                )
 
     statuses = {check.status for check in checks}
     overall = "error" if "error" in statuses else "warning" if "warning" in statuses else "ok"

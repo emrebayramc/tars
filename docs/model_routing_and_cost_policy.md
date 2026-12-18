@@ -67,7 +67,7 @@ whenever a chain cannot be used, TARS rebuilds the input locally.
 
 | Mode | Behavior |
 | --- | --- |
-| `cross_turn` (default) | Chain between tool steps and across user turns of a session with a picked model. |
+| `cross_turn` (default) | Chain between tool steps and across user turns while the model stays unchanged. |
 | `intra_turn` | Chain only between tool steps of the same turn; every turn starts from local replay. |
 | `observe` | Record chain candidates for telemetry but never send a response ID. |
 | `off` | No chaining state at all. |

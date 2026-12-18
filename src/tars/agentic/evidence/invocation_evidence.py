@@ -16,8 +16,59 @@ _NETWORK_COMMANDS = frozenset({
     "invoke-restmethod",
 })
 _CURL_WORD = re.compile(r"(?<![\w.-])curl(?:\.exe)?(?![\w.-])", re.IGNORECASE)
+_NETWORK_CMD_WORD_RE = re.compile(
+    r"(?<![\w.-])(?:curl|wget|httpie|invoke-webrequest|invoke-restmethod|"
+    r"https?(?!://))(?:\.exe)?(?![\w./-])",
+    re.IGNORECASE,
+)
+_COMMAND_WRAPPERS = frozenset({
+    "env", "sudo", "timeout", "nice", "nohup", "time",
+    "command", "exec", "stdbuf", "setsid", "ionice", "chrt",
+})
+_WRAPPER_VALUE_OPTS = frozenset({
+    "-u", "-C", "-S", "-g", "-k", "-s", "-n", "-i", "-o", "-e",
+    "--unset", "--chdir", "--user", "--group", "--kill-after", "--signal",
+})
+_SHELL_WRAPPERS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "pwsh", "powershell"})
+_SHELL_CMD_OPTS = frozenset({"-c", "-lc", "-cl", "-command", "/c"})
+_CMD_SUBST_RE = re.compile(r"\$\(([^()]+)\)")
 _CURL_SHORT_CREDENTIAL = re.compile(r"-[#012346aBfgGiIjJklLMnNOpqRsSvVZ]*([buU])")
 _CURL_AUTH_OPTIONS = {"--user", "--proxy-user", "--oauth2-bearer"}
+_SENSITIVE_SHELL_VAR_RE = re.compile(
+    r"\$\{?(?:env:)?(?:"
+    r"(?:KEY|PASS|PAT|AUTH|CREDS?)"
+    r"|(?:[A-Za-z_][A-Za-z0-9_]*_)?(?:"
+    r"(?:API|ACCESS|SECRET|PRIVATE|SIGNING|CLIENT|AUTH|OPENAI|AZURE|ANTHROPIC|"
+    r"AWS|GCP|STRIPE|GITHUB|GH|SESSION|ENCRYPTION|MASTER|HMAC)_?KEY"
+    r"|(?:GH|GITHUB|AZURE|ADO|NPM|GITLAB|PERSONAL)_PAT"
+    r"|(?:DB|PG|POSTGRES|MYSQL|REDIS|SMTP|MAIL|PROXY|USER|ADMIN|ROOT|APP|SUDO|LOGIN|AUTH)_PASS"
+    r"|AUTH(?:ORIZATION)?_HEADER|AUTH_?TOKEN|CREDS?"
+    r")(?:_[A-Za-z0-9_]*)?"
+    r"|[A-Za-z_][A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|"
+    r"COOKIE|BEARER|CREDENTIAL|APIKEY|AUTHORIZATION)[A-Za-z0-9_]*"
+    r"|(?:TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|COOKIE|BEARER|CREDENTIAL|"
+    r"APIKEY|AUTHORIZATION)[A-Za-z0-9_]*"
+    r")\}?(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
+_SECRET_FILE_REF_RE = re.compile(
+    r"(?:^|[\s/'\"=<`\\])(?:\.env(?!\.(?:example|sample|template)\b)(?:\.[^\s'\");&|]+)?|"
+    r"\.keys|\.secrets|\.netrc|credentials(?:\.[A-Za-z0-9]+)?)(?:$|[\s'\"`);&|])",
+    re.IGNORECASE,
+)
+_CREDENTIAL_CMD_SUBST_RE = re.compile(
+    r"\$\([^)]*\b(?:gh\s+auth\s+token|get-access-token|get-login-password|"
+    r"find-generic-password|find-internet-password|op\s+read|pass\s+show)\b",
+    re.IGNORECASE,
+)
+_LINE_NETWORK_CMD_RE = re.compile(
+    r"(?:^|[;&|(])\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
+    r"(?:(?:env|sudo|timeout\s+\S+|nice|nohup|time|command|exec)\s+(?:--\s+)?)*"
+    r"(?:[^\s'\";&|]*[/\\])?"
+    r"(?:curl|wget|httpie|invoke-webrequest|invoke-restmethod|https?(?!://))"
+    r"(?:\.exe)?(?=$|[\s;&|)])",
+    re.IGNORECASE,
+)
 
 
 def _shell_segments(command: str, *, separators: str = ";&|\n") -> list[tuple[list[str], str]]:
@@ -200,7 +251,96 @@ def _request_shape(arguments: list[str]) -> tuple[str, bool]:
     )
 
 
-def _credential_source(command: str) -> str:
+def _exe_basename(token: str) -> str:
+    return token.rsplit("/", 1)[-1].rsplit("\\", 1)[-1].lower().removesuffix(".exe")
+
+
+def _strip_heredoc_bodies(command: str) -> list[str]:
+    kept: list[str] = []
+    terminator: str | None = None
+    for raw_line in command.splitlines():
+        if terminator is not None:
+            if raw_line.strip() == terminator:
+                terminator = None
+            continue
+        stripped = raw_line.lstrip()
+        if stripped.startswith("#"):
+            continue
+        kept.append(raw_line)
+        hd = re.search(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?", raw_line)
+        if hd and "<<<" not in raw_line[: hd.start() + 3]:
+            terminator = hd.group(1)
+    return kept
+
+
+def _segment_network_check(segment: list[str], pending: list[str]) -> bool:
+    idx = _command_head(segment)
+    while idx < len(segment):
+        exe = _exe_basename(segment[idx])
+        if exe in _NETWORK_COMMANDS:
+            return True
+        if exe in _SHELL_WRAPPERS:
+            idx += 1
+            while idx < len(segment):
+                if segment[idx].lower() in _SHELL_CMD_OPTS and idx + 1 < len(segment):
+                    pending.append(segment[idx + 1])
+                    break
+                idx += 1
+            return False
+        if exe in _COMMAND_WRAPPERS:
+            wrapper = exe
+            idx += 1
+            while idx < len(segment):
+                tok = segment[idx]
+                if tok == "--":
+                    idx += 1
+                    break
+                if wrapper == "env" and _ASSIGNMENT_HEAD_RE.match(tok):
+                    idx += 1
+                    continue
+                if tok in _WRAPPER_VALUE_OPTS:
+                    idx += 2
+                    continue
+                if tok.startswith("-"):
+                    idx += 1
+                    continue
+                break
+            if wrapper == "timeout" and idx < len(segment):
+                # Skip the duration operand and an optional trailing `--`.
+                idx += 1
+                if idx < len(segment) and segment[idx] == "--":
+                    idx += 1
+            continue
+        return False
+    return False
+
+
+def _has_network_command(command: str) -> bool:
+    if not _NETWORK_CMD_WORD_RE.search(command):
+        return False
+    pending = ["\n".join(_strip_heredoc_bodies(command))]
+    seen: set[str] = set()
+    while pending:
+        source = pending.pop()
+        if source in seen:
+            continue
+        seen.add(source)
+        for match in _CMD_SUBST_RE.finditer(source):
+            inner = match.group(1)
+            if _NETWORK_CMD_WORD_RE.search(inner):
+                pending.append(inner)
+        segments = _shell_segments(source, separators=";&|()\n")
+        if not segments:
+            if any(_LINE_NETWORK_CMD_RE.search(line) for line in source.splitlines()):
+                return True
+            continue
+        for segment, _ in segments:
+            if _segment_network_check(segment, pending):
+                return True
+    return False
+
+
+def _credential_source(command: str, *, external: bool = False) -> str:
     lowered = command.lower()
     if "cookie:" in lowered or "--cookie" in lowered:
         return "inline_cookie_header"
@@ -208,7 +348,13 @@ def _credential_source(command: str) -> str:
         return "inline_authorization_header"
     if source := curl_credential_source(command):
         return source
-    if "$" in command:
+    if (external or _has_network_command(command)) and "$" in command:
+        return "environment_or_shell_reference"
+    if (
+        _SENSITIVE_SHELL_VAR_RE.search(command)
+        or _SECRET_FILE_REF_RE.search(command)
+        or _CREDENTIAL_CMD_SUBST_RE.search(command)
+    ):
         return "environment_or_shell_reference"
     return "none_detected"
 
@@ -338,7 +484,7 @@ def record_external_invocation_evidence(
     external_command = _external_command_segment(command)
     external = bool(external_command)
     endpoint = _request_endpoint(external_command) if external else ""
-    credential_source = _credential_source(command)
+    credential_source = _credential_source(command, external=external)
     if not (external or credential_source != "none_detected"):
         return None
     endpoint = endpoint or ("external endpoint unavailable" if external else "local shell command")

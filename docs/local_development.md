@@ -145,13 +145,17 @@ Hardware and quality:
 ./scripts/tars-text.sh -p /path/to/your/project
 ```
 
-The script activates `.venv`, loads `.env`, starts SearXNG if configured, and
-runs `tars text`. `tars text` (`src/tars/text_mode.py`) first looks for a server
-at `TARS_SERVER_URL` (default `http://127.0.0.1:8787`). If one answers
-`/api/health`, it acts as a client of that server: it sends the `-p` directory
-(or the current directory) as the session workspace and `TARS_API_KEY`, when
-set, as a bearer token. Otherwise it runs a standalone loop in the same process
-that calls `run_turn` directly.
+The script resolves relative `-p` paths from the caller's working directory,
+activates `.venv`, fills unset variables from `.env`, starts SearXNG if
+configured, and runs `tars text`. `tars text` (`src/tars/text_mode.py`) first
+looks for a server at `TARS_SERVER_URL` (default `http://127.0.0.1:8787`). If
+one answers `/api/health`, it streams turns over `POST /api/chat/stream`: it
+sends the `-p` directory (or the current directory) as the session workspace
+and `TARS_API_KEY`, when set, as a bearer token. Pass `--session` (`-s`) to
+resume a session, `--message` (`-m`, or `-` for stdin) for a single turn, and
+`--mode` (`auto`, `execute`, `plan`, `investigate`) to choose a turn mode.
+Otherwise it runs a standalone loop in the same process that calls `run_turn`
+directly.
 
 To run the server separately, for example under a debugger:
 
@@ -161,7 +165,13 @@ tars serve --reload        # restart on code changes
 ```
 
 Then run `tars text` in a second terminal. Other `tars` commands are `status`,
-`metrics` and `version` (`src/tars/cli.py`).
+`metrics`, `version`, `project`, `memory`, `soul` and `skill` (`src/tars/cli.py`).
+
+Local browser tools (`browser` pack) work directly from the backend and terminal
+client without the desktop editor: `browser_connect(source="workspace")` launches
+an isolated headless Chrome/Chromium instance over CDP and `browser_screenshot`
+returns both the saved PNG path and a model-visible image. Set
+`TARS_BROWSER_EXECUTABLE` if your Chrome/Chromium binary is in a non-standard path.
 
 ## Connect the desktop editor
 

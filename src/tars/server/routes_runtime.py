@@ -249,6 +249,7 @@ def register_runtime_routes(app: FastAPI, ctx: ServerContext) -> None:
             return JSONResponse({"ok": False, "error": "forbidden"}, status_code=403)
         expected_turn = (state.get("_current_turn_uid"), state.get("_turn_token"))
         requested_admission = pending_chat_admission(state)
+        requested_uid = request.headers.get("X-TARS-Turn-UID")
         saved = asyncio.get_running_loop().create_future()
         drained = asyncio.Event()
 
@@ -262,6 +263,9 @@ def register_runtime_routes(app: FastAPI, ctx: ServerContext) -> None:
                     return None
                 turn_id = state.get("_current_turn_id")
                 admission = pending_chat_admission(state)
+                target_uid = admission.turn_uid if admission is not None else current_turn[0]
+                if requested_uid is not None and requested_uid != target_uid:
+                    return None
                 staged_admission = admission is not None and admission.turn_uid != current_turn[0]
                 if ((not staged_admission or admission.cancelled) and isinstance(turn_id, int)
                         and has_terminal_assistant_message(state, turn_id)):

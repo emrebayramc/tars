@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 import typer
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 from rich.console import Console
 
 from tars.execution_policy import freeze_startup_policy
@@ -69,27 +69,87 @@ def version():
 
 
 
+_PROVIDER_ENV_PREFIXES = ("TARS_", "OPENAI_", "AZURE_OPENAI_", "ANTHROPIC_", "QWEN_")
+
+
+def _load_env_file(env_file: str) -> None:
+    if not os.path.exists(env_file):
+        return
+    file_values = dotenv_values(env_file)
+    shadowed: list[str] = []
+    for key, value in file_values.items():
+        if not key.startswith(_PROVIDER_ENV_PREFIXES):
+            continue
+        file_val = (value or "").strip()
+        if not file_val or key not in os.environ:
+            continue
+        shell_val = os.environ[key].strip()
+        if shell_val != file_val:
+            label = f"{key} (empty in shell)" if not shell_val else key
+            shadowed.append(label)
+    load_dotenv(env_file)
+    if shadowed:
+        console.print(
+            "[yellow]Warning:[/yellow] ",
+            end="",
+        )
+        console.print(
+            f"{', '.join(shadowed)} in shell environment differs from "
+            f"{os.path.basename(env_file)} (shell takes precedence; unset to use "
+            f"{os.path.basename(env_file)}).",
+            markup=False,
+            highlight=False,
+        )
+
+
+def _resolve_project_working_dir(project: str | None) -> str:
+    if not project:
+        return os.getcwd()
+    pm = ProjectManager()
+    try:
+        ctx = pm.switch_project(project)
+    except ValueError as exc:
+        console.print("[red]Error:[/red] ", end="")
+        console.print(str(exc), markup=False, highlight=False)
+        raise typer.Exit(code=1) from exc
+    console.print("[dim]Project:[/dim] ", end="")
+    console.print(ctx.name, style="dim", markup=False, highlight=False)
+    return ctx.path
+
+
 @app.command("text")
 def text_mode(
     project: str = typer.Option(None, "--project", "-p", help="Project name or path"),
+    session: str = typer.Option(None, "--session", "-s", help="Resume an existing session ID"),
+    message: str = typer.Option(
+        None,
+        "--message",
+        "-m",
+        help="Send a single message and exit (use '-' to read from stdin)",
+    ),
+    mode: str = typer.Option(
+        "auto",
+        "--mode",
+        help="Turn mode: auto, execute, plan, or investigate",
+    ),
 ):
     """Terminal client (connects to running server, or standalone fallback)."""
-    env_file = os.path.join(os.getcwd(), ".env")
-    if os.path.exists(env_file):
-        load_dotenv(env_file)
+    _load_env_file(os.path.join(os.getcwd(), ".env"))
     # The conversation shares this terminal; keep runtime INFO logs out of it.
     os.environ.setdefault("TARS_LOG_LEVEL", "WARNING")
     _apply_console_log_level()
 
-    pm = ProjectManager()
-    if project:
-        ctx = pm.switch_project(project)
-        working_dir = ctx.path
-        console.print(f"[dim]Project: {ctx.name}[/dim]")
-    else:
-        working_dir = os.getcwd()
+    working_dir = _resolve_project_working_dir(project)
+    if message == "-":
+        import sys
 
-    run_text_session(working_dir=working_dir)
+        message = sys.stdin.read()
+    run_text_session(
+        working_dir=working_dir,
+        session_id=session,
+        one_shot_message=message,
+        mode=mode,
+    )
 
 
 def _serve_impl(
@@ -99,17 +159,9 @@ def _serve_impl(
     port: int,
     reload: bool,
 ) -> None:
-    env_file = os.path.join(os.getcwd(), ".env")
-    if os.path.exists(env_file):
-        load_dotenv(env_file)
+    _load_env_file(os.path.join(os.getcwd(), ".env"))
 
-    pm = ProjectManager()
-    if project:
-        ctx = pm.switch_project(project)
-        working_dir = ctx.path
-        console.print(f"[dim]Project: {ctx.name}[/dim]")
-    else:
-        working_dir = os.getcwd()
+    working_dir = _resolve_project_working_dir(project)
 
     from tars.server.server import run
 

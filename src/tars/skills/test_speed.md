@@ -1,7 +1,7 @@
 ---
 name: test_speed
 trigger: slow tests, test is slow, optimize tests, pytest durations, faster tests, remove slow tests
-description: Keep validation cheap: minimal test changes, targeted reruns, delete low-signal tests.
+description: Optimize or trim slow/noisy existing test suites when asked. Not for routine implementation or writing new tests.
 ---
 
 # Test Minimalism First

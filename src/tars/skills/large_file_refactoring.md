@@ -1,6 +1,6 @@
 ---
 name: large_file_refactoring
-description: Several edits to one file, or splitting an oversized file into modules. Read before the first edit.
+description: Splitting an oversized file into modules or multi-pass refactoring of an existing large file. Not for creating new files or routine feature edits.
 ---
 # Refactor / multi-edit skill
 

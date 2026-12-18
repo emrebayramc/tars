@@ -115,7 +115,20 @@ def _progress_label(fn_name: str, fn_args: dict[str, Any], cwd: str | None = Non
             base += _file_large_progress_suffix(p, cwd)
         return base
     if fn_name == "MultiFileBulkStrReplace":
-        return f"Editing {len(fn_args.get('files') or [])} file(s)"
+        files = fn_args.get("files") or []
+        names = [
+            os.path.basename(str(item.get("path") or item.get("file_path") or ""))
+            for item in files
+            if isinstance(item, dict) and (item.get("path") or item.get("file_path"))
+        ]
+        if len(files) == 1 and names:
+            raw_path = str(files[0].get("path") or files[0].get("file_path") or "")
+            return f"Editing {raw_path}"
+        if names:
+            shown = ", ".join(names[:4])
+            extra = f", +{len(names) - 4} more" if len(names) > 4 else ""
+            return f"Editing {len(files)} file(s): {shown}{extra}"
+        return f"Editing {len(files)} file(s)"
     if fn_name == "Write":
         return f"Writing {fn_args.get('path', '')}"
     if fn_name == "Delete":

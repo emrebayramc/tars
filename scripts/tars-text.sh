@@ -1,7 +1,89 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+CALLER_PWD="$PWD"
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+
+_is_registered_project() {
+  local name="$1"
+  local reg="$HOME/.tars/projects.json"
+  local py="$ROOT/.venv/bin/python"
+  [[ -f "$reg" ]] || return 1
+  if [[ ! -x "$py" ]]; then
+    py="$(command -v python3 || true)"
+  fi
+  [[ -n "$py" ]] || return 1
+  "$py" - "$reg" "$name" <<'PY'
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as fh:
+        data = json.load(fh)
+except (OSError, ValueError):
+    raise SystemExit(1)
+raise SystemExit(0 if isinstance(data, dict) and sys.argv[2] in data else 1)
+PY
+}
+
+_resolve_project_arg() {
+  local val="$1"
+  if [[ -z "$val" || "$val" == /* || "$val" == ~* ]]; then
+    printf '%s' "$val"
+  elif [[ "$val" == .* || "$val" == */* ]]; then
+    printf '%s/%s' "$CALLER_PWD" "$val"
+  elif [[ -d "$CALLER_PWD/$val" ]] && ! _is_registered_project "$val"; then
+    printf '%s/%s' "$CALLER_PWD" "$val"
+  else
+    printf '%s' "$val"
+  fi
+}
+
+ARGS=()
+END_OPTS=0
+while [[ $# -gt 0 ]]; do
+  if [[ "$END_OPTS" -eq 1 ]]; then
+    ARGS+=("$1")
+    shift
+    continue
+  fi
+  case "$1" in
+    --)
+      END_OPTS=1
+      ARGS+=("$1")
+      shift
+      ;;
+    -p|--project)
+      ARGS+=("$1")
+      if [[ $# -ge 2 ]]; then
+        ARGS+=("$(_resolve_project_arg "$2")")
+        shift 2
+      else
+        shift
+      fi
+      ;;
+    --project=*)
+      ARGS+=("--project=$(_resolve_project_arg "${1#--project=}")")
+      shift
+      ;;
+    -p?*)
+      ARGS+=("-p$(_resolve_project_arg "${1#-p}")")
+      shift
+      ;;
+    -m|--message|-s|--session|--mode)
+      ARGS+=("$1")
+      if [[ $# -ge 2 ]]; then
+        ARGS+=("$2")
+        shift 2
+      else
+        shift
+      fi
+      ;;
+    *)
+      ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
+
 cd "$ROOT"
 
 if [[ ! -f ".venv/bin/activate" ]]; then
@@ -11,11 +93,25 @@ fi
 
 source ".venv/bin/activate"
 
-set -a
 if [[ -f ".env" ]]; then
-  source ".env"
+  ENV_EXPORTS="$(python - <<'PY'
+import os, re, shlex, sys
+from dotenv import dotenv_values
+
+valid_key = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+for key, val in dotenv_values(".env").items():
+    if val is None or not val:
+        continue
+    if not isinstance(key, str) or not valid_key.match(key):
+        print(f"Skipping invalid .env key: {key!r}", file=sys.stderr)
+        continue
+    if key in os.environ:
+        continue
+    print(f"export {key}={shlex.quote(val)}")
+PY
+  )"
+  eval "$ENV_EXPORTS"
 fi
-set +a
 
 SEARXNG_EXPORTS="$(python "$ROOT/scripts/searxng_startup.py" --root "$ROOT")"
 eval "$SEARXNG_EXPORTS"
@@ -44,4 +140,4 @@ PY
   fi
 fi
 
-exec tars text "$@"
+exec tars text ${ARGS[@]+"${ARGS[@]}"}

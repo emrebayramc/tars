@@ -15,8 +15,7 @@ from tars.agentic.objective.objective_tool_contract import (
 
 class TerminalConstraintSelection(Record):
     expected_revision: int = Field(
-        ge=0, strict=True, description="Use the committed revision; any nonempty work_selection "
-        "must use the same revision.",
+        ge=0, strict=True, description="Committed revision (must match nonempty work_selection).",
     )
     constraints: list[SourceRestriction] = Field(default_factory=list, max_length=16)
     retired_constraint_ids: list[Identifier] = Field(default_factory=list, max_length=32)
@@ -24,14 +23,14 @@ class TerminalConstraintSelection(Record):
         default=None, description="Optional exact current user quote.",
     )
     retirement_reason: RetirementReason | None = Field(
-        default=None, description="Leave blank or null when no reason applies. Without a verified "
-        "quote, explain why the listed restrictions are mistaken, expired or superseded.",
+        default=None, description="Why retired restrictions are mistaken, expired, or superseded (or null).",
     )
 
 
 def nullable_record_schema(model):
     validation_only = {
         "minimum", "maximum", "minLength", "maxLength", "pattern", "minItems", "maxItems",
+        "title", "default",
     }
 
     def strict(value):

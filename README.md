@@ -98,11 +98,15 @@ terminal client on the project you want TARS to work in:
 ./scripts/tars-text.sh -p /path/to/your/project
 ```
 
-Without `-p`, TARS works in this repository. Runtime logs are hidden; set
+Without `-p`, TARS works in this repository. Relative `-p` paths resolve from
+your current directory. Use `-s <session-id>` to resume a session, `-m <prompt>`
+(or `-m -` to read from stdin) for a one-shot turn, and `--mode`
+(`auto|execute|plan|investigate`) to pick a turn mode. Type `/help` in the
+prompt for interactive commands. Runtime logs are hidden; set
 `TARS_LOG_LEVEL=INFO` to see them.
 
 The terminal client first looks for a running backend at `TARS_SERVER_URL`
-(default `http://127.0.0.1:8787`) and sends it your turns, with
+(default `http://127.0.0.1:8787`) and streams your turns over SSE, with
 `TARS_API_KEY` as a bearer token if set. If no backend answers, it runs the
 agent in the same process instead. With a remote backend, the `-p` path must
 exist on the backend's machine, because that is where the tools run.

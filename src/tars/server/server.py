@@ -123,7 +123,7 @@ def make_app(*, working_dir: str) -> FastAPI:
             submitted_question_answers = parse_submitted_question_answers(question_answers)
             approval_decision = parse_approval_decision(approval)
         except ValueError as exc:
-            return done_response({"text": str(exc), "session_id": session_id})
+            return done_response({"ok": False, "text": str(exc), "session_id": session_id})
         target_sid = session_id.strip() or _session_id(request)
         user_id = request_user_id(
             request,
@@ -159,7 +159,7 @@ def make_app(*, working_dir: str) -> FastAPI:
                 )
             except ValueError as exc:
                 return done_response({
-                    "text": str(exc), "session_id": sid, "request_id": str(uuid.uuid4()),
+                    "ok": False, "text": str(exc), "session_id": sid, "request_id": str(uuid.uuid4()),
                     "rejected_queued_message_id": queued_message_id,
                 })
 
@@ -175,7 +175,7 @@ def make_app(*, working_dir: str) -> FastAPI:
                     message,
                 )
             except ValueError as exc:
-                return done_response({"text": str(exc), "session_id": sid})
+                return done_response({"ok": False, "text": str(exc), "session_id": sid})
 
             if approval_command_kind == "plan":
                 plan_error = pending_plan_approval_error(state)
@@ -185,7 +185,7 @@ def make_app(*, working_dir: str) -> FastAPI:
                     )
                     await persist_session(_save_session, working_dir, sid, state)
                     signal_session_update(ctx, sid)
-                    return done_response({"text": blocked_message, "session_id": sid})
+                    return done_response({"ok": False, "text": blocked_message, "session_id": sid})
 
             if not admission.reserve():
                 active_turns = _agent_turns.snapshot_active_agent_turns()
@@ -362,7 +362,9 @@ def make_app(*, working_dir: str) -> FastAPI:
                     )
 
             try:
-                yield _yield_logged(turn_accepted_event(sid, turn_id, queued_message_id))
+                yield _yield_logged(turn_accepted_event(
+                    sid, turn_id, queued_message_id, turn_uid=expected_turn[0],
+                ))
                 ping_counter = 0
                 while not future.done() and current_cancellation_commit(state, turn_id) is None:
                     commentary_events = list(state.get("_commentary_events") or [])

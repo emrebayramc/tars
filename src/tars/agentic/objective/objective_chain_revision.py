@@ -34,13 +34,14 @@ def can_refresh_objective_projection(state, chain):
         scope is not None and state.get("_objective_delegation") is None
         and scope.get("revision") == state.get("_objective_revision")
         and isinstance(payload, dict) and bool(scope.get("root_id"))
-        and payload.get("objective_root_id") == scope["root_id"]
         and bool(turn_scratch(state).get("_iteration_objective_projection"))
     ):
         return False
     prior_uid = payload.get("primary_turn_uid")
     if prior_uid == scope["turn_uid"]:
         return True
+    if payload.get("objective_root_id") != scope["root_id"]:
+        return False
     prior_id, current_id = chain.get("candidate_turn_id"), state.get("_current_turn_id")
     recorded = payload.get("objective_projection_scope")
     if (not prior_uid or type(prior_id) is not int or current_id != prior_id + 1

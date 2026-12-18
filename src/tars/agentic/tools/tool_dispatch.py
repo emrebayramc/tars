@@ -309,7 +309,9 @@ def execute_tool(
             headers=args.get("headers"),
         )
     if name in _BROWSER_TOOLS:
-        return "ERROR: Browser automation requires TARS Code remote tool execution."
+        from tars.agentic.integrations.local_browser import execute_local_browser_tool
+
+        return execute_local_browser_tool(name, args, cwd, state, call_id or "")
     if name == "AskQuestion":
         return _exec_ask_user(args["questions"], state or {})
     if name == "GetUsageStats":

@@ -1,6 +1,6 @@
 ---
 name: objective_workflow
-description: Keep a concrete delivery goal, choose work from remaining gaps, and record observed completion.
+description: Advanced Objective Tree reconciliation, evidence holds, delivery counts, and restriction scoping. Not needed for routine execution turns.
 ---
 
 # Current Work
