@@ -2,7 +2,7 @@
   "name": "tars-chat",
   "displayName": "TARS Chat",
   "description": "Chat with TARS inside TARS.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "tars",
   "license": "MIT",
   "engines": {
