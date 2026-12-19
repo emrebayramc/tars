@@ -1,15 +1,15 @@
 """User-owned native opt-in, gated by an established local backend binding."""
 from __future__ import annotations
 
-from contextlib import contextmanager
 import errno
 import ipaddress
 import os
-from pathlib import Path
 import socket
 import stat
 import sys
 from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
 
 # Capture before workspace plugins load; workspace settings never grant native access.
 _PROCESS_MODE = os.environ.get("TARS_CHROME_PAIRING_UI", "")

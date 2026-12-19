@@ -391,7 +391,9 @@ def execute_local_browser_tool(
 
             if name == "browser_navigate":
                 if "tab_id" in args:
-                    raise CDPError("Navigation tab_id is supported only by managed extension sessions; no navigation performed.")
+                    raise CDPError(
+                        "Navigation tab_id is supported only by managed extension sessions; no navigation performed."
+                    )
                 req_ep = str(args.get("cdp_endpoint") or "").strip()
                 if req_ep and (not session.is_alive() or session.endpoint != req_ep):
                     targets = session.connect(source="cdp", cdp_endpoint=req_ep)

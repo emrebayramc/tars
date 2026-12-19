@@ -18,11 +18,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from tars.agentic.integrations.cdp_client import CDPError
-from tars.agentic.integrations.chrome_pairing_ui import display_pairing, pairing_ui_mode
-from tars.agentic.integrations.chrome_native_pairing import NativePairingListener
 from tars.agentic.integrations.chrome_extension_scope import (
-    MANAGED_SCOPE, managed_https_origin, pairing_grant, web_origin as _web_origin,
+    MANAGED_SCOPE,
+    managed_https_origin,
+    pairing_grant,
 )
+from tars.agentic.integrations.chrome_extension_scope import (
+    web_origin as _web_origin,
+)
+from tars.agentic.integrations.chrome_native_pairing import NativePairingListener
+from tars.agentic.integrations.chrome_pairing_ui import display_pairing, pairing_ui_mode
 
 _EXTENSION_ORIGIN = re.compile(r"chrome-extension://[a-p]{32}\Z")
 _PAIR_CODE = re.compile(r"[0-9a-f]{32}\Z")

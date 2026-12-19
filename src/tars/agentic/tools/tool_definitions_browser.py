@@ -33,7 +33,8 @@ BROWSER_TOOL_DEFINITIONS = [
         "Choose a browser first and wait for the result. For TARS for Chrome use extension: "
         "pair within 2 minutes: an opted-in local Mac Python backend with TARS_CHROME_PAIRING_UI=native "
         "uses the Chrome native host to transfer the private code automatically for this pending session's "
-        "all HTTPS websites (default port 443, no credentials) and automatic-action consent. Otherwise use the private manual display. "
+        "all HTTPS websites (default port 443, no credentials) and automatic-action consent. "
+        "Otherwise use the private manual display. "
         "Never print, request or retrieve the code. Native mode requires managed pairing, not legacy sharing. "
         "Reuse the authorized connection. Human pairing chooses legacy shared-tab mode or explicit "
         "all HTTPS websites and automatic-action consent; model options cannot grant or widen access. "
@@ -92,7 +93,9 @@ BROWSER_TOOL_DEFINITIONS = [
             "url": {"type": "string", "description": "URL to visit"},
             "tab_id": {
                 "type": "string", "enum": ["new"],
-                "description": "Managed extension only: open a new managed tab and select it. Omit to navigate selected.",
+                "description": (
+                    "Managed extension only: open a new managed tab and select it. Omit to navigate selected."
+                ),
             },
             "cdp_endpoint": {
                 "type": "string",

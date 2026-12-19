@@ -6,11 +6,11 @@ from pathlib import Path
 
 import uvicorn
 
-from tars.execution_policy import startup_environment
 from tars.agentic.integrations.chrome_pairing_config import (
     freeze_pairing_configuration,
     local_backend_binding,
 )
+from tars.execution_policy import startup_environment
 
 
 def run_server(

@@ -6,13 +6,19 @@ import hashlib
 import os
 import shlex
 import sys
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
 
 from .protocol import EXTENSION_ID, MAX_MESSAGE, NativeError, decode, encode
 from .storage import (
-    check_file, consent_lock, open_directory, private_directory, read_private, user_home, write_private,
+    check_file,
+    consent_lock,
+    open_directory,
+    private_directory,
+    read_private,
+    user_home,
+    write_private,
 )
 
 HOST_NAME = "com.tars.chrome"
