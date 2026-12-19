@@ -64,7 +64,7 @@ def remove_local_backend_record() -> None:
         _record = None
 
 
-def _page(content: str, status: int = 200) -> HTMLResponse:
+def _page(content: str, status: int = 200, *, referrer_policy: str = "no-referrer") -> HTMLResponse:
     return HTMLResponse(
         "<!doctype html><html lang='en'><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'><title>TARS</title>"
@@ -77,21 +77,24 @@ def _page(content: str, status: int = 200) -> HTMLResponse:
         "@media(prefers-color-scheme:dark){:root{background:#121817;color:#edf3f1}"
         "p,small{color:#9aaca6}button{background:#35c4aa;color:#10231e}}</style>"
         f"<main><strong>TARS</strong>{content}</main></html>",
-        status_code=status, headers=_HEADERS,
+        status_code=status, headers={**_HEADERS, "Referrer-Policy": referrer_policy},
     )
 
 
-def _admitted(request: Request) -> bool:
+def _admitted(request: Request, *, is_post: bool) -> bool:
     try:
         host = urlsplit("//" + request.headers.get("host", "")).hostname
+        site = request.headers.get("sec-fetch-site")
+        if (not local_backend_url() or host not in allowed_hosts() or site == "cross-site"
+                or request.headers.get("sec-fetch-dest") in {"iframe", "frame"}):
+            return False
         origin = request.headers.get("origin")
-        parsed = urlsplit(origin) if origin else None
-        return bool(local_backend_url() and host in allowed_hosts()
-                    and request.headers.get("sec-fetch-site") != "cross-site"
-                    and request.headers.get("sec-fetch-dest") not in {"iframe", "frame"}
-                    and (parsed is None or (parsed.scheme == "http" and parsed.hostname
-                         in {"127.0.0.1", "localhost", "::1"} and parsed.netloc == request.url.netloc
-                         and not parsed.path and not parsed.query and not parsed.fragment)))
+        if origin is None or (is_post and origin == "null"):
+            return not is_post or site == "same-origin"
+        parsed = urlsplit(origin)
+        return bool(parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "localhost", "::1"}
+                    and parsed.netloc == request.url.netloc
+                    and not parsed.path and not parsed.query and not parsed.fragment)
     except ValueError:
         return False
 
@@ -114,7 +117,7 @@ def build_connect_router() -> APIRouter:
 
     @router.get("/connect", response_class=HTMLResponse)
     async def connect(request: Request):
-        if not _admitted(request):
+        if not _admitted(request, is_post=False):
             return _page("<h1>Connection not allowed.</h1>", 403)
         from tars.chrome_native.browser_login import valid_login
         from tars.chrome_native.storage import consent_lock, private_directory
@@ -133,14 +136,15 @@ def build_connect_router() -> APIRouter:
                 "<form method='POST' action='/connect/approve'>"
                 f"<input type='hidden' name='state' value='{state}'>"
                 "<button type='submit'>Authorize</button></form>"
-                "<small>Cancel: close this tab without authorizing.</small>"
+                "<small>Cancel: close this tab without authorizing.</small>",
+                referrer_policy="same-origin",
             )
         except (NativeError, OSError):
             return _page("<h1>Login expired or unavailable.</h1><p>Log in again from Chrome.</p>", 400)
 
     @router.post("/connect/approve", response_class=HTMLResponse)
     async def approve(request: Request):
-        if not _admitted(request):
+        if not _admitted(request, is_post=True):
             return _page("<h1>Connection not allowed.</h1>", 403)
         from tars.chrome_native.browser_login import login_name, valid_login
         from tars.chrome_native.storage import consent_lock, private_directory, read_private, save_grant

@@ -19,6 +19,7 @@ export class DeviceConnection {
     this.nativeCalls = Promise.resolve();
     this.pending = 0;
     this.forgetting = false;
+    this.forgetFailed = false;
     this.authorized = false;
     this.backendUrl = '';
     this.loggingIn = false;
@@ -156,7 +157,8 @@ export class DeviceConnection {
       scope: MANAGED_SCOPE, autoActions: this.record?.autoActions ?? true }, epoch);
     if (!this.current(epoch)) return false;
     this.backendUrl = response.backendUrl ? backendURL(response.backendUrl) : '';
-    this.authorized = response.authorized;
+    // A failed log out stays recoverable even if the native grant still exists.
+    this.authorized = !this.forgetting && !this.forgetFailed && response.authorized;
     if (!this.authorized && this.record?.enabled) {
       this.record.enabled = false;
       await this.save();
@@ -174,6 +176,7 @@ export class DeviceConnection {
       throw new Error('Login is already in progress or unavailable.');
     }
     const epoch = this.invalidate();
+    this.forgetFailed = false;
     this.pending++;
     try {
       await this.permissions();
@@ -230,6 +233,7 @@ export class DeviceConnection {
   async connect(autoActions = true) {
     if (this.busy || this.record?.enabled || this.closed) return;
     const epoch = this.invalidate();
+    this.forgetFailed = false;
     this.pending++;
     this.render('Grant HTTPS permissions, then confirm this device in the TARS Mac host once.');
     try {
@@ -349,10 +353,12 @@ export class DeviceConnection {
       this.record = null;
       try { await this.save(); }
       catch (error) { this.record = record; throw error; }
+      this.forgetFailed = false;
       this.view.forgot();
       this.render('Device forgotten. Chrome site permissions remain; remove them in extension settings if desired.');
     } catch {
       if (this.current(epoch)) {
+        this.forgetFailed = true;
         const failure = {
           disconnect: 'Current connection teardown failed. Reconnect is stopped in this panel, but the saved setting may still enable it.',
           persist: 'Could not save reconnect as disabled; the saved setting may still enable it.',

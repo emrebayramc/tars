@@ -138,12 +138,16 @@ export class ChatClient {
   async newSession(model) {
     if (this.busy) throw new Error('Wait for the current turn.');
     if (!model) { this.blank(); return; }
+    await this.#createModelSession(model);
+    await this.loadState();
+  }
+
+  async #createModelSession(model) {
     const result = await this.json('/api/sessions/new', { workspace_dir: this.workspace, model });
     if (result.ok !== true || result.model !== model || !result.session_id) {
       throw new Error('Backend did not confirm the new model session. No turn was sent.');
     }
     this.sessionId = result.session_id;
-    await this.loadState();
   }
 
   async changeModel(model) {
@@ -154,7 +158,7 @@ export class ChatClient {
     await this.loadState();
   }
 
-  async sendTurn(message) {
+  async sendTurn(message, model = '') {
     if (this.busy) return;
     this.busy = true;
     this.turnUID = '';
@@ -162,13 +166,15 @@ export class ChatClient {
     this.view.message('user', message);
     let terminal = false;
     let admitted = false;
-    const form = new FormData();
-    form.set('message', message);
-    form.set('workspace_dir', this.workspace);
-    form.set('session_id', this.sessionId);
-    // Browser Auto/Ask consent is independent of the agent's execution mode.
-    form.set('mode', 'auto');
     try {
+      // Reserve busy before session creation; the helper has no public busy guard.
+      if (!this.sessionId && model) await this.#createModelSession(model);
+      const form = new FormData();
+      form.set('message', message);
+      form.set('workspace_dir', this.workspace);
+      form.set('session_id', this.sessionId);
+      // Browser Auto/Ask consent is independent of the agent's execution mode.
+      form.set('mode', 'auto');
       const response = await this.request('/api/chat/stream', { method: 'POST', body: form });
       if (!response.body) throw new Error('No stream returned.');
       const reader = response.body.getReader();

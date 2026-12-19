@@ -34,7 +34,7 @@ def backend_url(root: int) -> str:
         return ""
     try:
         os.kill(value["pid"], 0)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         return ""
     return url
 

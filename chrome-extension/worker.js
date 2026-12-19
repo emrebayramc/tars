@@ -9,7 +9,7 @@ let commandBusy = false;
 let approval = null;
 const state = { type: 'state', badge: 'OFF', device: null, busy: false, forgetting: false,
   status: '', origin: '', pendingApproval: null, autoActions: true,
-  authorized: false, loggingIn: false, backendUrl: '' };
+  authorized: false, loggingIn: false, forgetFailed: false, backendUrl: '' };
 
 function send(port, message) {
   try { port.postMessage(message); } catch { panels.delete(port); }
@@ -17,6 +17,7 @@ function send(port, message) {
 function broadcast() {
   state.busy = commandBusy || device.busy;
   state.forgetting = device.forgetting;
+  state.forgetFailed = device.forgetFailed;
   state.authorized = device.authorized;
   state.loggingIn = device.loggingIn;
   state.backendUrl = device.backendUrl;

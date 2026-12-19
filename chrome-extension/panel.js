@@ -50,9 +50,13 @@ function renderEmpty() {
   $('connect').hidden = snapshot?.loggingIn === true;
   $('login-wait').hidden = snapshot?.loggingIn !== true;
   $('login-cancel').hidden = snapshot?.loggingIn !== true;
-  $('login-error').textContent = loginError;
-  $('login-error').title = loginError;
-  $('login-error').hidden = !loginError;
+  const retryForget = !loggedIn && !snapshot?.loggingIn && snapshot?.device && snapshot?.forgetFailed;
+  const error = retryForget ? 'Log out could not finish. Retry log out.' : loginError;
+  $('login-error').textContent = error;
+  $('login-error').title = error;
+  $('login-error').hidden = !error;
+  $('login-forget-retry').hidden = !retryForget;
+  $('login-forget-retry').disabled = !connected || snapshot?.busy || snapshot?.forgetting;
   $('menu-connect').disabled = !connected || !snapshot || snapshot.busy || snapshot.device?.enabled === true;
   $('connect').disabled = !connected || !snapshot || snapshot.busy;
 }
@@ -84,6 +88,11 @@ const chat = new ChatClient({
     if (models.includes(selected)) $('model').value = selected;
   },
   state(state) {
+    // Blank chat deliberately keeps the explicit override selected for the next turn.
+    if (Object.hasOwn(state, 'session_model') || state.session_id) {
+      const model = state.session_model || '';
+      $('model').value = Array.from($('model').options).some(option => option.value === model) ? model : '';
+    }
     $('messages').replaceChildren();
     commentaryId = null;
     commentaryNode = null;
@@ -162,12 +171,15 @@ function renderApproval(next) {
 }
 
 function renderSnapshot(state) {
+  const finishedForget = snapshot?.forgetFailed && !state.forgetFailed && !state.device;
   snapshot = state;
   const wasLoggedIn = loggedIn;
-  loggedIn = state.device?.enabled === true && state.authorized === true;
+  loggedIn = state.authorized === true && Boolean(state.device);
   $('login-view').hidden = loggedIn;
   $('chat-view').hidden = !loggedIn;
   if (!loggedIn) {
+    $('model').value = '';
+    if (wasLoggedIn || finishedForget) loginError = '';
     $('history-drawer').hidden = true;
     $('menu-drawer').hidden = true;
   }
@@ -218,11 +230,15 @@ port.onDisconnect.addListener(() => {
   approval = null;
   $('approval').hidden = true;
   $('details').replaceChildren();
-  for (const id of ['connect', 'menu-connect', 'resume', 'stop', 'forget', 'share', 'mode', 'menu-mode']) $(id).disabled = true;
+  for (const id of ['connect', 'menu-connect', 'resume', 'stop', 'forget', 'login-forget-retry', 'share', 'mode', 'menu-mode']) $(id).disabled = true;
   status('Extension disconnected. Reopen this panel to sync.');
 });
 
 function connect(type = 'device-login') {
+  const fail = error => {
+    if (type !== 'device-login' || loggedIn) status(error.message);
+    else { loginError = error.message; renderEmpty(); }
+  };
   loginError = '';
   renderEmpty();
   // Request HTTPS permission directly inside the human gesture, before worker dispatch.
@@ -231,12 +247,13 @@ function connect(type = 'device-login') {
     void grant.then(allowed => {
       if (!allowed) throw new Error('HTTPS access was not granted.');
       return command(type, { autoActions: true });
-    }).catch(error => { loginError = error.message; renderEmpty(); });
-  } catch (error) { loginError = error.message; renderEmpty(); }
+    }).catch(fail);
+  } catch (error) { fail(error); }
 }
 $('connect').addEventListener('click', () => connect());
 $('menu-connect').addEventListener('click', () => connect('device-connect'));
 $('login-cancel').addEventListener('click', () => report(command('device-login-cancel')));
+$('login-forget-retry').addEventListener('click', () => report(command('device-logout')));
 for (const [id, type] of [['resume', 'device-resume'], ['stop', 'device-stop'], ['forget', 'device-logout']]) {
   $(id).addEventListener('click', () => report(command(type)));
 }
@@ -279,7 +296,7 @@ $('composer').addEventListener('submit', event => {
   if (!text || !online) return;
   $('message').value = '';
   grow();
-  report(chat.sendTurn(text));
+  report(chat.sendTurn(text, $('model').value));
 });
 $('new').addEventListener('click', () => { chat.blank(); $('message').focus(); });
 $('model').addEventListener('change', () => {
