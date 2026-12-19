@@ -53,13 +53,23 @@ export function pageCommand(request) {
   const safeControl = element => !isPrivate(element) && !privateWords.test(label(element));
   const selectorFor = element => {
     const parts = [];
-    for (let node = element; node && node !== document.documentElement; node = node.parentElement) {
+    for (let node = element; node; node = node.parentElement) {
       const tag = node.localName;
       if (!/^[a-z][a-z0-9-]*$/.test(tag)) return '';
+      const id = node.id;
+      if (/^[A-Za-z_][A-Za-z0-9_-]{0,80}$/.test(id) && !privateWords.test(id) && redact(id) === id &&
+          document.querySelectorAll('#' + CSS.escape(id)).length === 1) {
+        parts.unshift('#' + CSS.escape(id));
+        break;
+      }
+      if (node === document.documentElement) { parts.unshift(tag); break; }
       const siblings = [...node.parentElement.children].filter(sibling => sibling.localName === tag);
       parts.unshift(`${tag}:nth-of-type(${siblings.indexOf(node) + 1})`);
     }
-    return 'html > ' + parts.join(' > ');
+    const selector = parts.join(' > ');
+    if (!selector || selector.length > 1000) return '';
+    const matches = document.querySelectorAll(selector);
+    return matches.length === 1 && matches[0] === element ? selector : '';
   };
   const selectorTarget = selector => {
     if (typeof selector !== 'string' || !selector || selector.length > 1000) fail('Invalid selector.');
@@ -91,7 +101,13 @@ export function pageCommand(request) {
     const x = Math.max(0, rect.left) + (Math.min(innerWidth, rect.right) - Math.max(0, rect.left)) / 2;
     const y = Math.max(0, rect.top) + (Math.min(innerHeight, rect.bottom) - Math.max(0, rect.top)) / 2;
     const hit = document.elementFromPoint(x, y);
-    if (!hit || (hit !== element && !element.contains(hit))) fail('Control is covered by another element.');
+    if (!hit) fail('Control is covered by another element.');
+    if (hit !== element && !element.contains(hit)) {
+      const covering = hit.closest('header, nav, dialog, [role="dialog"], aside') || hit;
+      const tag = covering.localName;
+      const hint = !isPrivate(hit) && /^[a-z][a-z0-9-]*$/.test(tag) ? ` (<${tag}>)` : '';
+      fail(`Control is covered by another element${hint}.`);
+    }
     if (name === 'browser_type') {
       if (!element.matches('input, textarea') || element.readOnly ||
           (element instanceof HTMLInputElement && !['text', 'search', 'url'].includes(element.type))) {
@@ -140,33 +156,58 @@ export function pageCommand(request) {
   if (request.phase === 'cancel') { clearPlan(); return { text: 'Approval cleared.' }; }
   if (request.name === 'browser_snapshot') {
     const lines = [`Site: ${origin}`, 'Visible page text (values and sensitive patterns omitted):'];
-    let length = lines[0].length + lines[1].length + 2;
-    const add = text => {
-      if (!text || length >= 11800) return;
-      const part = text.slice(0, 11800 - length);
-      lines.push(part);
-      length += part.length + 1;
+    let length = lines.join('\n').length;
+    const limit = 12000;
+    const add = (text, budget = limit) => {
+      if (!text || length + text.length + 1 > budget) return false;
+      lines.push(text);
+      length += text.length + 1;
+      return true;
+    };
+    const scopes = [
+      ...document.querySelectorAll('[role="dialog"], dialog[open], [aria-modal="true"]'),
+      ...document.querySelectorAll('main, [role="main"]'),
+      document.body || document.documentElement,
+    ];
+    // Nested landmarks and the document fallback must not repeat nodes.
+    const prioritized = function* (nodesFor) {
+      const seen = new Set();
+      for (const scope of scopes) {
+        for (const node of nodesFor(scope)) {
+          if (seen.has(node)) continue;
+          seen.add(node);
+          yield node;
+        }
+      }
+    };
+    const textNodes = function* (scope) {
+      const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) yield node;
     };
     const excluded = 'script, style, noscript, input, textarea, select, option, [contenteditable], pre, code';
-    const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
-    let node;
     let visited = 0;
-    while ((node = walker.nextNode()) && visited++ < 20000 && length < 7800) {
+    for (const node of prioritized(textNodes)) {
+      if (visited++ >= 20000 || length >= 7799) break;
       const parent = node.parentElement;
       if (!parent || parent.closest(excluded) || !visible(parent) || isPrivate(parent)) continue;
       const text = clean(node.textContent);
       if (!text || privateWords.test(text)) continue;
-      add(redact(text).slice(0, 500));
+      add(redact(text).slice(0, Math.min(500, 7800 - length - 1)), 7800);
     }
     add('\nVisible controls (CSS selectors; no field values):');
-    for (const element of document.querySelectorAll('a, button, input, textarea, select, [role="button"]')) {
-      if (length >= 11800) break;
+    let omitted = 0;
+    const controls = scope => scope.querySelectorAll('a, button, input, textarea, select, [role="button"]');
+    for (const element of prioritized(controls)) {
       if (!visible(element) || !safeControl(element) || element.matches('input[type="password"], input[type="file"], input[type="hidden"]')) continue;
       const selector = selectorFor(element);
       if (!selector || selector.length > 1000) continue;
-      add(`${element.localName}${element instanceof HTMLInputElement ? ':' + element.type : ''} | ${redact(label(element)) || '(unlabelled)'} | selector: ${selector}`);
+      const text = `${element.localName}${element instanceof HTMLInputElement ? ':' + element.type : ''} | ${redact(label(element)) || '(unlabelled)'} | selector: ${selector}`;
+      // Keep selectors whole and reserve space to report every budget omission.
+      if (!add(text, limit - 40)) omitted++;
     }
-    return { text: lines.join('\n').slice(0, 12000) };
+    if (omitted) add(`... (${omitted} more controls omitted)`);
+    return { text: lines.join('\n').slice(0, limit) };
   }
   if (request.name === 'browser_scroll') {
     window.scrollBy({ top: request.args.delta_y, left: 0, behavior: 'instant' });
