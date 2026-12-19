@@ -16,6 +16,7 @@ let chatLoaded = false;
 let loginError = '';
 let loginCopyCommand = '';
 let loginCopyTimer = null;
+let loginCopyEpoch = 0;
 const pending = new Map();
 const port = chrome.runtime.connect({ name: 'tars-panel' });
 
@@ -66,8 +67,10 @@ function renderEmpty() {
   $('login-error').hidden = !error;
   const fix = !loggedIn && !snapshot?.loggingIn && !retryForget ? loginFixCommand() : '';
   if (fix !== loginCopyCommand) {
+    loginCopyEpoch++;
     clearTimeout(loginCopyTimer);
     $('login-copy-command').textContent = 'Copy command';
+    $('login-copy-command').disabled = false;
     loginCopyCommand = fix;
   }
   $('login-copy-command').hidden = !fix;
@@ -275,16 +278,21 @@ $('login-copy-command').addEventListener('click', async () => {
   const button = $('login-copy-command');
   const fix = loginFixCommand();
   if (button.hidden || !fix || fix !== loginCopyCommand) return;
+  const epoch = ++loginCopyEpoch;
   clearTimeout(loginCopyTimer);
   button.disabled = true;
   try {
     await navigator.clipboard.writeText(fix);
-    if (fix === loginCopyCommand) button.textContent = 'Copied';
+    if (epoch === loginCopyEpoch) button.textContent = 'Copied';
   } catch {
-    if (fix === loginCopyCommand) button.textContent = 'Copy failed';
+    if (epoch === loginCopyEpoch) button.textContent = 'Copy failed';
   } finally {
-    button.disabled = false;
-    loginCopyTimer = setTimeout(() => { button.textContent = 'Copy command'; }, 1500);
+    if (epoch === loginCopyEpoch) {
+      button.disabled = false;
+      loginCopyTimer = setTimeout(() => {
+        if (epoch === loginCopyEpoch) button.textContent = 'Copy command';
+      }, 1500);
+    }
   }
 });
 for (const [id, type] of [['resume', 'device-resume'], ['stop', 'device-stop'], ['forget', 'device-logout']]) {
