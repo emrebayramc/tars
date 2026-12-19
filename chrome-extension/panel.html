@@ -3,49 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TARS for Chrome</title>
+  <title>Mini-TARS</title>
   <link rel="stylesheet" href="panel.css">
   <script type="module" src="panel.js"></script>
 </head>
 <body>
-  <header><img src="icons/tars-48.png" width="36" height="36" alt=""><h1>TARS <span>for Chrome</span></h1></header>
-  <main>
-    <section class="card" aria-labelledby="sharing-heading">
-      <div class="row"><h2 id="sharing-heading">Chrome connection</h2><span id="badge" class="badge">OFF</span></div>
-      <p id="site" class="site">No site shared</p>
-      <form id="connect-form" autocomplete="off">
-        <p>Connect to TARS on this Mac once for all HTTPS websites (default port 443, no credentials). Confirm access in Chrome and the native TARS host. No pairing code needed.</p>
-        <div id="managed-options">
-          <p class="hint">Chrome asks for HTTPS access when you click Connect. This connection starts with no tabs; existing tabs and site popups are never included.</p>
-          <label class="choice"><input id="allow-fills" type="checkbox"> Allow ordinary, labelled text fills without a prompt</label>
-          <p class="hint">Fills send input/change events and may autosave or trigger site actions. Enable only for trusted sites. Clicks, Enter and uncertain fills still require Allow once; private fields remain blocked.</p>
-        </div>
-        <button id="connect" type="submit" class="primary" disabled>Connect to TARS on this Mac</button>
-      </form>
-      <div class="buttons">
-        <button id="resume" type="button" hidden>Resume</button>
-        <button id="forget" type="button" hidden>Forget device</button>
-      </div>
-      <button id="stop" type="button" class="danger" hidden>Stop connection and reconnect</button>
-      <p id="status" role="status" aria-live="polite">Loading device preferences…</p>
-      <details>
-        <summary>Manual single-tab pairing (secondary option)</summary>
-        <form id="pair-form" autocomplete="off">
-          <label for="pairing">Private pairing code</label>
-          <input id="pairing" name="pairing" type="password" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="Code from TARS" required aria-describedby="pair-help">
-          <p id="pair-help" class="hint">Codes expire in two minutes. Manual sharing disables automatic reconnect. Leave this panel open.</p>
-          <button id="share" type="submit" class="primary" disabled>Share this tab</button>
-        </form>
-      </details>
-    </section>
-    <section id="approval" class="card approval" aria-labelledby="approval-title" hidden>
-      <div class="row"><h2 id="approval-title">Allow this action?</h2><span id="countdown" class="badge">25s</span></div>
-      <p class="hint">Requested by TARS, not by this page. Only this action is approved.</p>
-      <dl id="details"></dl>
-      <div class="buttons"><button id="decline" type="button">Decline</button><button id="allow" type="button" class="primary">Allow once</button></div>
-    </section>
-    <section class="privacy" aria-labelledby="privacy-heading"><h2 id="privacy-heading">Before sharing</h2><p>Visible page text goes to your TARS session and its model provider. Avoid confidential pages.</p><p>Legacy sharing: clicks, typing and navigation require approval; switching tabs or leaving the site ends sharing. Managed mode: HTTPS navigation/read/scroll and opted-in ordinary fills run without repeated panel prompts; switching tabs does not disconnect. Non-HTTPS, non-default-port or credential-bearing redirects block page access.</p><p>Closing the panel ends the live connection, but reopening or restarting Chrome reconnects to pending sessions if enabled. Stop disables reconnect until Resume. Forget device removes the native grant and local device preferences. No old tabs are reclaimed. Chrome site permissions may remain granted; remove them in extension settings if desired.</p></section>
+  <header>
+    <img class="mark" src="icons/tars-32.png" alt=""><strong>TARS</strong><span id="badge" class="badge">OFF</span>
+    <nav aria-label="Chat">
+      <button id="history-open" type="button" title="History" aria-label="History">◷</button>
+      <button id="new" type="button" title="New chat" aria-label="New chat">＋</button>
+      <button id="menu-open" type="button" title="Menu" aria-label="Menu">⋯</button>
+    </nav>
+  </header>
+  <main id="conversation">
+    <section id="empty"><h1>mini TARS</h1><button id="connect" class="primary" type="button" disabled>Connect to TARS on this Mac</button></section>
+    <div id="messages" role="log" aria-label="Conversation"></div>
+    <p id="progress" role="status" aria-live="polite"></p>
   </main>
-  <footer>Local connection · Device consent saved locally · No saved codes or tokens</footer>
+  <section id="approval" aria-labelledby="approval-title" hidden>
+    <div class="row"><strong id="approval-title">Allow this action?</strong><span id="countdown">25s</span></div>
+    <dl id="details"></dl>
+    <div class="row"><button id="decline" type="button">Decline</button><button id="allow" class="primary" type="button">Allow once</button></div>
+  </section>
+  <form id="composer">
+    <label class="sr-only" for="message">Message TARS</label>
+    <textarea id="message" rows="1" placeholder="How can I help you today?"></textarea>
+    <div class="row"><div class="choices"><button id="mode" class="mode-pill" type="button" aria-pressed="true" title="Switch Auto / Ask">Auto</button><label class="sr-only" for="model">Model</label><select id="model"><option value="">Model</option></select></div><button id="send" class="primary" type="submit" title="Send message" aria-label="Send message" disabled>↑</button></div>
+  </form>
+  <footer id="status" role="status" aria-live="polite">Connecting to extension…</footer>
+  <aside id="history-drawer" class="drawer" aria-labelledby="history-title" hidden>
+    <div class="row"><h2 id="history-title">History</h2><button type="button" data-close="history-drawer" aria-label="Close history" title="Close history">×</button></div>
+    <button id="history-refresh" type="button">Refresh history</button><div id="sessions"></div>
+  </aside>
+  <aside id="menu-drawer" class="drawer" aria-labelledby="menu-title" hidden>
+    <div class="row"><h2 id="menu-title">Settings</h2><button type="button" data-close="menu-drawer" aria-label="Close settings" title="Close settings">×</button></div>
+    <section><h3>Chrome connection</h3><p id="site">No device connected</p><div class="controls"><button id="menu-connect" type="button">Connect</button><button id="resume" type="button" disabled>Resume</button><button id="stop" type="button" disabled>Stop</button><button id="forget" type="button" disabled>Forget</button></div><label class="toggle"><input id="menu-mode" type="checkbox" checked>Auto-run actions</label></section>
+    <section><h3>Backend <span id="online" class="badge">Offline</span></h3><form id="backend-form"><label for="backend">Backend URL</label><input id="backend" type="text" spellcheck="false" value="http://127.0.0.1:8787" required><label for="api-key">API key (optional, this panel only)</label><input id="api-key" type="password" autocomplete="off" spellcheck="false"><button type="submit">Save</button></form><button id="refresh" type="button">Reconnect backend</button></section>
+    <details><summary>Manual single-tab pairing</summary><form id="pair-form" autocomplete="off"><label for="pairing">Private pairing code</label><input id="pairing" type="password" autocomplete="off" required><button id="share" type="submit" disabled>Share this tab</button></form></details>
+    <p class="privacy">Page text and chat go to TARS/model providers; avoid secrets.</p>
+  </aside>
 </body>
 </html>

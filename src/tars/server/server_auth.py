@@ -7,6 +7,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 from tars.server.auth import presented_api_key
+from tars.server.chrome_origins import installed_extension_origins
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -28,17 +29,27 @@ def auth_middleware_class(auth_cfg):
 
     class AuthMiddleware(BaseHTTPMiddleware):
         async def dispatch(self, request, call_next):
-            # Without API keys, the Host check is the boundary against DNS rebinding.
-            # With keys, every request already needs a bearer key no web page holds.
-            if not auth_cfg.auth_required and _hostname(request.headers.get("host", "")) not in hosts:
+            origin = request.headers.get("origin")
+            installed_extension = origin is not None and origin in installed_extension_origins()
+            # Protect local unauthenticated servers and installed extension requests
+            # without restricting API-key deployments to loopback/configured hosts.
+            if (not auth_cfg.auth_required or installed_extension) and (
+                _hostname(request.headers.get("host", "")) not in hosts
+            ):
                 return JSONResponse({"detail": "Host not allowed"}, status_code=403)
             # TARS clients are not browsers; refuse requests a browser sends on behalf of a page.
-            origin = request.headers.get("origin")
-            if (
+            if not installed_extension and (
                 request.headers.get("sec-fetch-site") == "cross-site"
+                or origin is not None and origin.startswith("chrome-extension://")
                 or origin is not None and _hostname(origin) not in hosts
             ):
                 return JSONResponse({"detail": "Cross-site request refused"}, status_code=403)
+            if installed_extension and auth_cfg.auth_required:
+                user_id = auth_cfg.resolve(presented_api_key(dict(request.headers)))
+                if user_id is None:
+                    return JSONResponse({"detail": "Invalid or missing API key"}, status_code=401)
+                request.state.tars_user_id = user_id
+                return await call_next(request)
             if request.url.path in {"/api/health", "/api/health/ready", "/api/metrics"}:
                 request.state.tars_user_id = auth_cfg.default_user_id
                 return await call_next(request)

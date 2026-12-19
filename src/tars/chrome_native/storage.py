@@ -11,6 +11,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .protocol import MAX_MESSAGE, NativeError, decode, encode, validate_scope
 
@@ -139,20 +140,42 @@ def read_grant(root: int, name: str) -> tuple[str, bool] | None:
                 or any(not isinstance(origin, str) for origin in value["origins"])
                 or type(value["allowFills"]) is not bool):
             raise NativeError("Local consent metadata is invalid.")
-        # Old per-site consent never authorizes the broader v2 scope.
+        # Retired metadata must not import the application into the tiny native host.
+        for origin in value["origins"]:
+            try:
+                parsed = urlsplit(origin)
+                host = (parsed.hostname or "").encode("idna").decode("ascii")
+                host = f"[{host}]" if ":" in host else host
+                port = parsed.port
+                suffix = f":{port}" if port is not None and port != 443 else ""
+                canonical = f"https://{host}{suffix}"
+            except (ValueError, UnicodeError):
+                raise NativeError("Local consent metadata is invalid.") from None
+            if (not host or parsed.scheme != "https" or parsed.username is not None
+                    or parsed.password is not None or origin != canonical
+                    or "*" in origin or "\\" in origin or any(ord(char) <= 32 for char in origin)):
+                raise NativeError("Local consent metadata is invalid.")
+        if len(set(value["origins"])) != len(value["origins"]):
+            raise NativeError("Local consent metadata is invalid.")
         return None
-    if set(value) != {"version", "scope", "allowFills"} or value["version"] != 2:
+    if value["version"] == 2:
+        if set(value) != {"version", "scope", "allowFills"}:
+            raise NativeError("Local consent metadata is invalid.")
+        validate_scope(value["scope"], value["allowFills"])
+        # Retired grants never authorize the broader automatic-actions contract.
+        return None
+    if set(value) != {"version", "scope", "autoActions"} or value["version"] != 3:
         raise NativeError("Local consent metadata is invalid.")
-    return validate_scope(value["scope"], value["allowFills"])
+    return validate_scope(value["scope"], value["autoActions"])
 
 
-def covers(grant: tuple[str, bool] | None, scope: str, fills: bool) -> bool:
-    return grant is not None and grant[0] == scope and (not fills or grant[1])
+def covers(grant: tuple[str, bool] | None, scope: str, auto_actions: bool) -> bool:
+    return grant is not None and grant[0] == scope and (not auto_actions or grant[1])
 
 
-def save_grant(root: int, name: str, scope: str, fills: bool) -> None:
-    scope, fills = validate_scope(scope, fills)
-    write_private(root, name, encode({"version": 2, "scope": scope, "allowFills": fills}))
+def save_grant(root: int, name: str, scope: str, auto_actions: bool) -> None:
+    scope, auto_actions = validate_scope(scope, auto_actions)
+    write_private(root, name, encode({"version": 3, "scope": scope, "autoActions": auto_actions}))
 
 
 def forget_grant(root: int, name: str) -> None:

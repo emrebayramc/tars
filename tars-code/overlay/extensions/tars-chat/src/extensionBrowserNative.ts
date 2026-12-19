@@ -11,7 +11,7 @@ import { exactKeys, managedPageScope } from "./extensionBrowserHttp";
 
 export interface NativePairingScope {
   readonly scope: "all-https";
-  readonly allowFills: boolean;
+  readonly autoActions: boolean;
 }
 
 export function nativeBrowserPairingEnabled(): boolean {
@@ -150,10 +150,10 @@ export class ExtensionBrowserNative {
         const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, newline)));
         if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid request.");
         const body = value as Record<string, unknown>;
-        if (!exactKeys(body, ["scope", "allowFills"]) || typeof body.allowFills !== "boolean") {
+        if (!exactKeys(body, ["scope", "autoActions"]) || typeof body.autoActions !== "boolean") {
           throw new Error("Invalid scope.");
         }
-        const scope = Object.freeze({ scope: managedPageScope(body.scope), allowFills: body.allowFills });
+        const scope = Object.freeze({ scope: managedPageScope(body.scope), autoActions: body.autoActions });
         const code = this.approve(scope);
         reply(code ? { pairingCode: code } : { error: "No unclaimed pending native pairing." });
       } catch { reply({ error: "Invalid native managed scope." }); }

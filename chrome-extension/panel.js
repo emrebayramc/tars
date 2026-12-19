@@ -1,214 +1,283 @@
-import { PanelChannel } from './channel.js';
-import { parsePairing } from './protocol.js';
-import { SharingSession, currentShareableTab } from './session.js';
-import { ManagedSession } from './managed.js';
-import { DeviceConnection } from './device.js';
+import { ChatClient } from './chat.js';
 
 const $ = id => document.getElementById(id);
-let session = null;
+const status = text => { $('status').textContent = String(text || ''); };
+const report = promise => { void promise.catch(error => status(error.message)); };
+let snapshot = null;
+let connected = true;
+let online = false;
+let sequence = 0;
 let approval = null;
-let busy = false;
-let ready = false;
-let closing = false;
-let device = null;
-const status = text => { $('status').textContent = text; };
+let approvalTimer = null;
+let commentaryId = null;
+let commentaryNode = null;
+const pending = new Map();
+const port = chrome.runtime.connect({ name: 'tars-panel' });
 
-function settleApproval(allowed) {
-  if (!approval) return;
-  const pending = approval;
-  approval = null;
-  clearInterval(pending.timer);
-  pending.signal.removeEventListener('abort', pending.abort);
-  $('approval').hidden = true;
-  $('details').replaceChildren();
-  pending.resolve(allowed && Date.now() < pending.expires && !pending.signal.aborted);
-}
-
-function detail(name, value) {
-  const term = document.createElement('dt');
-  const description = document.createElement('dd');
-  term.textContent = name;
-  description.textContent = String(value);
-  $('details').append(term, description);
-}
-
-function approve(command, prepared, signal) {
-  if (signal.aborted) return Promise.resolve(false);
-  settleApproval(false);
-  $('details').replaceChildren();
-  detail('Action', command.name.replace('browser_', ''));
-  detail(session.managed ? 'Managed handle / origin' : 'Shared origin',
-    session.managed ? `${session.handle} / ${session.origin}` : session.origin);
-  detail('Resolved target', prepared.target);
-  if (prepared.selector) detail('Resolved selector', prepared.selector);
-  if (command.args.selector) detail('Requested selector', command.args.selector);
-  if (command.args.text) detail('Requested text / label', command.args.text);
-  if (command.args.label) detail('Requested label', command.args.label);
-  if (command.name === 'browser_type') {
-    detail('Text to type', command.args.value);
-    detail('Enter', command.args.press_enter ? 'Dispatch synthetic Enter (not native submission)' : 'Do not press Enter');
-  }
-  if (command.name === 'browser_navigate') detail('Destination', command.args.url);
-  $('approval').hidden = false;
-  status('Review this one action. Page changes invalidate approval.');
-  $('decline').focus();
-  return new Promise(resolve => {
-    const expires = Math.min(Date.now() + 25000, prepared.expires || Infinity);
-    const abort = () => settleApproval(false);
-    const timer = setInterval(() => {
-      const seconds = Math.max(0, Math.ceil((expires - Date.now()) / 1000));
-      $('countdown').textContent = `${seconds}s`;
-      if (!seconds) settleApproval(false);
-    }, 200);
-    approval = { resolve, expires, timer, signal, abort };
-    $('countdown').textContent = `${Math.max(0, Math.ceil((expires - Date.now()) / 1000))}s`;
-    signal.addEventListener('abort', abort, { once: true });
+function command(type, fields = {}) {
+  if (!connected) return Promise.reject(new Error('Extension disconnected. Reopen this panel.'));
+  const id = ++sequence;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error('Extension response timed out. Reopen to sync its state.'));
+    }, 30000);
+    pending.set(id, { resolve, reject, timer });
+    port.postMessage({ id, type, ...fields });
   });
 }
 
-const channel = new PanelChannel(() => {
-  device?.dispose();
-  if (session) void session.stop('Sharing ended: extension connection closed.');
-  $('connect').disabled = true;
-  $('resume').disabled = true;
-  $('share').disabled = true;
-  status('Extension connection closed. Reopen this panel to reconnect.');
+function scroll() {
+  $('conversation').scrollTop = $('conversation').scrollHeight;
+}
+
+function message(role, text) {
+  const node = document.createElement('div');
+  node.className = `message ${role}`;
+  node.textContent = String(text || '');
+  $('messages').append(node);
+  $('empty').hidden = true;
+  scroll();
+  return node;
+}
+
+function renderEmpty() {
+  const empty = !$('messages').childElementCount;
+  $('empty').hidden = !empty;
+  $('connect').hidden = snapshot?.device?.enabled === true;
+  $('menu-connect').disabled = !connected || !snapshot || snapshot.busy || snapshot.device?.enabled === true;
+  $('connect').disabled = !connected || !snapshot || snapshot.busy;
+}
+
+function renderComposer() {
+  $('send').textContent = chat.busy ? '■' : '↑';
+  $('send').title = chat.busy ? 'Stop turn' : 'Send message';
+  $('send').setAttribute('aria-label', $('send').title);
+  $('send').disabled = chat.busy ? false : !online || !$('message').value.trim();
+  $('new').disabled = chat.busy || !online;
+  $('model').disabled = chat.busy || !online;
+}
+
+const chat = new ChatClient({
+  backend(value) { $('backend').value = value; },
+  online(value) { online = value; $('online').textContent = value ? 'Online' : 'Offline'; $('online').classList.toggle('on', value); renderComposer(); },
+  models(models) {
+    const selected = $('model').value;
+    $('model').replaceChildren();
+    for (const model of models) {
+      const option = document.createElement('option');
+      option.value = model;
+      option.textContent = model;
+      $('model').append(option);
+    }
+    if (models.includes(selected)) $('model').value = selected;
+  },
+  state(state) {
+    $('messages').replaceChildren();
+    commentaryId = null;
+    commentaryNode = null;
+    for (const entry of state.history || []) {
+      if (entry.role === 'user' || entry.role === 'assistant') message(entry.role, entry.content);
+    }
+    if (state.session_model) $('model').value = state.session_model;
+    $('sessions').replaceChildren();
+    for (const session of state.sessions || []) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = session.title || session.id;
+      button.addEventListener('click', () => report(chat.select(session.id, session.working_dir).then(() => closeDrawer('history-drawer'))));
+      $('sessions').append(button);
+    }
+    renderEmpty();
+    if (state.turn_active) status('This session has a running turn. Refresh History before resubmitting.');
+  },
+  message,
+  busy() { commentaryId = null; commentaryNode = null; renderComposer(); },
+  progress(text) { $('progress').textContent = text; scroll(); },
+  commentary(id, delta) {
+    if (!delta) return;
+    if (!commentaryNode || commentaryId !== id) {
+      commentaryId = id;
+      commentaryNode = message('assistant commentary', '');
+    }
+    commentaryNode.append(document.createTextNode(delta));
+    scroll();
+  },
+  error(text) { message('error', text); status(text); },
 });
 
-const view = {
-  approve, status,
-  shared(origin, managed = false) {
-    $('badge').textContent = 'ON';
-    $('badge').classList.add('on');
-    $('site').textContent = origin;
-    status(managed ? 'All HTTPS websites approved. No existing tabs shared. Waiting for TARS…' :
-      'Sharing this tab only. Waiting for TARS…');
-  },
-  stopping(reason) {
-    settleApproval(false);
-    $('badge').textContent = 'OFF';
-    $('badge').classList.remove('on');
-    $('site').textContent = 'No site shared';
-    $('stop').disabled = true;
-    status(reason);
-  },
-  stopped(reason) {
-    session = null;
-    busy = false;
-    $('pair-form').hidden = false;
-    $('pairing').value = '';
-    $('stop').disabled = false;
-    $('share').disabled = channel.closed || !ready;
-    status(reason);
-    device?.render();
-  },
-};
+function detail(name, value, className = '') {
+  if (value === undefined || value === null || (value === '' && !className)) return;
+  const dt = document.createElement('dt');
+  const dd = document.createElement('dd');
+  dt.textContent = name;
+  dd.textContent = String(value);
+  dd.className = className;
+  $('details').append(dt, dd);
+}
 
-device = new DeviceConnection({
-  active: () => Boolean(session) || busy || channel.closed,
-  disconnect: async () => {
-    if (!session) return '';
-    await session.stop('Connection stopped.');
-    return $('status').textContent;
-  },
-  forgot: () => { $('allow-fills').checked = false; },
-  device(record, pending, message) {
-    const enabled = record?.enabled === true;
-    $('connect').disabled = !ready || channel.closed || pending || enabled || Boolean(session);
-    $('resume').hidden = !record || enabled;
-    $('resume').disabled = !ready || channel.closed || pending || Boolean(session);
-    $('forget').hidden = !record;
-    $('forget').disabled = !ready || device.forgetting;
-    $('stop').hidden = !enabled && !session && !pending;
-    $('allow-fills').disabled = enabled || pending || Boolean(session);
-    $('share').disabled = !ready || channel.closed || pending || busy || Boolean(session);
-    if (record) {
-      $('allow-fills').checked = record.allowFills;
-      if (!session) $('site').textContent = `${enabled ? 'Reconnect enabled' : 'Reconnect stopped'}\nAll HTTPS websites`;
-    } else if (!session) {
-      $('site').textContent = 'No device connected';
+function renderApproval(next) {
+  if (next?.id === approval?.id) return;
+  clearInterval(approvalTimer);
+  approval = next || null;
+  $('approval').hidden = !approval;
+  $('details').replaceChildren();
+  if (!approval) return;
+  detail('Action', approval.action);
+  detail('Target', String(approval.target || '').slice(0, 80));
+  if (approval.action === 'browser_type') detail('Value', approval.value, 'approval-value');
+  detail('Origin', approval.origin);
+  detail('Destination', approval.destination);
+  if (typeof approval.press_enter === 'boolean') detail('Enter', approval.press_enter ? 'Press Enter' : 'Do not press Enter');
+  const parsed = typeof approval.expiresAt === 'number' ? approval.expiresAt : Date.parse(approval.expiresAt);
+  const expires = Math.min(Date.now() + 25000, Number.isFinite(parsed) ? parsed : Date.now());
+  const tick = () => {
+    const seconds = Math.max(0, Math.ceil((expires - Date.now()) / 1000));
+    $('countdown').textContent = `${seconds}s`;
+    $('allow').disabled = seconds === 0;
+    if (!seconds) {
+      clearInterval(approvalTimer);
+      const id = approval?.id;
+      approval = null;
+      $('approval').hidden = true;
+      $('details').replaceChildren();
+      if (id) report(command('approval-decision', { approvalId: id, allow: false }));
     }
-    if (message) status(message);
-  },
-  async pair(record, pairing, current) {
-    const window = await chrome.windows.getCurrent();
-    if (!current() || channel.closed || session || closing) return;
-    if (!Number.isInteger(window.id) || window.incognito || window.type !== 'normal') {
-      throw new Error('Use a normal, non-incognito Chrome window.');
-    }
-    const connecting = new ManagedSession(window.id, record.allowFills, pairing, channel, view);
-    session = connecting;
-    pairing.code = null;
-    $('stop').hidden = false;
-    device.render();
-    status('Connecting privately to your TARS session…');
-    await connecting.start();
-    if (current() && connecting.stopped) {
-      throw new Error('Private pairing failed. Reconnect remains enabled; waiting for a fresh pending TARS session.');
-    }
-  },
+  };
+  $('decline').focus();
+  tick();
+  if (approval) approvalTimer = setInterval(tick, 200);
+}
+
+function renderSnapshot(state) {
+  snapshot = state;
+  $('badge').textContent = state.badge || 'OFF';
+  $('badge').classList.toggle('on', state.badge === 'ON');
+  $('site').textContent = state.origin || (state.device ? 'Device saved on this Mac' : 'No device connected');
+  $('resume').disabled = !state.device || state.busy || state.device.enabled === true;
+  $('stop').disabled = !(state.busy || state.device?.enabled || state.badge === 'ON');
+  $('forget').disabled = !state.device || state.forgetting === true;
+  $('share').disabled = state.busy;
+  const auto = state.autoActions !== false;
+  $('mode').textContent = auto ? 'Auto' : 'Ask';
+  $('mode').setAttribute('aria-pressed', String(auto));
+  $('menu-mode').checked = auto;
+  $('mode').disabled = !state.device || state.busy;
+  $('menu-mode').disabled = !state.device || state.busy;
+  if (state.status) status(state.status);
+  renderApproval(state.pendingApproval);
+  renderEmpty();
+}
+
+port.onMessage.addListener(response => {
+  if (response.type === 'state') { renderSnapshot(response); return; }
+  const request = pending.get(response.id);
+  if (!request) return;
+  clearTimeout(request.timer);
+  pending.delete(response.id);
+  if (response.ok) request.resolve(response.text);
+  else request.reject(new Error(response.text || 'Extension command failed.'));
+});
+port.onDisconnect.addListener(() => {
+  connected = false;
+  for (const request of pending.values()) {
+    clearTimeout(request.timer);
+    request.reject(new Error('Extension disconnected. Reopen this panel.'));
+  }
+  pending.clear();
+  clearInterval(approvalTimer);
+  approval = null;
+  $('approval').hidden = true;
+  $('details').replaceChildren();
+  for (const id of ['connect', 'menu-connect', 'resume', 'stop', 'forget', 'share', 'mode', 'menu-mode']) $(id).disabled = true;
+  status('Extension disconnected. Reopen this panel to sync.');
 });
 
-const report = operation => { void operation.catch(error => status(error.message || 'Connection failed.')); };
-$('connect').addEventListener('click', event => {
-  event.preventDefault();
-  if (!ready || device.busy || device.record?.enabled || session || channel.closed) return;
+function connect() {
+  // Request HTTPS permission directly inside the human gesture, before worker dispatch.
   try {
-    const allowFills = $('allow-fills').checked;
-    // The only site-grant request is made directly in this human gesture.
-    const permissionRequest = chrome.permissions.request({ origins: ['https://*/*'] });
-    report(device.connect(allowFills, permissionRequest));
+    const grant = chrome.permissions.request({ origins: ['https://*/*'] });
+    report(grant.then(allowed => {
+      if (!allowed) throw new Error('HTTPS access was not granted.');
+      return command('device-connect', { autoActions: true });
+    }));
   } catch (error) { status(error.message); }
-});
-$('resume').addEventListener('click', () => report(device.resume()));
-$('forget').addEventListener('click', () => report(device.forget()));
-$('stop').addEventListener('click', () => report(device.stop()));
-
-$('pair-form').addEventListener('submit', async event => {
+}
+$('connect').addEventListener('click', connect);
+$('menu-connect').addEventListener('click', connect);
+for (const [id, type] of [['resume', 'device-resume'], ['stop', 'device-stop'], ['forget', 'device-forget']]) {
+  $(id).addEventListener('click', () => report(command(type)));
+}
+$('mode').addEventListener('click', () => report(command('set-mode', { autoActions: snapshot?.autoActions === false })));
+$('menu-mode').addEventListener('change', () => report(command('set-mode', { autoActions: $('menu-mode').checked })));
+$('pair-form').addEventListener('submit', event => {
   event.preventDefault();
-  if (!ready || busy || session || device.busy || channel.closed) return;
-  busy = true;
-  $('share').disabled = true;
-  let pairing;
-  try {
-    pairing = parsePairing($('pairing').value);
-    $('pairing').value = '';
-    // Manual legacy sharing explicitly disables automatic managed reconnect.
-    const stopping = device.stop();
-    const epoch = device.epoch;
-    await stopping;
-    if (closing || channel.closed || epoch !== device.epoch) return;
-    busy = true;
-    const tab = await currentShareableTab();
-    if (closing || channel.closed || epoch !== device.epoch) return;
-    session = new SharingSession(tab, pairing, channel, view);
-    pairing.code = null;
-    $('pair-form').hidden = true;
-    $('stop').hidden = false;
-    status('Pairing with your local server…');
-    await session.start();
-  } catch (error) {
-    if (session) await session.stop(error.message);
-    else status(error.message || 'Could not start sharing.');
-  } finally {
-    if (pairing) pairing.code = null;
-    $('pairing').value = '';
-    busy = false;
-    device.render();
+  const pairingCode = $('pairing').value;
+  $('pairing').value = '';
+  report(command('legacy-pair', { pairingCode }));
+});
+for (const [id, allow] of [['allow', true], ['decline', false]]) {
+  $(id).addEventListener('click', () => {
+    if (!approval) return;
+    const approvalId = approval.id;
+    clearInterval(approvalTimer);
+    approval = null;
+    $('approval').hidden = true;
+    $('details').replaceChildren();
+    report(command('approval-decision', { approvalId, allow }));
+  });
+}
+
+function grow() {
+  $('message').style.height = 'auto';
+  $('message').style.height = `${Math.min(180, $('message').scrollHeight)}px`;
+  renderComposer();
+}
+$('message').addEventListener('input', grow);
+$('message').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    if (!chat.busy && !$('send').disabled) $('composer').requestSubmit();
   }
 });
-report(channel.request('device-claim').then(() => device.load()).then(() => {
-  if (closing || channel.closed) return;
-  ready = true;
-  device.render();
-}));
-$('allow').addEventListener('click', () => settleApproval(true));
-$('decline').addEventListener('click', () => settleApproval(false));
-window.addEventListener('pagehide', () => {
-  closing = true;
-  device.dispose();
-  settleApproval(false);
-  if (session) session.controller.abort();
-  channel.port.disconnect();
-  $('pairing').value = '';
+$('composer').addEventListener('submit', event => {
+  event.preventDefault();
+  if (chat.busy) { report(chat.cancelTurn()); return; }
+  const text = $('message').value.trim();
+  if (!text || !online) return;
+  $('message').value = '';
+  grow();
+  report(chat.sendTurn(text));
 });
+$('new').addEventListener('click', () => report(chat.newSession($('model').value)));
+$('model').addEventListener('change', () => report(chat.changeModel($('model').value)));
+$('backend-form').addEventListener('submit', event => { event.preventDefault();
+  if (chat.busy) { status('Wait for the current turn before changing backend.'); return; }
+  chat.apiKey = $('api-key').value;
+  report(chat.saveBackend($('backend').value)); });
+$('refresh').addEventListener('click', () => report(chat.refresh()));
+$('history-refresh').addEventListener('click', () => {
+  if (chat.busy) { status('Wait for the current stream before refreshing History.'); return; }
+  report(chat.loadState());
+});
+function closeDrawer(id) {
+  $(id).hidden = true;
+  $(id === 'history-drawer' ? 'history-open' : 'menu-open').focus();
+}
+for (const id of ['history', 'menu']) {
+  $(`${id}-open`).addEventListener('click', () => {
+    $('history-drawer').hidden = true;
+    $('menu-drawer').hidden = true;
+    $(`${id}-drawer`).hidden = false;
+    $(`${id}-drawer`).querySelector('button').focus();
+    if (id === 'history' && !chat.busy) report(chat.loadState());
+  });
+}
+for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => closeDrawer(button.dataset.close));
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  for (const id of ['history-drawer', 'menu-drawer']) if (!$(id).hidden) closeDrawer(id);
+});
+// No pagehide teardown: the worker, not the panel, owns devices and live sharing.
+report(command('sync'));
+report(chat.load());

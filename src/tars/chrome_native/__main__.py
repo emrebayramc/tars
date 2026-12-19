@@ -37,7 +37,7 @@ def read_message() -> dict[str, Any]:
 
 
 def handle(extension: str, value: dict[str, Any]) -> dict[str, Any]:
-    action, device, scope, fills = request(value)
+    action, device, scope, auto_actions = request(value)
     name = grant_name(extension, device)
     with private_directory() as (path, root), consent_lock(root):
         if action == "forget":
@@ -45,14 +45,14 @@ def handle(extension: str, value: dict[str, Any]) -> dict[str, Any]:
             return {"ok": True}
         grant = read_grant(root, name)
         if action == "connect":
-            if not covers(grant, scope, fills):
-                confirm(extension, scope, fills)
-                # Fresh confirmation replaces the grant with the displayed v2 scope.
-                save_grant(root, name, scope, fills)
+            if not covers(grant, scope, auto_actions):
+                confirm(extension, scope, auto_actions)
+                # Fresh confirmation replaces the grant with the displayed v3 scope.
+                save_grant(root, name, scope, auto_actions)
             return {"ok": True}
-        if not covers(grant, scope, fills):
+        if not covers(grant, scope, auto_actions):
             raise NativeError("Connect and confirm this device and scope in the local Mac UI first.")
-        code = poll(path, root, scope, fills)
+        code = poll(path, root, scope, auto_actions)
         return {"ok": True, "pairingCode": code} if code is not None else {"ok": True}
 
 

@@ -55,24 +55,24 @@ def managed_https_origin(url: str) -> str:
 
 def managed_grant(body: dict[str, Any]) -> tuple[str, bool]:
     if "managedScope" not in body:
-        if "allowFills" in body:
-            raise ValueError("allowFills is only accepted in managed mode.")
+        if "autoActions" in body:
+            raise ValueError("autoActions is only accepted in managed mode.")
         return "", False
-    if body["managedScope"] != MANAGED_SCOPE or type(body.get("allowFills")) is not bool:
-        raise ValueError("Expected all-https scope and boolean allowFills.")
-    return MANAGED_SCOPE, body["allowFills"]
+    if body["managedScope"] != MANAGED_SCOPE or type(body.get("autoActions")) is not bool:
+        raise ValueError("Expected all-https scope and boolean autoActions.")
+    return MANAGED_SCOPE, body["autoActions"]
 
 
 def pairing_grant(body: dict[str, Any]) -> tuple[str, str, bool]:
     """Keep legacy origin validation separate from origin-free managed pairing."""
     keys = set(body)
-    if keys == {"code", "managedScope", "allowFills"}:
-        scope, fills = managed_grant(body)
-        return "", scope, fills
+    if keys == {"code", "managedScope", "autoActions"}:
+        scope, auto_actions = managed_grant(body)
+        return "", scope, auto_actions
     if keys != {"code", "origin"} or not isinstance(body["origin"], str):
         raise ValueError("Invalid pairing fields.")
     origin = web_origin(body["origin"])
     if body["origin"] != origin:
         raise ValueError("Shared origin must be canonical.")
-    scope, fills = managed_grant(body)
-    return origin, scope, fills
+    scope, auto_actions = managed_grant(body)
+    return origin, scope, auto_actions

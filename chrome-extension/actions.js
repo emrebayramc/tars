@@ -95,9 +95,8 @@ export class ActionRunner {
     }
     const nonce = crypto.randomUUID();
     const prepared = await this.page(command, 'prepare', nonce);
-    const routineFill = this.session.managed && this.session.allowFills &&
-      command.name === 'browser_type' && !command.args.press_enter && prepared.routineFill === true;
-    const approved = routineFill || await this.approve(command, prepared, this.session.controller.signal);
+    const approved = (this.session.managed && this.session.autoActions === true) ||
+      await this.approve(command, prepared, this.session.controller.signal);
     if (!approved) {
       await this.page(command, 'cancel', nonce);
       return { ok: false, text: 'Action declined or approval expired; nothing executed.' };
