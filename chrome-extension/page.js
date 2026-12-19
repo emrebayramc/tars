@@ -6,13 +6,33 @@ export function pageCommand(request) {
   if (!['http:', 'https:'].includes(location.protocol) || origin !== request.origin || window !== top) {
     fail('The shared page origin changed.');
   }
-  // Bare card is field metadata, not a sensitive layout class.
+  // Bare card is own metadata, not a sensitive ancestor wrapper.
   const privateClassWords = /(?:^|[^a-z0-9])(?:pass(?:word|code)?|secret|token|api.?key|credential|private|sensitive|confidential|payment|billing|iban|cvv|cvc|otp|totp|mfa|2fa|pin|code|cc|one.?time|verification|security.?code|social.?security|ssn|birth|medical|email|phone|(?:credit|debit|payment)[-_ ]?card|card[-_ ]?(?:number|num|holder)|(?:street|billing|shipping|home|mailing)[-_ ]?address|bank[-_ ]?account|account[-_ ]?(?:number|num|id|no))(?=$|[^a-z0-9])/i;
-  const privateWords = new RegExp(`${privateClassWords.source}|(?:^|[^a-z0-9])(?:card|address)(?=$|[^a-z0-9])`, 'i');
+  const privateAncestorWords = new RegExp(`${privateClassWords.source}|(?:^|[^a-z0-9])address(?=$|[^a-z0-9])`, 'i');
+  const privateWords = new RegExp(`${privateAncestorWords.source}|(?:^|[^a-z0-9])card(?=$|[^a-z0-9])`, 'i');
   const stateKey = '__tarsChromeApproval';
   const clean = text => String(text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
-  const hasPrivateWord = (text, pattern = privateWords) => pattern.test(clean(text)
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2'));
+  const normalizedMetadata = text => clean(text)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2');
+  const hasPrivateWord = (text, pattern = privateWords) => pattern.test(normalizedMetadata(text));
+  // These constants are the only categories allowed out of the page; never return a DOM match.
+  const privateCategories = [
+    ['password', /pass(?:word|code)?/i], ['secret', /secret/i], ['token', /token/i],
+    ['api-key', /api.?key/i], ['credential', /credential/i], ['private', /private/i],
+    ['sensitive', /sensitive/i], ['confidential', /confidential/i], ['card', /card/i],
+    ['address', /address/i], ['payment', /payment/i], ['billing', /billing/i],
+    ['iban', /iban/i], ['cvv', /cvv|cvc/i], ['otp', /otp|totp|one.?time/i],
+    ['pin', /pin/i], ['code', /code/i], ['cc', /cc/i],
+    ['verification', /verification|mfa|2fa/i], ['ssn', /ssn|social.?security/i],
+    ['birth', /birth/i], ['medical', /medical/i], ['email', /email/i],
+    ['phone', /phone/i], ['account', /account/i], ['other', /./],
+  ];
+  const metadataReason = (rule, text, pattern) => {
+    const match = normalizedMetadata(text).match(pattern);
+    if (!match) return null;
+    const category = privateCategories.find(([, words]) => words.test(match[0]))?.[0] || 'other';
+    return `${rule}[${category}]`;
+  };
   const redact = text => clean(text)
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email omitted]')
     .replace(/\b(?:eyJ[A-Za-z0-9_-]+\.)[A-Za-z0-9_.-]+/g, '[token omitted]')
@@ -33,19 +53,20 @@ export function pageCommand(request) {
     return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth;
   };
   const attributes = element => ['id', 'name', 'type', 'autocomplete', 'aria-label', 'placeholder', 'class', 'data-private', 'data-sensitive'].map(key => element.getAttribute(key) || '').join(' ');
-  // Report only the first blocking rule, never the metadata that matched it.
+  // Report only the first blocking rule and a fixed safe category, never matched metadata.
   const privateReason = element => {
     for (let parent = element; parent; parent = parentOf(parent)) {
       const metadata = ['id', 'name', 'type', 'autocomplete', 'aria-label', 'placeholder']
         .map(key => parent.getAttribute(key) || '').join(' ');
       if (parent.hasAttribute('data-private') || parent.hasAttribute('data-sensitive')) return 'data-attr';
-      if (hasPrivateWord(metadata)) return parent === element ? 'own-meta' : 'ancestor-meta';
-      if (hasPrivateWord(parent.getAttribute('class'), privateClassWords)) {
-        return parent === element ? 'own-class' : 'ancestor-class';
-      }
+      const own = parent === element;
+      const metaReason = metadataReason(own ? 'own-meta' : 'ancestor-meta', metadata,
+        own ? privateWords : privateAncestorWords);
+      if (metaReason) return metaReason;
+      const classReason = metadataReason(own ? 'own-class' : 'ancestor-class', parent.getAttribute('class'),
+        own ? privateWords : privateClassWords);
+      if (classReason) return classReason;
     }
-    if (element.matches('input, textarea, select, [contenteditable]') &&
-        hasPrivateWord(element.getAttribute('class'))) return 'own-class';
     if (element.matches('input[type="password"], input[type="file"], input[type="hidden"]')) return 'input-type';
     if (element.matches('input, textarea, select, [contenteditable]')) {
       const autocomplete = (element.getAttribute('autocomplete') || '').toLowerCase();
@@ -257,19 +278,27 @@ export function pageCommand(request) {
       if (!selector || selector.length > 1000) continue;
       const text = `${element.localName}${element instanceof HTMLInputElement ? ':' + element.type : ''} | ${redact(label(element)) || '(unlabelled)'} | selector: ${selector}`;
       // Keep selectors whole; reserve the full rule list and budget-omission footer.
-      if (!add(text, limit - 256)) omitted++;
+      if (!add(text, limit - 320)) omitted++;
     }
     const modalReasons = new Set();
     for (const modal of modals) {
       if (!visible(modal)) continue;
       const elements = [...controls(modal)];
-      if (elements.length && elements.every(element => filtered.has(element))) {
-        for (const element of elements) modalReasons.add(filtered.get(element));
+      for (const element of elements) {
+        if (filtered.has(element)) modalReasons.add(filtered.get(element));
       }
     }
-    // Explicit output allowlist: no DOM-derived text or matched keywords.
+    // Emit at most one fixed category per metadata rule; mixed categories become other.
+    // Together with bare rules and the footer, this fits the reserved 320 characters.
     const reasons = ['data-attr', 'ancestor-meta', 'own-meta', 'ancestor-class', 'own-class',
-      'input-type', 'autocomplete', 'label', 'hidden'].filter(reason => modalReasons.has(reason)).sort();
+      'input-type', 'autocomplete', 'label', 'hidden'].flatMap(rule => {
+      if (!['ancestor-meta', 'own-meta', 'ancestor-class', 'own-class'].includes(rule)) {
+        return modalReasons.has(rule) ? [rule] : [];
+      }
+      const categories = privateCategories.map(([category]) => category)
+        .filter(category => modalReasons.has(`${rule}[${category}]`));
+      return categories.length ? [`${rule}[${categories.length === 1 ? categories[0] : 'other'}]`] : [];
+    }).sort();
     if (reasons.length) add(`(modal contains omitted private/hidden controls: ${reasons.join(', ')})`);
     if (omitted) add(`... (${omitted} more controls omitted)`);
     return { text: lines.join('\n').slice(0, limit) };
