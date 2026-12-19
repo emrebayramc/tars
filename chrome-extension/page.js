@@ -8,7 +8,7 @@ export function pageCommand(request) {
   }
   // Bare card is field metadata, not a sensitive layout class.
   const privateClassWords = /(?:^|[^a-z0-9])(?:pass(?:word|code)?|secret|token|api.?key|credential|private|sensitive|confidential|payment|billing|iban|cvv|cvc|otp|totp|mfa|2fa|pin|code|cc|one.?time|verification|security.?code|social.?security|ssn|birth|medical|email|phone|(?:credit|debit|payment)[-_ ]?card|card[-_ ]?(?:number|num|holder)|(?:street|billing|shipping|home|mailing)[-_ ]?address|bank[-_ ]?account|account[-_ ]?(?:number|num|id|no))(?=$|[^a-z0-9])/i;
-  const privateWords = new RegExp(`${privateClassWords.source}|(?:^|[^a-z0-9])card(?=$|[^a-z0-9])`, 'i');
+  const privateWords = new RegExp(`${privateClassWords.source}|(?:^|[^a-z0-9])(?:card|address)(?=$|[^a-z0-9])`, 'i');
   const stateKey = '__tarsChromeApproval';
   const clean = text => String(text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
   const hasPrivateWord = (text, pattern = privateWords) => pattern.test(clean(text)
