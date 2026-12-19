@@ -4,7 +4,7 @@ import type { ChildProcess } from "child_process";
 
 // Must match `TARS_BUILD` in `src/tars/__init__.py`.
 // Update both together whenever you deploy a breaking server change.
-const TARS_BUILD = "0.2.8";
+const TARS_BUILD = "0.2.10";
 
 import { ExecutorContextRegistry } from './executorContext';
 import { createHandleRemoteToolExecute, formatError } from "./remoteToolExecutionController";
