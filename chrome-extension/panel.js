@@ -14,6 +14,8 @@ let commentaryNode = null;
 let loggedIn = false;
 let chatLoaded = false;
 let loginError = '';
+let loginCopyCommand = '';
+let loginCopyTimer = null;
 const pending = new Map();
 const port = chrome.runtime.connect({ name: 'tars-panel' });
 
@@ -44,6 +46,13 @@ function message(role, text) {
   return node;
 }
 
+function loginFixCommand() {
+  const prefix = "This folder's Chrome extension ID isn't registered with the local TARS Mac host yet. Run: ";
+  const fix = loginError.startsWith(prefix) ? loginError.slice(prefix.length) : '';
+  const match = fix.match(/^python -m tars\.chrome_native\.install --extension-id [a-p]{32} --enable$/);
+  return match?.[0] === fix ? fix : '';
+}
+
 function renderEmpty() {
   const empty = !$('messages').childElementCount;
   $('empty').hidden = !empty;
@@ -55,6 +64,13 @@ function renderEmpty() {
   $('login-error').textContent = error;
   $('login-error').title = error;
   $('login-error').hidden = !error;
+  const fix = !loggedIn && !snapshot?.loggingIn && !retryForget ? loginFixCommand() : '';
+  if (fix !== loginCopyCommand) {
+    clearTimeout(loginCopyTimer);
+    $('login-copy-command').textContent = 'Copy command';
+    loginCopyCommand = fix;
+  }
+  $('login-copy-command').hidden = !fix;
   $('login-forget-retry').hidden = !retryForget;
   $('login-forget-retry').disabled = !connected || snapshot?.busy || snapshot?.forgetting;
   $('menu-connect').disabled = !connected || !snapshot || snapshot.busy || snapshot.device?.enabled === true;
@@ -255,6 +271,22 @@ $('connect').addEventListener('click', () => connect());
 $('menu-connect').addEventListener('click', () => connect('device-connect'));
 $('login-cancel').addEventListener('click', () => report(command('device-login-cancel')));
 $('login-forget-retry').addEventListener('click', () => report(command('device-logout')));
+$('login-copy-command').addEventListener('click', async () => {
+  const button = $('login-copy-command');
+  const fix = loginFixCommand();
+  if (button.hidden || !fix || fix !== loginCopyCommand) return;
+  clearTimeout(loginCopyTimer);
+  button.disabled = true;
+  try {
+    await navigator.clipboard.writeText(fix);
+    if (fix === loginCopyCommand) button.textContent = 'Copied';
+  } catch {
+    if (fix === loginCopyCommand) button.textContent = 'Copy failed';
+  } finally {
+    button.disabled = false;
+    loginCopyTimer = setTimeout(() => { button.textContent = 'Copy command'; }, 1500);
+  }
+});
 for (const [id, type] of [['resume', 'device-resume'], ['stop', 'device-stop'], ['forget', 'device-logout']]) {
   $(id).addEventListener('click', () => report(command(type)));
 }

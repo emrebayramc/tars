@@ -118,7 +118,7 @@ export class DeviceConnection {
           case 'Access to the specified native messaging host is forbidden.': {
             const id = chrome.runtime.id;
             if (typeof id === 'string' && /^[a-p]{32}$/.test(id)) {
-              throw new Error(`This extension ID (${id}) is not authorized by com.tars.chrome. Re-run: python -m tars.chrome_native.install --extension-id ${id} --enable (or pass your exact unpacked --extension-dir).`);
+              throw new Error(`This folder's Chrome extension ID isn't registered with the local TARS Mac host yet. Run: python -m tars.chrome_native.install --extension-id ${id} --enable`);
             }
             throw new Error('This extension is not authorized by com.tars.chrome. Re-run python -m tars.chrome_native.install --enable with your exact unpacked --extension-dir.');
           }
