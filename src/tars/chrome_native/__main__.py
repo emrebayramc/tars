@@ -8,6 +8,7 @@ import sys
 import time
 from typing import Any
 
+from .browser_login import backend_url, clean_logins, start_login
 from .consent import confirm
 from .pending import poll
 from .protocol import MAX_MESSAGE, NativeError, decode, encode, extension_from_caller, request
@@ -42,8 +43,14 @@ def handle(extension: str, value: dict[str, Any]) -> dict[str, Any]:
     with private_directory() as (path, root), consent_lock(root):
         if action == "forget":
             forget_grant(root, name)
+            clean_logins(root, name)
             return {"ok": True}
         grant = read_grant(root, name)
+        if action == "status":
+            return {"ok": True, "authorized": covers(grant, scope, auto_actions),
+                    "backendUrl": backend_url(root)}
+        if action == "login":
+            return start_login(root, name, scope, auto_actions)
         if action == "connect":
             if not covers(grant, scope, auto_actions):
                 confirm(extension, scope, auto_actions)

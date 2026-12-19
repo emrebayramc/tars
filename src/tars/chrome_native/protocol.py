@@ -65,7 +65,7 @@ def validate_scope(scope: Any, auto_actions: Any) -> tuple[str, bool]:
 
 def request(value: dict[str, Any]) -> tuple[str, str, str, bool]:
     action = value.get("action")
-    if action not in ("connect", "poll", "forget"):
+    if action not in ("connect", "poll", "forget", "status", "login"):
         raise NativeError("Unknown action.")
     required = {"action", "deviceId"}
     if action != "forget":

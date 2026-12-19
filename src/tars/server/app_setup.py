@@ -25,6 +25,11 @@ from tars.hooks import load_plugins
 from tars.server import agent_turns as _agent_turns
 from tars.server import postgres_checkpoint
 from tars.server.auth import load_auth_config
+from tars.server.chrome_connect import (
+    build_connect_router,
+    remove_local_backend_record,
+    write_local_backend_record,
+)
 from tars.server.repository_identities import configure_identity_store
 from tars.server.repository_preferences import RepositoryPreferencesStore
 from tars.server.request_workspace import WorkspaceRequestError, workspace_error_response
@@ -74,7 +79,11 @@ def build_app(
         if active:
             _log.info("channels started: %s", active)
         schedule_startup_reconcile(ctx)
-        yield
+        write_local_backend_record()
+        try:
+            yield
+        finally:
+            remove_local_backend_record()
         from tars.agentic.integrations.local_browser import close_all_browser_sessions
 
         await asyncio.to_thread(close_all_browser_sessions)
@@ -89,6 +98,7 @@ def build_app(
     ctx.workspace_store = ManagedWorkspaceStore(working_dir=working_dir)
     ctx.repository_preferences = RepositoryPreferencesStore(working_dir=working_dir)
     app = FastAPI(lifespan=lifespan)
+    app.include_router(build_connect_router())
     app.add_exception_handler(WorkspaceRequestError, workspace_error_response)
     app.add_middleware(auth_middleware_class(auth_cfg))
     app.include_router(

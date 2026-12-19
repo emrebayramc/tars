@@ -47,6 +47,9 @@ def run_server(
                             log_level="info", timeout_graceful_shutdown=10)
     listener = config.bind_socket()
     try:
+        # Lifespan runs before Uvicorn creates its asyncio server. Establish listening
+        # now so discovery uses a real serving socket, not an untrusted host argument.
+        listener.listen(config.backlog)
         with local_backend_binding(listener):
             uvicorn.Server(config).run(sockets=[listener])
     finally:

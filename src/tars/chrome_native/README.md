@@ -1,7 +1,8 @@
-# macOS Chrome native bootstrap (Mini-TARS 0.5.0)
+# macOS Chrome native bootstrap (TARS 0.6.0)
 
 Source-only host **`com.tars.chrome`** confirms device consent and transfers private
-pending pairing codes. It does not modify Chrome, start/discover a backend, switch
+pending pairing codes. It discovers only the private running-backend record;
+it does not modify Chrome, start a backend, scan ports, switch
 your active backend, grant website permissions or execute browser actions. No
 installation occurs on import. The extension worker owns polling and live sessions,
 so closing/switching its chat side panel only detaches UI.
@@ -52,13 +53,27 @@ The worker uses bounded `chrome.runtime.sendNativeMessage('com.tars.chrome', req
 Chrome supplies its actual extension origin. Each invocation reads one message and
 exits. Requests reject extra/duplicate fields:
 
-- `{action:'connect', deviceId, scope:'all-https', autoActions}` confirms enrollment.
+- `{action:'status', deviceId, scope:'all-https', autoActions}` returns `{ok:true,authorized,backendUrl}`.
+- `{action:'login', deviceId, scope:'all-https', autoActions}` returns `{ok:true,loginUrl,backendUrl}`.
+- `{action:'connect', deviceId, scope:'all-https', autoActions}` retains the Mac dialog fallback.
 - `{action:'poll', deviceId, scope:'all-https', autoActions}` requires a covering
   saved grant, never prompts, and returns a private code only for a pending owner.
 - `{action:'forget', deviceId}` removes that identity's consent idempotently.
 
 `deviceId` is 64 lowercase hexadecimal characters, `scope` exactly `all-https`,
-`autoActions` a boolean. The concise Mac dialog shows the extension ID,
+`autoActions` a boolean. **Log in** normally opens a browser tab with a pure-HTML
+Authorize form, not a Mac dialog. `login-<sha256(state)>.json` stores exactly
+`{version:1,grantName,scope,autoActions,expiresAt}` (`0600`), never a raw device ID.
+The native host computes `grantName` using the authenticated Chrome caller plus
+NUL plus device ID. The server strictly validates the grant filename, scope,
+boolean and expiry, consumes the nonce under the consent lock, and writes v3.
+GET never consumes a challenge; POST requires local Host and same-origin browser
+headers, rejects cross-site/iframe requests, and sends no-store/no-referrer,
+frame-denial and restrictive CSP headers. States expire after two minutes; Forget
+removes that grant's outstanding logins. Expired challenges are cleaned on login.
+No nonce is written to backend access logs.
+
+The fallback Mac dialog shows the extension ID,
 **All HTTPS websites (default port 443, no credentials)**, and **Auto-run clicks,
 typing, Enter and navigation without prompts: ALLOW / DO NOT ALLOW**. Sensitive
 fields remain blocked; Forget removes consent. Cancel is the default.
@@ -78,12 +93,13 @@ in `~/.tars/chrome-native/` (`0700`):
 
 `false` records Ask consent. Strictly validated v1 per-site and v2 fill-consent
 records return no usable grant: fresh v3 confirmation is required, never silent
-expansion. Chrome retires old device records and asks Connect again for 0.5.0.
+expansion. Chrome retires old device records and asks Log in again for 0.6.0.
 No raw device ID, code or token is stored. Atomic writes and a bounded empty `0600`
 consent lock coordinate invocations. The local OS user is the trust boundary, not
 malicious software already running with that user's privileges.
 
-Replies are only `{ok:true}`, `{ok:true,pairingCode:'<port>.<32lowerhex>'}` on Poll,
+Alongside Status/Login replies above, replies are `{ok:true}`,
+`{ok:true,pairingCode:'<port>.<32lowerhex>'}` on Poll,
 or `{ok:false,error:'fixed nonsecret message'}`. Framing is a native-endian 32-bit
 length and UTF-8 JSON, maximum 16KB and five-second read deadline. Extra messages
 are not processed. Codes/IDs are not logged, placed in argv or returned via tools.
@@ -114,8 +130,13 @@ ordering. Codes expire after two minutes and work once. Tokens remain ephemeral.
 
 ## Chat backend origin admission
 
-Mini-TARS chat uses the local backend, default `http://127.0.0.1:8787`, configurable
-only as a strict loopback HTTP port URL. On macOS `server_auth.py` admits exact
+TARS chat discovers `backend.json` (`0600`, `{version:1,url,pid}`) written during
+lifespan by the trusted single-user Mac backend using its actual bound listener.
+Missing installation directories are never created by server startup; unsafe
+metadata is never repaired. Shutdown removes only its own unchanged record.
+Status/Login check a live PID and exact `http://127.0.0.1:<port>` (1–65535), matching
+Chrome host permissions. IPv6 listeners are formatted correctly in the record,
+but Chrome does not support IPv6-only discovery. No stale fixed-port default is used. On macOS `server_auth.py` admits exact
 installed extension origins from the native-host manifest above. It requires
 same-user regular-file ownership, no symlinks, at most 16KB, correct host name and
 valid `chrome-extension://[a-p]{32}/` entries. It does not create/modify files. Host

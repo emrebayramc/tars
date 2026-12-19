@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "TARS for Chrome",
-  "version": "0.5.0",
-  "description": "Mini-TARS chat and resilient, consented browser automation with your local TARS backend.",
+  "version": "0.6.0",
+  "description": "TARS chat and consented browser automation with browser-tab login to your local backend.",
   "minimum_chrome_version": "120",
   "permissions": ["activeTab", "scripting", "sidePanel", "storage", "nativeMessaging", "alarms"],
   "host_permissions": ["http://127.0.0.1/*"],
