@@ -178,14 +178,15 @@ function renderSnapshot(state) {
   $('login-view').hidden = loggedIn;
   $('chat-view').hidden = !loggedIn;
   if (!loggedIn) {
+    if (wasLoggedIn) chat.reset();
     $('model').value = '';
     if (wasLoggedIn || finishedForget) loginError = '';
     $('history-drawer').hidden = true;
     $('menu-drawer').hidden = true;
   }
-  if (chatLoaded) {
+  if (chatLoaded && loggedIn) {
     const changed = chat.discover(state.backendUrl || '');
-    if (loggedIn && (!wasLoggedIn || changed)) {
+    if (!wasLoggedIn || changed) {
       loginError = '';
       if (!chat.busy) chat.blank();
       report(chat.refresh());

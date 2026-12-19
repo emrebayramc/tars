@@ -20,6 +20,21 @@ export class ChatClient {
     this.workspace = '';
     this.turnUID = '';
     this.busy = false;
+    this.epoch = 0;
+    this.controller = null;
+  }
+
+  reset() {
+    this.epoch++;
+    this.controller?.abort();
+    this.controller = null;
+    this.busy = false;
+    this.turnUID = '';
+    this.sessionId = '';
+    this.workspace = '';
+    this.view.busy(false);
+    this.view.progress('');
+    this.view.state({ history: [] });
   }
 
   async load() {
@@ -65,11 +80,15 @@ export class ChatClient {
     return response;
   }
 
-  async json(path, body) {
+  async json(path, body, epoch = this.epoch) {
     const options = body === undefined ? {} : {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     };
-    return (await this.request(path, options)).json();
+    try {
+      return await (await this.request(path, options)).json();
+    } catch (error) {
+      if (epoch === this.epoch) throw error;
+    }
   }
 
   async saveBackend(value) {
@@ -91,44 +110,57 @@ export class ChatClient {
   }
 
   async listModels() {
+    const epoch = this.epoch;
     const models = await this.json('/api/session-models');
+    if (epoch !== this.epoch) return [];
     return models.models || [];
   }
 
   async refresh() {
     if (this.busy) throw new Error('Wait for this turn before refreshing the backend.');
+    const epoch = this.epoch;
     try {
       await this.checkHealth();
+      if (epoch !== this.epoch) return;
       this.view.online(true);
-      this.view.models(await this.listModels());
+      const models = await this.listModels();
+      if (epoch !== this.epoch) return;
+      this.view.models(models);
       // Opening or logging in must never fetch the backend's last active session.
     } catch (error) {
+      if (epoch !== this.epoch) return;
       this.view.online(false);
       throw error;
     }
   }
 
   async loadState() {
+    const epoch = this.epoch;
     if (!this.sessionId) return;
     const query = new URLSearchParams();
     query.set('session_id', this.sessionId);
     if (this.workspace) query.set('workspace_dir', this.workspace);
     const state = await this.json(`/api/state?${query}`);
+    if (epoch !== this.epoch) return;
     this.sessionId = state.session_id;
     this.workspace = state.working_dir || '';
     this.view.state(state);
   }
 
   async listHistory() {
+    const epoch = this.epoch;
     const state = await this.json('/api/state');
+    if (epoch !== this.epoch) return;
     this.view.sessions(state.sessions || []);
   }
 
   async select(sessionId, workspace) {
+    const epoch = this.epoch;
     if (this.busy) throw new Error('Wait for the current turn.');
     const state = await this.json('/api/sessions/select', {
       session_id: sessionId, workspace_dir: workspace || '',
     });
+    if (epoch !== this.epoch) return;
     if (state.session_id !== sessionId) throw new Error('Backend did not confirm that session.');
     this.sessionId = sessionId;
     this.workspace = state.working_dir || workspace || '';
@@ -136,14 +168,17 @@ export class ChatClient {
   }
 
   async newSession(model) {
+    const epoch = this.epoch;
     if (this.busy) throw new Error('Wait for the current turn.');
     if (!model) { this.blank(); return; }
-    await this.#createModelSession(model);
+    await this.#createModelSession(model, epoch);
+    if (epoch !== this.epoch) return;
     await this.loadState();
   }
 
-  async #createModelSession(model) {
-    const result = await this.json('/api/sessions/new', { workspace_dir: this.workspace, model });
+  async #createModelSession(model, epoch) {
+    const result = await this.json('/api/sessions/new', { workspace_dir: this.workspace, model }, epoch);
+    if (epoch !== this.epoch) return;
     if (result.ok !== true || result.model !== model || !result.session_id) {
       throw new Error('Backend did not confirm the new model session. No turn was sent.');
     }
@@ -151,15 +186,20 @@ export class ChatClient {
   }
 
   async changeModel(model) {
+    const epoch = this.epoch;
     if (this.busy) throw new Error('Wait for the current turn.');
     if (!this.sessionId) return this.newSession(model);
     const result = await this.json(`/api/sessions/${encodeURIComponent(this.sessionId)}/model`, { model });
+    if (epoch !== this.epoch) return;
     if (result.ok !== true) throw new Error(result.error || 'Model change not confirmed.');
     await this.loadState();
   }
 
   async sendTurn(message, model = '') {
     if (this.busy) return;
+    const epoch = this.epoch;
+    const controller = new AbortController();
+    this.controller = controller;
     this.busy = true;
     this.turnUID = '';
     this.view.busy(true);
@@ -168,14 +208,18 @@ export class ChatClient {
     let admitted = false;
     try {
       // Reserve busy before session creation; the helper has no public busy guard.
-      if (!this.sessionId && model) await this.#createModelSession(model);
+      if (!this.sessionId && model) await this.#createModelSession(model, epoch);
+      if (epoch !== this.epoch) return;
       const form = new FormData();
       form.set('message', message);
       form.set('workspace_dir', this.workspace);
       form.set('session_id', this.sessionId);
       // Browser Auto/Ask consent is independent of the agent's execution mode.
       form.set('mode', 'auto');
-      const response = await this.request('/api/chat/stream', { method: 'POST', body: form });
+      const response = await this.request('/api/chat/stream', {
+        method: 'POST', body: form, signal: controller.signal,
+      });
+      if (epoch !== this.epoch) return;
       if (!response.body) throw new Error('No stream returned.');
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -183,6 +227,7 @@ export class ChatClient {
       let event = 'message';
       let data = [];
       const dispatch = () => {
+        if (epoch !== this.epoch) return;
         if (!data.length) { event = 'message'; return; }
         const payload = JSON.parse(data.join('\n'));
         data = [];
@@ -218,6 +263,7 @@ export class ChatClient {
       };
       while (true) {
         const chunk = await reader.read();
+        if (epoch !== this.epoch) return;
         buffer += decoder.decode(chunk.value || new Uint8Array(), { stream: !chunk.done });
         // Handle LF, CRLF and CR, including a CRLF split across chunks.
         let match;
@@ -235,21 +281,32 @@ export class ChatClient {
       }
       if (!terminal) throw new Error('Stream ended early. Check History before resubmitting.');
     } catch (error) {
+      if (epoch !== this.epoch) return;
       this.view.error(`${error.message}${admitted && !terminal ? ' Check History before resubmitting; the turn may still be running.' : ''}`);
     } finally {
-      this.busy = false;
-      this.view.busy(false);
-      this.view.progress('');
+      if (epoch === this.epoch) {
+        this.controller = null;
+        this.busy = false;
+        this.view.busy(false);
+        this.view.progress('');
+      }
     }
   }
 
   async cancelTurn() {
+    const epoch = this.epoch;
     if (!this.sessionId || !this.turnUID) {
       throw new Error('No accepted turn identity yet. Cancellation unconfirmed; check History before resubmitting.');
     }
-    const result = await (await this.request(`/api/sessions/${encodeURIComponent(this.sessionId)}/cancel`, {
-      method: 'POST', headers: { 'X-TARS-Turn-UID': this.turnUID },
-    })).json();
+    let result;
+    try {
+      result = await (await this.request(`/api/sessions/${encodeURIComponent(this.sessionId)}/cancel`, {
+        method: 'POST', headers: { 'X-TARS-Turn-UID': this.turnUID },
+      })).json();
+    } catch (error) {
+      if (epoch === this.epoch) throw error;
+    }
+    if (epoch !== this.epoch) return;
     if (result.cancellation_requested !== true) throw new Error('Turn was not running; cancellation unconfirmed.');
     this.view.progress('Cancellation requested. External actions may have completed.');
   }
