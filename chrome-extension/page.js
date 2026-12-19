@@ -6,9 +6,13 @@ export function pageCommand(request) {
   if (!['http:', 'https:'].includes(location.protocol) || origin !== request.origin || window !== top) {
     fail('The shared page origin changed.');
   }
-  const privateWords = /(?:^|[^a-z0-9])(?:pass(?:word|code)?|secret|token|api.?key|credential|private|sensitive|confidential|card|payment|billing|iban|cvv|cvc|otp|totp|mfa|2fa|pin|code|cc|one.?time|verification|security.?code|social.?security|ssn|birth|medical|email|phone)(?=$|[^a-z0-9])|(?:credit|debit|payment)[-_ ]?card|(?:street|billing|shipping|home|mailing)[-_ ]?address|bank[-_ ]?account|account[-_ ]?(?:number|num|id|no)/i;
+  // Bare card is field metadata, not a sensitive layout class.
+  const privateClassWords = /(?:^|[^a-z0-9])(?:pass(?:word|code)?|secret|token|api.?key|credential|private|sensitive|confidential|payment|billing|iban|cvv|cvc|otp|totp|mfa|2fa|pin|code|cc|one.?time|verification|security.?code|social.?security|ssn|birth|medical|email|phone|(?:credit|debit|payment)[-_ ]?card|card[-_ ]?(?:number|num|holder)|(?:street|billing|shipping|home|mailing)[-_ ]?address|bank[-_ ]?account|account[-_ ]?(?:number|num|id|no))(?=$|[^a-z0-9])/i;
+  const privateWords = new RegExp(`${privateClassWords.source}|(?:^|[^a-z0-9])card(?=$|[^a-z0-9])`, 'i');
   const stateKey = '__tarsChromeApproval';
   const clean = text => String(text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  const hasPrivateWord = (text, pattern = privateWords) => pattern.test(clean(text)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2'));
   const redact = text => clean(text)
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email omitted]')
     .replace(/\b(?:eyJ[A-Za-z0-9_-]+\.)[A-Za-z0-9_.-]+/g, '[token omitted]')
@@ -31,19 +35,18 @@ export function pageCommand(request) {
   const attributes = element => ['id', 'name', 'type', 'autocomplete', 'aria-label', 'placeholder', 'class', 'data-private', 'data-sensitive'].map(key => element.getAttribute(key) || '').join(' ');
   const isPrivate = element => {
     for (let parent = element; parent; parent = parentOf(parent)) {
-      if (parent.hasAttribute('data-private') || parent.hasAttribute('data-sensitive')) return true;
+      const metadata = ['id', 'name', 'type', 'autocomplete', 'aria-label', 'placeholder']
+        .map(key => parent.getAttribute(key) || '').join(' ');
+      if (parent.hasAttribute('data-private') || parent.hasAttribute('data-sensitive') ||
+          hasPrivateWord(metadata) || hasPrivateWord(parent.getAttribute('class'), privateClassWords)) return true;
     }
-    // Layout classes are not field metadata; only controls may have sensitive classes.
-    const keys = ['id', 'name', 'type', 'autocomplete', 'aria-label', 'placeholder'];
-    if (element.matches('input, textarea, select, [contenteditable]')) keys.push('class');
-    const metadata = keys.map(key => element.getAttribute(key) || '').join(' ')
-      .replace(/([a-z0-9])([A-Z])/g, '$1 $2');
-    if (privateWords.test(metadata)) return true;
+    if (element.matches('input, textarea, select, [contenteditable]') &&
+        hasPrivateWord(element.getAttribute('class'))) return true;
     if (element.matches('input[type="password"], input[type="file"], input[type="hidden"]')) return true;
     if (element.matches('input, textarea, select, [contenteditable]')) {
       const autocomplete = (element.getAttribute('autocomplete') || '').toLowerCase();
       if (autocomplete && !['on', 'off'].includes(autocomplete)) return true;
-      if (element.labels && [...element.labels].some(item => privateWords.test(clean(item.textContent)))) return true;
+      if (element.labels && [...element.labels].some(item => hasPrivateWord(item.textContent))) return true;
     }
     return false;
   };
@@ -64,7 +67,7 @@ export function pageCommand(request) {
     return clean(element.getAttribute('aria-label') || labels || element.getAttribute('placeholder') ||
       (element.matches('input, textarea, select, [contenteditable]') ? '' : safeText(element))).slice(0, 180);
   };
-  const safeControl = element => !isPrivate(element) && !privateWords.test(label(element));
+  const safeControl = element => !isPrivate(element) && !hasPrivateWord(label(element));
   const selectorFor = element => {
     if (element.getRootNode() !== document) return '';
     const parts = [];
@@ -72,7 +75,7 @@ export function pageCommand(request) {
       const tag = node.localName;
       if (!/^[a-z][a-z0-9-]*$/.test(tag)) return '';
       const id = node.id;
-      if (/^[A-Za-z_][A-Za-z0-9_-]{0,80}$/.test(id) && !privateWords.test(id) && redact(id) === id &&
+      if (/^[A-Za-z_][A-Za-z0-9_-]{0,80}$/.test(id) && !hasPrivateWord(id) && redact(id) === id &&
           document.querySelectorAll('#' + CSS.escape(id)).length === 1) {
         parts.unshift('#' + CSS.escape(id));
         break;
@@ -181,18 +184,27 @@ export function pageCommand(request) {
     };
     const modalSelector = '[role="dialog"], dialog[open], [aria-modal="true"]';
     const modals = [...document.querySelectorAll(modalSelector)];
-    // Discover open roots for diagnostics only; action selectors stay document-level.
-    const openRoots = (root, seen = new Set()) => {
-      for (const element of root.querySelectorAll('*')) {
-        if (!element.shadowRoot || seen.has(element.shadowRoot)) continue;
-        seen.add(element.shadowRoot);
-        openRoots(element.shadowRoot, seen);
-      }
-      return seen;
-    };
     const controlSelector = 'a, button, input, textarea, select, [role="button"]';
-    const shadowOmitted = [...openRoots(document)].some(root =>
-      [...root.querySelectorAll(`${modalSelector}, ${controlSelector}`)].some(visible));
+    // Bound diagnostic discovery; action selectors remain document-level.
+    const hasShadowControls = () => {
+      const work = [document.createTreeWalker(document, NodeFilter.SHOW_ELEMENT)];
+      const seen = new Set();
+      let scanned = 0;
+      while (work.length && scanned < 10000) {
+        const walker = work[work.length - 1];
+        const element = walker.nextNode();
+        if (!element) { work.pop(); continue; }
+        scanned++;
+        if (walker.root !== document && element.matches(`${modalSelector}, ${controlSelector}`) && visible(element)) return true;
+        const root = element.shadowRoot;
+        if (root && seen.size < 64 && !seen.has(root)) {
+          seen.add(root);
+          work.push(document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT));
+        }
+      }
+      return false;
+    };
+    const shadowOmitted = hasShadowControls();
     if (shadowOmitted) add('(open shadow DOM controls are not yet targetable)');
     const scopes = [
       ...modals,
@@ -222,7 +234,7 @@ export function pageCommand(request) {
       const parent = node.parentElement;
       if (!parent || parent.closest(excluded) || !visible(parent) || isPrivate(parent)) continue;
       const text = clean(node.textContent);
-      if (!text || privateWords.test(text)) continue;
+      if (!text || hasPrivateWord(text)) continue;
       add(redact(text).slice(0, Math.min(500, 7800 - length - 1)), 7800);
     }
     add('\nVisible controls (CSS selectors; no field values):');
