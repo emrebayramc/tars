@@ -6,9 +6,13 @@ export function pageCommand(request) {
   if (!['http:', 'https:'].includes(location.protocol) || origin !== request.origin || window !== top) {
     fail('The shared page origin changed.');
   }
-  const privateWords = /pass(?:word|code)?|secret|token|api.?key|auth|credential|private|sensitive|confidential|credit|card|payment|billing|bank|account|iban|cvv|cvc|otp|totp|mfa|2fa|\bpin\b|\bcode\b|\bcc(?:[-_ ]|\b)|one.?time|verification|security.?code|social.?security|ssn|birth|medical|email|phone|address/i;
+  // Bare card is field metadata, not a sensitive layout class.
+  const privateClassWords = /(?:^|[^a-z0-9])(?:pass(?:word|code)?|secret|token|api.?key|credential|private|sensitive|confidential|payment|billing|iban|cvv|cvc|otp|totp|mfa|2fa|pin|code|cc|one.?time|verification|security.?code|social.?security|ssn|birth|medical|email|phone|(?:credit|debit|payment)[-_ ]?card|card[-_ ]?(?:number|num|holder)|(?:street|billing|shipping|home|mailing)[-_ ]?address|bank[-_ ]?account|account[-_ ]?(?:number|num|id|no))(?=$|[^a-z0-9])/i;
+  const privateWords = new RegExp(`${privateClassWords.source}|(?:^|[^a-z0-9])(?:card|address)(?=$|[^a-z0-9])`, 'i');
   const stateKey = '__tarsChromeApproval';
   const clean = text => String(text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  const hasPrivateWord = (text, pattern = privateWords) => pattern.test(clean(text)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2'));
   const redact = text => clean(text)
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email omitted]')
     .replace(/\b(?:eyJ[A-Za-z0-9_-]+\.)[A-Za-z0-9_.-]+/g, '[token omitted]')
@@ -17,9 +21,11 @@ export function pageCommand(request) {
     .replace(/(?:\+?\d[\d ().-]*){7,}/g, '[number omitted]')
     .replace(/\b\d{4,8}\b/g, '[number omitted]')
     .replace(/https?:\/\/\S+/gi, '[URL omitted]');
+  const parentOf = element => element.parentElement || element.getRootNode().host || null;
   const visible = element => {
-    if (!(element instanceof Element) || !element.isConnected || element.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
-    for (let parent = element; parent; parent = parent.parentElement) {
+    if (!(element instanceof Element) || !element.isConnected) return false;
+    for (let parent = element; parent; parent = parentOf(parent)) {
+      if (parent.matches('[hidden], [inert], [aria-hidden="true"]')) return false;
       const style = getComputedStyle(parent);
       if (style.display === 'none' || style.visibility !== 'visible' || Number(style.opacity) === 0) return false;
     }
@@ -28,8 +34,19 @@ export function pageCommand(request) {
   };
   const attributes = element => ['id', 'name', 'type', 'autocomplete', 'aria-label', 'placeholder', 'class', 'data-private', 'data-sensitive'].map(key => element.getAttribute(key) || '').join(' ');
   const isPrivate = element => {
-    for (let parent = element; parent; parent = parent.parentElement) {
-      if (parent.hasAttribute('data-private') || parent.hasAttribute('data-sensitive') || privateWords.test(attributes(parent))) return true;
+    for (let parent = element; parent; parent = parentOf(parent)) {
+      const metadata = ['id', 'name', 'type', 'autocomplete', 'aria-label', 'placeholder']
+        .map(key => parent.getAttribute(key) || '').join(' ');
+      if (parent.hasAttribute('data-private') || parent.hasAttribute('data-sensitive') ||
+          hasPrivateWord(metadata) || hasPrivateWord(parent.getAttribute('class'), privateClassWords)) return true;
+    }
+    if (element.matches('input, textarea, select, [contenteditable]') &&
+        hasPrivateWord(element.getAttribute('class'))) return true;
+    if (element.matches('input[type="password"], input[type="file"], input[type="hidden"]')) return true;
+    if (element.matches('input, textarea, select, [contenteditable]')) {
+      const autocomplete = (element.getAttribute('autocomplete') || '').toLowerCase();
+      if (autocomplete && !['on', 'off'].includes(autocomplete)) return true;
+      if (element.labels && [...element.labels].some(item => hasPrivateWord(item.textContent))) return true;
     }
     return false;
   };
@@ -50,14 +67,15 @@ export function pageCommand(request) {
     return clean(element.getAttribute('aria-label') || labels || element.getAttribute('placeholder') ||
       (element.matches('input, textarea, select, [contenteditable]') ? '' : safeText(element))).slice(0, 180);
   };
-  const safeControl = element => !isPrivate(element) && !privateWords.test(label(element));
+  const safeControl = element => !isPrivate(element) && !hasPrivateWord(label(element));
   const selectorFor = element => {
+    if (element.getRootNode() !== document) return '';
     const parts = [];
     for (let node = element; node; node = node.parentElement) {
       const tag = node.localName;
       if (!/^[a-z][a-z0-9-]*$/.test(tag)) return '';
       const id = node.id;
-      if (/^[A-Za-z_][A-Za-z0-9_-]{0,80}$/.test(id) && !privateWords.test(id) && redact(id) === id &&
+      if (/^[A-Za-z_][A-Za-z0-9_-]{0,80}$/.test(id) && !hasPrivateWord(id) && redact(id) === id &&
           document.querySelectorAll('#' + CSS.escape(id)).length === 1) {
         parts.unshift('#' + CSS.escape(id));
         break;
@@ -164,8 +182,32 @@ export function pageCommand(request) {
       length += text.length + 1;
       return true;
     };
+    const modalSelector = '[role="dialog"], dialog[open], [aria-modal="true"]';
+    const modals = [...document.querySelectorAll(modalSelector)];
+    const controlSelector = 'a, button, input, textarea, select, [role="button"]';
+    // Bound diagnostic discovery; action selectors remain document-level.
+    const hasShadowControls = () => {
+      const work = [document.createTreeWalker(document, NodeFilter.SHOW_ELEMENT)];
+      const seen = new Set();
+      let scanned = 0;
+      while (work.length && scanned < 10000) {
+        const walker = work[work.length - 1];
+        const element = walker.nextNode();
+        if (!element) { work.pop(); continue; }
+        scanned++;
+        if (walker.root !== document && element.matches(`${modalSelector}, ${controlSelector}`) && visible(element)) return true;
+        const root = element.shadowRoot;
+        if (root && seen.size < 64 && !seen.has(root)) {
+          seen.add(root);
+          work.push(document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT));
+        }
+      }
+      return false;
+    };
+    const shadowOmitted = hasShadowControls();
+    if (shadowOmitted) add('(open shadow DOM controls are not yet targetable)');
     const scopes = [
-      ...document.querySelectorAll('[role="dialog"], dialog[open], [aria-modal="true"]'),
+      ...modals,
       ...document.querySelectorAll('main, [role="main"]'),
       document.body || document.documentElement,
     ];
@@ -192,19 +234,29 @@ export function pageCommand(request) {
       const parent = node.parentElement;
       if (!parent || parent.closest(excluded) || !visible(parent) || isPrivate(parent)) continue;
       const text = clean(node.textContent);
-      if (!text || privateWords.test(text)) continue;
+      if (!text || hasPrivateWord(text)) continue;
       add(redact(text).slice(0, Math.min(500, 7800 - length - 1)), 7800);
     }
     add('\nVisible controls (CSS selectors; no field values):');
     let omitted = 0;
-    const controls = scope => scope.querySelectorAll('a, button, input, textarea, select, [role="button"]');
+    const controls = scope => scope.querySelectorAll(controlSelector);
+    const available = new Set();
+    const filtered = new Set();
     for (const element of prioritized(controls)) {
-      if (!visible(element) || !safeControl(element) || element.matches('input[type="password"], input[type="file"], input[type="hidden"]')) continue;
+      if (!visible(element) || !safeControl(element) || element.matches('input[type="password"], input[type="file"], input[type="hidden"]')) {
+        filtered.add(element);
+        continue;
+      }
+      available.add(element);
       const selector = selectorFor(element);
       if (!selector || selector.length > 1000) continue;
       const text = `${element.localName}${element instanceof HTMLInputElement ? ':' + element.type : ''} | ${redact(label(element)) || '(unlabelled)'} | selector: ${selector}`;
       // Keep selectors whole and reserve space to report every budget omission.
-      if (!add(text, limit - 40)) omitted++;
+      if (!add(text, limit - 100)) omitted++;
+    }
+    if (modals.some(modal => visible(modal) && [...controls(modal)].some(element => filtered.has(element)) &&
+        ![...controls(modal)].some(element => available.has(element)))) {
+      add('(modal contains omitted private/hidden controls)');
     }
     if (omitted) add(`... (${omitted} more controls omitted)`);
     return { text: lines.join('\n').slice(0, limit) };
