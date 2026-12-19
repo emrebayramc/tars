@@ -35,6 +35,7 @@ export class ChatClient {
     this.view.busy(false);
     this.view.progress('');
     this.view.state({ history: [] });
+    this.view.sessions([]);
   }
 
   async load() {
@@ -49,6 +50,7 @@ export class ChatClient {
     this.discoveredBase = value ? backendURL(value) : '';
     if (this.manualOverride || this.busy || this.base === this.discoveredBase) return false;
     this.base = this.discoveredBase;
+    this.view.sessions([]);
     this.view.backend(this.base);
     this.blank();
     return true;
@@ -56,6 +58,7 @@ export class ChatClient {
 
   blank() {
     if (this.busy) throw new Error('Wait for the current turn.');
+    this.epoch++;
     this.sessionId = '';
     this.workspace = '';
     this.view.state({ history: [] });
@@ -97,6 +100,7 @@ export class ChatClient {
     if (value) await chrome.storage.local.set({ [BACKEND_KEY]: base });
     else await chrome.storage.local.remove(BACKEND_KEY);
     this.manualOverride = Boolean(value);
+    if (this.base !== base) this.view.sessions([]);
     this.base = base;
     this.sessionId = '';
     this.workspace = '';
