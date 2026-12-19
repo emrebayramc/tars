@@ -57,7 +57,7 @@ export function pageCommand(request) {
       const tag = node.localName;
       if (!/^[a-z][a-z0-9-]*$/.test(tag)) return '';
       const id = node.id;
-      if (/^[A-Za-z_][A-Za-z0-9_-]{0,80}$/.test(id) && !privateWords.test(id) &&
+      if (/^[A-Za-z_][A-Za-z0-9_-]{0,80}$/.test(id) && !privateWords.test(id) && redact(id) === id &&
           document.querySelectorAll('#' + CSS.escape(id)).length === 1) {
         parts.unshift('#' + CSS.escape(id));
         break;
