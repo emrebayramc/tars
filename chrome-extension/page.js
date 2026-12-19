@@ -33,23 +33,28 @@ export function pageCommand(request) {
     return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth;
   };
   const attributes = element => ['id', 'name', 'type', 'autocomplete', 'aria-label', 'placeholder', 'class', 'data-private', 'data-sensitive'].map(key => element.getAttribute(key) || '').join(' ');
-  const isPrivate = element => {
+  // Report only the first blocking rule, never the metadata that matched it.
+  const privateReason = element => {
     for (let parent = element; parent; parent = parentOf(parent)) {
       const metadata = ['id', 'name', 'type', 'autocomplete', 'aria-label', 'placeholder']
         .map(key => parent.getAttribute(key) || '').join(' ');
-      if (parent.hasAttribute('data-private') || parent.hasAttribute('data-sensitive') ||
-          hasPrivateWord(metadata) || hasPrivateWord(parent.getAttribute('class'), privateClassWords)) return true;
+      if (parent.hasAttribute('data-private') || parent.hasAttribute('data-sensitive')) return 'data-attr';
+      if (hasPrivateWord(metadata)) return parent === element ? 'own-meta' : 'ancestor-meta';
+      if (hasPrivateWord(parent.getAttribute('class'), privateClassWords)) {
+        return parent === element ? 'own-class' : 'ancestor-class';
+      }
     }
     if (element.matches('input, textarea, select, [contenteditable]') &&
-        hasPrivateWord(element.getAttribute('class'))) return true;
-    if (element.matches('input[type="password"], input[type="file"], input[type="hidden"]')) return true;
+        hasPrivateWord(element.getAttribute('class'))) return 'own-class';
+    if (element.matches('input[type="password"], input[type="file"], input[type="hidden"]')) return 'input-type';
     if (element.matches('input, textarea, select, [contenteditable]')) {
       const autocomplete = (element.getAttribute('autocomplete') || '').toLowerCase();
-      if (autocomplete && !['on', 'off'].includes(autocomplete)) return true;
-      if (element.labels && [...element.labels].some(item => hasPrivateWord(item.textContent))) return true;
+      if (autocomplete && !['on', 'off'].includes(autocomplete)) return 'autocomplete';
+      if (element.labels && [...element.labels].some(item => hasPrivateWord(item.textContent))) return 'label';
     }
-    return false;
+    return null;
   };
+  const isPrivate = element => privateReason(element) !== null;
   const safeText = element => {
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
     let text = '';
@@ -240,24 +245,32 @@ export function pageCommand(request) {
     add('\nVisible controls (CSS selectors; no field values):');
     let omitted = 0;
     const controls = scope => scope.querySelectorAll(controlSelector);
-    const available = new Set();
-    const filtered = new Set();
+    const filtered = new Map();
     for (const element of prioritized(controls)) {
-      if (!visible(element) || !safeControl(element) || element.matches('input[type="password"], input[type="file"], input[type="hidden"]')) {
-        filtered.add(element);
+      const reason = !visible(element) ? 'hidden' :
+        privateReason(element) || (hasPrivateWord(label(element)) ? 'label' : null);
+      if (reason || element.matches('input[type="password"], input[type="file"], input[type="hidden"]')) {
+        filtered.set(element, reason || 'input-type');
         continue;
       }
-      available.add(element);
       const selector = selectorFor(element);
       if (!selector || selector.length > 1000) continue;
       const text = `${element.localName}${element instanceof HTMLInputElement ? ':' + element.type : ''} | ${redact(label(element)) || '(unlabelled)'} | selector: ${selector}`;
-      // Keep selectors whole and reserve space to report every budget omission.
-      if (!add(text, limit - 100)) omitted++;
+      // Keep selectors whole; reserve the full rule list and budget-omission footer.
+      if (!add(text, limit - 256)) omitted++;
     }
-    if (modals.some(modal => visible(modal) && [...controls(modal)].some(element => filtered.has(element)) &&
-        ![...controls(modal)].some(element => available.has(element)))) {
-      add('(modal contains omitted private/hidden controls)');
+    const modalReasons = new Set();
+    for (const modal of modals) {
+      if (!visible(modal)) continue;
+      const elements = [...controls(modal)];
+      if (elements.length && elements.every(element => filtered.has(element))) {
+        for (const element of elements) modalReasons.add(filtered.get(element));
+      }
     }
+    // Explicit output allowlist: no DOM-derived text or matched keywords.
+    const reasons = ['data-attr', 'ancestor-meta', 'own-meta', 'ancestor-class', 'own-class',
+      'input-type', 'autocomplete', 'label', 'hidden'].filter(reason => modalReasons.has(reason)).sort();
+    if (reasons.length) add(`(modal contains omitted private/hidden controls: ${reasons.join(', ')})`);
     if (omitted) add(`... (${omitted} more controls omitted)`);
     return { text: lines.join('\n').slice(0, limit) };
   }
