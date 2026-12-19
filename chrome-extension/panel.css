@@ -58,8 +58,9 @@ input { width: 100%; border: 1px solid var(--border); border-radius: 8px; backgr
 #login-view h1 { font-size: 30px; font-weight: 650; margin: 16px 0 28px; }
 #login-view .primary { min-width: 160px; padding: 11px 24px; }
 #login-wait { color: var(--muted); }
-#login-error { color: var(--muted); font-size: 11px; max-width: 100%; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#login-error { color: var(--text); font-size: 11px; max-width: 100%; text-align: center; white-space: normal; overflow-wrap: anywhere; line-height: 1.45; margin-top: 12px; }
 .text-button { background: transparent; border: 0; color: var(--muted); text-decoration: underline; }
+#login-copy-command { font-size: 11px; padding: 2px 6px; }
 #status { overflow-wrap: anywhere; }
 @media (max-width: 300px) { header { flex-wrap: wrap; } nav { margin-left: 0; } }
 @media (prefers-color-scheme: dark) { :root { --bg: #121817; --surface: #1b2421; --text: #edf3f1; --muted: #9aaca6; --border: #34433d; --accent: #35c4aa; } .primary { color: #10231e; } }
