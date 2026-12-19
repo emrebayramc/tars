@@ -15,6 +15,7 @@ from tars.agentic.objective.objective_state import (
     Revision,
     Text,
 )
+from tars.agentic.objective.objective_work_view import ObjectiveContractError
 from tars.agentic.primary.primary_turn_scope import (
     primary_instruction_text,
     primary_scope_for_state,
@@ -421,8 +422,16 @@ def prepare_constraint_selection(update, tree, source, state):
                 action.retirement_reason and action.retirement_reason.strip()
                 or current_quote_matches(state, action.retirement_quote, latest.source.turn_id)
             )):
-        raise ObjectiveRuntimeError(
+        known_ids = {record["id"] for record in existing}
+        raise ObjectiveContractError(
             "invalid_operation", "retirement needs known restriction IDs and a correction reason",
+            issue="invalid_constraint_retirement", known_restriction_ids=sorted(known_ids),
+            received_restriction_ids=action.retired_constraint_ids,
+            unknown_restriction_ids=sorted(retiring - known_ids),
+            duplicate_restriction_ids=sorted({
+                cid for cid in retiring if action.retired_constraint_ids.count(cid) > 1
+            }),
+            required_fields=["retired_constraint_ids", "retirement_reason or retirement_quote"],
         )
     if action.retirement_quote is not None and not current_quote_matches(
         state, action.retirement_quote, latest.source.turn_id,

@@ -13,6 +13,7 @@ def next_tool_input(
 ):
     from tars.agentic.pull_requests.pr_review_profile import resume_review_after_fix
 
+    turn_scratch(state).pop("_terminal_contract_repair_input", None)
     resume_review_after_fix(state)
     candidate = None
     reason = None

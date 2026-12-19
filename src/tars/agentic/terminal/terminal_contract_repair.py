@@ -25,6 +25,7 @@ def terminal_contract_repair_input(content, state, error, emit):
         "settled_root_work", "unscoped_no_next_action", "missing_root_completion",
         *_CHOICE_ISSUES, "missing_action_basis", "required_follow_up",
         "unfinished_authorized_work", "answer_scope_work", "invalid_terminal_fields",
+        "root_revision_requires_reconciliation", "invalid_constraint_retirement",
     }
     if not invalid_reference and not bad_citation and not bad_decision:
         return None
@@ -83,12 +84,6 @@ def terminal_contract_repair_input(content, state, error, emit):
 
     release_terminal_steering(state)
     source = scratch.pop("_terminal_response_source", None) or {}
-    from tars.agentic.context.iteration_input import _build_iteration_input
-    from tars.agentic.context.response_chaining import (
-        ChainResetReason,
-        reset_response_chain_candidate,
-        response_chaining_mode,
-    )
     from tars.agentic.turn.turn_outcome import record_execution_event
 
     record_execution_event(
@@ -99,11 +94,6 @@ def terminal_contract_repair_input(content, state, error, emit):
     emit({"type": "progress", "text": "Correcting the terminal decision..." + (
         " " + json.dumps(field_errors, ensure_ascii=False) if field_errors else ""
     )})
-    reset_response_chain_candidate(
-        state, reason=ChainResetReason.PRIMARY_PROGRESS, mode=response_chaining_mode(),
-    )
-    scratch["_response_chaining_next_input"] = "full_replay"
-    current = str(state.get("_current_user_text") or state.get("user_text") or "")
     repair_context = answer
     if issue == "missing_review_snapshot":
         expected = error.details.get("expected_head")
@@ -208,13 +198,34 @@ def terminal_contract_repair_input(content, state, error, emit):
             "all remaining work is gated. Offer the concrete unblocking action when useful; "
             "never weaken the success criteria or invent missing evidence."
         )
+    elif issue == "root_revision_requires_reconciliation":
+        repair_context = content
+        correction = (
+            f"Root revision rejected: {json.dumps(error.details, ensure_ascii=False)}. "
+            "Do not revise a root through work_selection or change its criteria to make evidence fit. "
+            "Only an unchanged current-turn root may bind final-answer evidence. Withdraw unsupported "
+            "completions; preserve the root and narrow the delivery assessment if needed. "
+            "Actual goal changes require reconcile_root from the planning pack with a correction reason "
+            "or direct user source_quote, not a terminal metadata edit."
+        )
+    elif issue == "invalid_constraint_retirement":
+        repair_context = content
+        correction = (
+            f"Restriction retirement rejected: {json.dumps(error.details, ensure_ascii=False)}. "
+            "Use each exact known restriction ID at most once in retired_constraint_ids, with a nonempty "
+            "retirement_reason explaining the correction or a matching current-user retirement_quote. "
+            "Do not guess IDs or retire still-applicable restrictions. Omit the retirement if unsupported."
+        )
     elif issue == "missing_root_completion":
         repair_context = content
         correction = (
             f"You assessed root {error.details['root_id']} as delivered. Include "
             f"expected_revision={error.details['revision']} in work_selection and complete its "
             f"criteria {error.details['criteria']} using existing observations, completing finished "
-            "children first. If a required part could not run or complete, set "
+            "children first. Read-only reviews also need this receipt; null node_id completes only the "
+            "active child, not the root. Use evidence_kind=answer with source_call_ids=[] only when the "
+            "final answer itself delivers that criterion on a current-turn root; never substitute it for "
+            "workspace or external work. If a required part could not run or complete, set "
             "delivery_assessment.status to in_progress or blocked instead of delivered."
         )
     elif issue == "required_follow_up":
@@ -323,20 +334,54 @@ def terminal_contract_repair_input(content, state, error, emit):
     )
     from tars.agentic.terminal.terminal_transport import TERMINAL_TOOL_NAME
 
-    call = next((
-        call for call in source.get("function_calls") or []
-        if call["name"] == TERMINAL_TOOL_NAME and call["call_id"] and call["arguments"] == content
-    ), None) if issue == "invalid_terminal_fields" else None
+    calls = source.get("function_calls") or []
+    call = calls[0] if len(calls) == 1 and (
+        calls[0]["name"] == TERMINAL_TOOL_NAME and calls[0]["call_id"]
+        and calls[0]["arguments"] == content
+    ) else None
+    return _repair_iteration_input(state, source, call, content, repair_context, instruction)
+
+
+def _repair_iteration_input(state, source, call, content, repair_context, instruction):
+    from tars.agentic.context.iteration_input import _build_iteration_input
+    from tars.agentic.context.response_chaining import (
+        record_response_chain_tool_outputs,
+        response_chain_candidate,
+    )
+    from tars.agentic.terminal.terminal_transport import TERMINAL_TOOL_NAME
+
+    scratch = turn_scratch(state)
+    chain = state.get("_response_chaining") or {}
+    same_response = (
+        source.get("turn_uid") == state.get("_current_turn_uid")
+        and source.get("response_id") == chain.get("candidate_response_id")
+        and chain.get("candidate_turn_id") == state.get("_current_turn_id")
+    )
     if call is not None:
-        # A rejected FinishTurn call gets its validation errors as its own result.
-        return _build_iteration_input(state, current) + [{
+        output = {"type": "function_call_output", "call_id": call["call_id"], "output": instruction}
+        replay = [{
             "type": "function_call", "call_id": call["call_id"],
             "name": TERMINAL_TOOL_NAME, "arguments": content,
-        }, {
-            "type": "function_call_output", "call_id": call["call_id"], "output": instruction,
-        }]
-    return _build_iteration_input(state, current) + [{
-        "role": "assistant", "content": repair_context,
-    }, {
-        "role": "developer", "content": instruction,
-    }]
+        }, output]
+        incremental = [output]
+        if same_response and call["call_id"] in chain.get("required_tool_call_ids", []):
+            # This is a rejection receipt, not evidence of an accepted completion.
+            record_response_chain_tool_outputs(state, tool_call_ids=[call["call_id"]])
+        else:
+            same_response = False
+    else:
+        incremental = [{"role": "developer", "content": instruction}]
+        replay = [{"role": "assistant", "content": repair_context}, *incremental]
+    # Local retries must retain the rejected controls and correction even if the
+    # provider expires, changes model, or requires a pressure-driven replay.
+    scratch["_terminal_contract_repair_input"] = replay
+    candidate, _ = response_chain_candidate(
+        state, current_turn_id=state.get("_current_turn_id"),
+        current_model=state.get("_agentic_model"),
+    ) if same_response else (None, None)
+    if candidate:
+        scratch["_response_chaining_next_input"] = "tool_outputs"
+        return incremental
+    scratch["_response_chaining_next_input"] = "full_replay"
+    current = str(state.get("_current_user_text") or state.get("user_text") or "")
+    return _build_iteration_input(state, current)

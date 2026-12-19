@@ -29,8 +29,8 @@ def core_planning_tools(tools, *, settled_root=False):
         ]
         tool["description"] = (
             f"Maintain the current plan at the projected revision. {selected_work}"
-            "Refine the placeholder "
-            "with revise_node, add concrete steps with create_node, and select work with "
+            "Refine the placeholder child "
+            "with revise_node (not the root), add concrete steps with create_node, and select work with "
             "change_focus. Combine related changes in one call, separately from execution. "
             "complete_node cites original tool-result source_call_ids by criterion; "
             "terminal work_selection can commit the same completion without another call. "
@@ -74,7 +74,7 @@ def planning_tools(tools, *, primary):
             tool["description"] = (
                 "Repair the delivery plan at the projected revision. You interpret user "
                 "intent: reconcile_root and retire_node accept a correction reason; "
-                "revise_node refines unfinished work. Combine set_user_constraints, "
+                "revise_node refines unfinished children, not roots. Combine set_user_constraints, "
                 "goal changes, retirement and replacement focus in one atomic update. "
                 "Actions run in order: select work before declaring its local limits; "
                 "retire obsolete children before completing their parent. "
