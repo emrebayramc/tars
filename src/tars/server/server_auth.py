@@ -29,6 +29,9 @@ def auth_middleware_class(auth_cfg):
 
     class AuthMiddleware(BaseHTTPMiddleware):
         async def dispatch(self, request, call_next):
+            if request.url.path in {"/connect", "/connect/approve"}:
+                # These routes enforce stricter local/nonce/origin admission and HTML headers.
+                return await call_next(request)
             origin = request.headers.get("origin")
             installed_extension = origin is not None and origin in installed_extension_origins()
             # Protect local unauthenticated servers and installed extension requests

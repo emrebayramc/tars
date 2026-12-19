@@ -25,12 +25,13 @@ def user_home() -> Path:
     return Path(pwd.getpwuid(os.getuid()).pw_dir)
 
 
-def open_directory(parent: int, name: str, mode: int, exact: bool) -> int:
-    try:
-        os.mkdir(name, mode, dir_fd=parent)
-    except FileExistsError:
-        # Existing directories are inspected, never chmodded or replaced.
-        pass
+def open_directory(parent: int, name: str, mode: int, exact: bool, *, create: bool = True) -> int:
+    if create:
+        try:
+            os.mkdir(name, mode, dir_fd=parent)
+        except FileExistsError:
+            # Existing directories are inspected, never chmodded or replaced.
+            pass
     fd = os.open(name, _DIRECTORY_FLAGS, dir_fd=parent)
     info = os.fstat(fd)
     permissions = stat.S_IMODE(info.st_mode)
@@ -41,15 +42,15 @@ def open_directory(parent: int, name: str, mode: int, exact: bool) -> int:
 
 
 @contextmanager
-def private_directory() -> Iterator[tuple[Path, int]]:
+def private_directory(*, create: bool = True) -> Iterator[tuple[Path, int]]:
     home = user_home()
     with_fd = os.open(home, _DIRECTORY_FLAGS)
     parent = root = None
     try:
         if os.fstat(with_fd).st_uid != os.getuid():
             raise NativeError("Local home ownership is unsafe.")
-        parent = open_directory(with_fd, ".tars", 0o700, False)
-        root = open_directory(parent, "chrome-native", 0o700, True)
+        parent = open_directory(with_fd, ".tars", 0o700, False, create=create)
+        root = open_directory(parent, "chrome-native", 0o700, True, create=create)
         yield home / ".tars" / "chrome-native", root
     finally:
         if root is not None:

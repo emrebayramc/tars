@@ -1,4 +1,4 @@
-# Mini-TARS for Chrome 0.5.0
+# TARS for Chrome 0.6.0
 
 A minimal chat side panel for the local TARS backend, with resilient, worker-owned
 browser automation. No remote debugging, credential access or arbitrary scripts.
@@ -13,7 +13,8 @@ python -B -m tars.chrome_native.install --extension-dir /absolute/path/to/tars/c
 ```
 
 Use the Python environment with TARS installed. Load that exact resolved folder:
-moving an unkeyed unpacked folder changes its ID. For a store/keyed extension use
+moving an unkeyed unpacked folder changes its ID. For a zip, choose the exact
+nested folder containing `manifest.json` in both Chrome and the installer. For a store/keyed extension use
 `--extension-id <actual-public-extension-id>` instead. Installation is per-user,
 without `sudo`; retain the installing interpreter and source checkout.
 See [native host setup](../src/tars/chrome_native/README.md).
@@ -27,10 +28,22 @@ backend; Desktop requires a local Mac extension host. Do not enable on shared se
 
 ## Chat
 
-The panel provides recent-session history, New chat, model selection, streaming
-responses and Stop. Menu settings store the backend URL, default
-`http://127.0.0.1:8787`; only `http://127.0.0.1:<port>` (1–65535) is accepted.
-The backend must already be running. No backend discovery or startup occurs.
+The logged-out panel shows only the TARS mark and **Log in**. Click it to grant
+HTTPS permission and open a normal browser tab, then click **Authorize** there.
+The tab has no JavaScript. Approval is single-use and expires after two minutes;
+Cancel returns to Log in. No Mac dialog or manual port configuration is needed.
+
+The running single-user loopback Mac backend publishes its actual listener URL
+in private `backend.json` after native-host installation; restart the existing
+backend after installing. Discovery does not start a backend or scan ports.
+Chrome accepts only `http://127.0.0.1:<port>` (1–65535); an IPv6-only listener is
+not covered by its host permissions. Use the existing backend's IPv4 loopback binding.
+
+Chat always opens blank; History alone fetches the recent-session list and a
+clicked session. New chat is blank too. The server chooses its default model
+unless you explicitly choose one in Settings → Advanced. That drawer also holds
+the optional backend URL override (blank restores discovery), panel-only API key,
+Auto-run control and manual pairing. Log out removes consent and pending logins.
 
 On macOS, `server_auth.py` admits exactly the installed extension origins from
 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.tars.chrome.json`.
@@ -43,9 +56,9 @@ Native browser consent is not API authentication.
 
 ## Connect, Auto and Ask
 
-Click **Connect to TARS on this Mac**. That click requests optional `https://*/*`
-permission directly, then the native dialog shows your extension ID and
-**All HTTPS websites (default port 443, no credentials)**. New Connect defaults
+Click **Log in**. That click requests optional `https://*/*` permission directly,
+then the browser consent page shows **All HTTPS websites**, the Auto-run choice
+and the sensitive-field restriction. New login defaults
 to **Auto**: clicks, typing, Enter, navigation and managed tab selection do not
 need repeated panel popups. **Ask** shows a compact Allow once / Decline card,
 with a 25-second deadline; without an open panel, it declines on timeout.
@@ -83,7 +96,7 @@ not network traffic; blocked handles expose no URL, title or contents.
 Chrome stores only `{deviceId, scope:'all-https', autoActions, consent:true, enabled}`
 in trusted-context local storage, plus chat backend settings. Codes, tokens, tab
 IDs and handles stay ephemeral. Old per-site and old fill-consent device records
-are strictly recognized and retired; Connect again for 0.5.0. Native v1/v2 grants
+are strictly recognized and retired; Log in again for 0.6.0. Native v1/v2 grants
 never cover v3 consent and require fresh confirmation. The v3 host grant is
 `{"version":3,"scope":"all-https","autoActions":true}` (or `false`), stored under
 `~/.tars/chrome-native/grant-<sha256(extensionId + NUL + deviceId)>.json` (`0600`).
@@ -93,7 +106,9 @@ The local OS user is the trust boundary, not malicious same-user software.
 
 The worker uses bounded `sendNativeMessage('com.tars.chrome', request)` calls:
 
-- `{action:'connect', deviceId, scope:'all-https', autoActions}` confirms enrollment.
+- `{action:'status', deviceId, scope:'all-https', autoActions}` returns `{ok:true, authorized, backendUrl}`.
+- `{action:'login', deviceId, scope:'all-https', autoActions}` returns `{ok:true, loginUrl, backendUrl}`.
+- `{action:'connect', deviceId, scope:'all-https', autoActions}` keeps native consent as an Advanced fallback.
 - `{action:'poll', deviceId, scope:'all-https', autoActions}` returns `{ok:true, pairingCode?}`.
 - `{action:'forget', deviceId}` removes consent.
 

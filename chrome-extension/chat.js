@@ -1,4 +1,3 @@
-const DEFAULT_BACKEND = 'http://127.0.0.1:8787';
 const BACKEND_KEY = 'miniTarsBackendUrl';
 
 export function backendURL(value) {
@@ -13,7 +12,9 @@ export function backendURL(value) {
 export class ChatClient {
   constructor(view) {
     this.view = view;
-    this.base = DEFAULT_BACKEND;
+    this.base = '';
+    this.manualOverride = false;
+    this.discoveredBase = '';
     this.apiKey = ''; // Panel memory only; never persisted or sent to the worker.
     this.sessionId = '';
     this.workspace = '';
@@ -23,12 +24,30 @@ export class ChatClient {
 
   async load() {
     const saved = await chrome.storage.local.get(BACKEND_KEY);
-    this.base = backendURL(saved[BACKEND_KEY] || DEFAULT_BACKEND);
+    this.manualOverride = Boolean(saved[BACKEND_KEY]);
+    this.base = this.manualOverride ? backendURL(saved[BACKEND_KEY]) : this.discoveredBase;
     this.view.backend(this.base);
-    await this.refresh();
+    this.blank();
+  }
+
+  discover(value) {
+    this.discoveredBase = value ? backendURL(value) : '';
+    if (this.manualOverride || this.busy || this.base === this.discoveredBase) return false;
+    this.base = this.discoveredBase;
+    this.view.backend(this.base);
+    this.blank();
+    return true;
+  }
+
+  blank() {
+    if (this.busy) throw new Error('Wait for the current turn.');
+    this.sessionId = '';
+    this.workspace = '';
+    this.view.state({ history: [] });
   }
 
   async request(path, options = {}) {
+    if (!this.base) throw new Error('No running local TARS backend found. Start tars serve first.');
     const headers = new Headers(options.headers);
     if (this.apiKey) headers.set('Authorization', `Bearer ${this.apiKey}`);
     const response = await fetch(this.base + path, {
@@ -55,12 +74,15 @@ export class ChatClient {
 
   async saveBackend(value) {
     if (this.busy) throw new Error('Wait for this turn before changing backend.');
-    const base = backendURL(value);
-    await chrome.storage.local.set({ [BACKEND_KEY]: base });
+    const base = value ? backendURL(value) : this.discoveredBase;
+    if (value) await chrome.storage.local.set({ [BACKEND_KEY]: base });
+    else await chrome.storage.local.remove(BACKEND_KEY);
+    this.manualOverride = Boolean(value);
     this.base = base;
     this.sessionId = '';
     this.workspace = '';
     this.view.backend(base);
+    this.blank();
     await this.refresh();
   }
 
@@ -79,7 +101,7 @@ export class ChatClient {
       await this.checkHealth();
       this.view.online(true);
       this.view.models(await this.listModels());
-      await this.loadState();
+      // Opening or logging in must never fetch the backend's last active session.
     } catch (error) {
       this.view.online(false);
       throw error;
@@ -87,13 +109,19 @@ export class ChatClient {
   }
 
   async loadState() {
+    if (!this.sessionId) return;
     const query = new URLSearchParams();
-    if (this.sessionId) query.set('session_id', this.sessionId);
+    query.set('session_id', this.sessionId);
     if (this.workspace) query.set('workspace_dir', this.workspace);
     const state = await this.json(`/api/state?${query}`);
     this.sessionId = state.session_id;
     this.workspace = state.working_dir || '';
     this.view.state(state);
+  }
+
+  async listHistory() {
+    const state = await this.json('/api/state');
+    this.view.sessions(state.sessions || []);
   }
 
   async select(sessionId, workspace) {
@@ -109,6 +137,7 @@ export class ChatClient {
 
   async newSession(model) {
     if (this.busy) throw new Error('Wait for the current turn.');
+    if (!model) { this.blank(); return; }
     const result = await this.json('/api/sessions/new', { workspace_dir: this.workspace, model });
     if (result.ok !== true || result.model !== model || !result.session_id) {
       throw new Error('Backend did not confirm the new model session. No turn was sent.');

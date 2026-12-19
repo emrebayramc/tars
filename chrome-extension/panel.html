@@ -3,45 +3,62 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mini-TARS</title>
+  <title>TARS</title>
   <link rel="stylesheet" href="panel.css">
   <script type="module" src="panel.js"></script>
 </head>
 <body>
-  <header>
-    <img class="mark" src="icons/tars-32.png" alt=""><strong>TARS</strong><span id="badge" class="badge">OFF</span>
-    <nav aria-label="Chat">
-      <button id="history-open" type="button" title="History" aria-label="History">◷</button>
-      <button id="new" type="button" title="New chat" aria-label="New chat">＋</button>
-      <button id="menu-open" type="button" title="Menu" aria-label="Menu">⋯</button>
-    </nav>
-  </header>
-  <main id="conversation">
-    <section id="empty"><h1>mini TARS</h1><button id="connect" class="primary" type="button" disabled>Connect to TARS on this Mac</button></section>
-    <div id="messages" role="log" aria-label="Conversation"></div>
-    <p id="progress" role="status" aria-live="polite"></p>
-  </main>
-  <section id="approval" aria-labelledby="approval-title" hidden>
-    <div class="row"><strong id="approval-title">Allow this action?</strong><span id="countdown">25s</span></div>
-    <dl id="details"></dl>
-    <div class="row"><button id="decline" type="button">Decline</button><button id="allow" class="primary" type="button">Allow once</button></div>
+  <section id="login-view">
+    <img class="login-mark" src="icons/tars-128.png" alt="">
+    <h1>TARS</h1>
+    <button id="connect" class="primary" type="button" disabled>Log in</button>
+    <p id="login-wait" hidden>Waiting for browser…</p>
+    <button id="login-cancel" class="text-button" type="button" hidden>Cancel</button>
+    <p id="login-error" role="status" hidden></p>
   </section>
-  <form id="composer">
-    <label class="sr-only" for="message">Message TARS</label>
-    <textarea id="message" rows="1" placeholder="How can I help you today?"></textarea>
-    <div class="row"><div class="choices"><button id="mode" class="mode-pill" type="button" aria-pressed="true" title="Switch Auto / Ask">Auto</button><label class="sr-only" for="model">Model</label><select id="model"><option value="">Model</option></select></div><button id="send" class="primary" type="submit" title="Send message" aria-label="Send message" disabled>↑</button></div>
-  </form>
-  <footer id="status" role="status" aria-live="polite">Connecting to extension…</footer>
-  <aside id="history-drawer" class="drawer" aria-labelledby="history-title" hidden>
-    <div class="row"><h2 id="history-title">History</h2><button type="button" data-close="history-drawer" aria-label="Close history" title="Close history">×</button></div>
-    <button id="history-refresh" type="button">Refresh history</button><div id="sessions"></div>
-  </aside>
-  <aside id="menu-drawer" class="drawer" aria-labelledby="menu-title" hidden>
-    <div class="row"><h2 id="menu-title">Settings</h2><button type="button" data-close="menu-drawer" aria-label="Close settings" title="Close settings">×</button></div>
-    <section><h3>Chrome connection</h3><p id="site">No device connected</p><div class="controls"><button id="menu-connect" type="button">Connect</button><button id="resume" type="button" disabled>Resume</button><button id="stop" type="button" disabled>Stop</button><button id="forget" type="button" disabled>Forget</button></div><label class="toggle"><input id="menu-mode" type="checkbox" checked>Auto-run actions</label></section>
-    <section><h3>Backend <span id="online" class="badge">Offline</span></h3><form id="backend-form"><label for="backend">Backend URL</label><input id="backend" type="text" spellcheck="false" value="http://127.0.0.1:8787" required><label for="api-key">API key (optional, this panel only)</label><input id="api-key" type="password" autocomplete="off" spellcheck="false"><button type="submit">Save</button></form><button id="refresh" type="button">Reconnect backend</button></section>
-    <details><summary>Manual single-tab pairing</summary><form id="pair-form" autocomplete="off"><label for="pairing">Private pairing code</label><input id="pairing" type="password" autocomplete="off" required><button id="share" type="submit" disabled>Share this tab</button></form></details>
-    <p class="privacy">Page text and chat go to TARS/model providers; avoid secrets.</p>
-  </aside>
+  <div id="chat-view" hidden>
+    <header>
+      <img class="mark" src="icons/tars-32.png" alt=""><strong>TARS</strong><span id="badge" class="badge" title="Browser connection">OFF</span>
+      <nav aria-label="Chat">
+        <button id="history-open" type="button" title="History" aria-label="History">◷</button>
+        <button id="new" type="button" title="New chat" aria-label="New chat">＋</button>
+        <button id="menu-open" type="button" title="Settings" aria-label="Settings">⋯</button>
+      </nav>
+    </header>
+    <main id="conversation">
+      <section id="empty"><h1>How can I help you today?</h1></section>
+      <div id="messages" role="log" aria-label="Conversation"></div>
+      <p id="progress" role="status" aria-live="polite"></p>
+    </main>
+    <section id="approval" aria-labelledby="approval-title" hidden>
+      <div class="row"><strong id="approval-title">Allow this action?</strong><span id="countdown">25s</span></div>
+      <dl id="details"></dl>
+      <div class="row"><button id="decline" type="button">Decline</button><button id="allow" class="primary" type="button">Allow once</button></div>
+    </section>
+    <form id="composer">
+      <label class="sr-only" for="message">Message TARS</label>
+      <textarea id="message" rows="1" placeholder="How can I help you today?"></textarea>
+      <div class="row"><button id="mode" class="mode-pill" type="button" aria-pressed="true" title="Switch Auto / Ask">Auto</button><button id="send" class="primary" type="submit" title="Send message" aria-label="Send message" disabled>↑</button></div>
+    </form>
+    <aside id="history-drawer" class="drawer" aria-labelledby="history-title" hidden>
+      <div class="row"><h2 id="history-title">History</h2><button type="button" data-close="history-drawer" aria-label="Close history">×</button></div>
+      <button id="history-refresh" type="button">Refresh history</button><div id="sessions"></div>
+    </aside>
+    <aside id="menu-drawer" class="drawer" aria-labelledby="menu-title" hidden>
+      <div class="row"><h2 id="menu-title">Settings</h2><button type="button" data-close="menu-drawer" aria-label="Close settings">×</button></div>
+      <p id="site"></p>
+      <details><summary>Advanced</summary>
+        <button id="forget" type="button">Log out</button>
+        <label for="model">Model (optional)</label><select id="model"><option value="">Backend default</option></select>
+        <form id="backend-form"><label for="backend">Backend URL override (blank = automatic)</label><input id="backend" type="text" spellcheck="false" placeholder="Automatic discovery"><label for="api-key">API key (optional, this panel only)</label><input id="api-key" type="password" autocomplete="off" spellcheck="false"><button type="submit">Save</button></form>
+        <span id="online" class="badge">Offline</span><button id="refresh" type="button">Reconnect backend</button>
+        <label class="toggle"><input id="menu-mode" type="checkbox" checked>Auto-run actions</label>
+        <div class="controls"><button id="resume" type="button" disabled>Resume</button><button id="stop" type="button" disabled>Stop browser actions</button></div>
+        <details><summary>Manual pairing</summary><button id="menu-connect" type="button">Native consent fallback</button><form id="pair-form" autocomplete="off"><label for="pairing">Private single-tab pairing code</label><input id="pairing" type="password" autocomplete="off" required><button id="share" type="submit" disabled>Share this tab</button></form></details>
+      </details>
+      <p id="status" role="status" aria-live="polite"></p>
+      <p class="privacy">Page text and chat go to TARS/model providers; avoid secrets.</p>
+    </aside>
+  </div>
 </body>
 </html>

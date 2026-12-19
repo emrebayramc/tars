@@ -1,6 +1,6 @@
 # Mini-TARS for Chrome Privacy Policy
 
-**Version:** 0.5.0  
+**Version:** 0.6.0  
 **Effective date:** December 18, 2026
 
 Mini-TARS connects Chrome to a local TARS backend or Desktop bridge without remote
@@ -10,10 +10,12 @@ Local browser connectivity does **not** mean all processing stays on your Mac.
 ## What you choose to share
 
 Each TARS session must explicitly request an authorized extension connection.
-Connect requests optional `https://*/*` permission directly on your click and asks
-the separately installed Mac host to confirm your extension ID, **All HTTPS
-websites (default port 443, no credentials)** and Auto-run choice. Cancel is the
-default in the native dialog. Only connect to sessions you started.
+**Log in** requests optional `https://*/*` permission directly on your click.
+The separately installed Mac host discovers the running local backend and opens
+an ordinary browser tab to confirm **All HTTPS websites**, Auto-run choice and
+sensitive-field restrictions. The pure-HTML form has no JavaScript; closing it
+without Authorize cancels. Approval is single-use with a two-minute deadline.
+The native dialog remains only an Advanced fallback. Only connect to sessions you started.
 
 Managed sessions start with zero tabs and control only tabs directly created by
 TARS in a normal non-incognito window. Existing tabs, popups and moved/replaced
@@ -73,6 +75,8 @@ also stops its connection.
 Chrome stores a random per-profile 64-character hexadecimal device ID,
 `scope:'all-https'`, `autoActions`, consent flag and enabled preference in trusted
 extension-context storage. It also stores the selected loopback backend URL.
+The panel opens a fresh blank chat; it requests previous sessions only when you
+open History. Optional model selection and backend URL overrides are in Advanced.
 An optional backend API key stays in this panel's memory, is sent only to the
 configured loopback backend, and must be re-entered after closing the panel.
 Codes, tokens, tab IDs and handles are not persisted. Chat history belongs to the
@@ -98,8 +102,14 @@ is not API-key authentication; key-protected backends still require their key.
 
 Installer `--enable` separately saves owner opt-in in `~/.tars/chrome-native/enabled-v1`.
 Removing it prevents future marker-based activation, not a running connection or
-explicit `TARS_CHROME_PAIRING_UI=native` override. The helper runs for one message;
-it does not start/discover backends, scan ports or perform browser actions. The
+explicit `TARS_CHROME_PAIRING_UI=native` override. The helper runs for one message.
+The trusted single-user loopback Mac backend publishes private `backend.json`
+with its listener URL and PID; the helper reads that record, never scans ports
+or starts a backend. Private login challenges contain only version, hashed grant
+filename, scope, Auto-run boolean and expiry, never a raw device ID. Nonces are
+not logged; metadata reads reject symlinks and unsafe ownership/permissions.
+Shutdown removes only that process's unchanged backend record. The helper does
+not perform browser actions. The
 trust boundary is your OS user, not malicious software running as that user.
 
 ## Data sent to TARS and providers

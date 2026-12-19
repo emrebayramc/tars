@@ -1,5 +1,6 @@
 import { MANAGED_SCOPE, ALL_HTTPS_PATTERNS } from './origins.js';
 import { parsePairing, isObject } from './protocol.js';
+import { backendURL } from './chat.js';
 
 const key = 'tarsDevice';
 const host = 'com.tars.chrome';
@@ -18,6 +19,13 @@ export class DeviceConnection {
     this.nativeCalls = Promise.resolve();
     this.pending = 0;
     this.forgetting = false;
+    this.authorized = false;
+    this.backendUrl = '';
+    this.loggingIn = false;
+    this.loginTimer = null;
+    this.loginDeadline = 0;
+    this.identity = Array.from(crypto.getRandomValues(new Uint8Array(32)),
+      byte => byte.toString(16).padStart(2, '0')).join('');
   }
 
   get busy() { return this.pending > 0; }
@@ -25,7 +33,7 @@ export class DeviceConnection {
   async load() {
     await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
     const stored = (await chrome.storage.local.get(key))[key];
-    let message = 'Connect once for Mini-TARS 0.5.0.';
+    let message = 'Log in to TARS.';
     if (stored !== undefined) {
       if (!isObject(stored) || typeof stored.deviceId !== 'string' || !/^[0-9a-f]{64}$/.test(stored.deviceId) ||
           stored.consent !== true || typeof stored.enabled !== 'boolean' ||
@@ -51,7 +59,7 @@ export class DeviceConnection {
         }
         // Per-site consent cannot be upgraded to all HTTPS access.
         await chrome.storage.local.remove(key);
-        message = 'Connect once for Mini-TARS 0.5.0.';
+        message = 'Log in to TARS.';
       } else {
         if (stored.scope !== MANAGED_SCOPE || Object.hasOwn(stored, 'origins') ||
             Object.keys(stored).some(name => !['deviceId', 'scope', 'allowFills', 'autoActions', 'consent', 'enabled'].includes(name))) {
@@ -70,6 +78,8 @@ export class DeviceConnection {
     }
     if (this.closed) return;
     this.render(message);
+    try { await this.statusCheck(); }
+    catch { this.authorized = false; this.render(); }
     this.schedule();
   }
 
@@ -85,7 +95,10 @@ export class DeviceConnection {
 
   invalidate() {
     clearTimeout(this.timer);
+    clearTimeout(this.loginTimer);
+    this.loggingIn = false;
     this.timer = null;
+    this.loginTimer = null;
     this.nextPollAt = 0;
     return ++this.epoch;
   }
@@ -117,8 +130,16 @@ export class DeviceConnection {
             throw new Error('Cannot reach the TARS Mac host. Install/enable com.tars.chrome, then Resume or Connect.');
         }
       }
+      const fields = request.action === 'status' ? ['ok', 'authorized', 'backendUrl'] :
+        request.action === 'login' ? ['ok', 'loginUrl', 'backendUrl'] : ['ok', 'pairingCode'];
+      if (isObject(response) && response.ok === false &&
+          response.error === 'No running local TARS backend found. Start tars serve first.') {
+        throw new Error(response.error);
+      }
       if (!isObject(response) || response.ok !== true ||
-          Object.keys(response).some(name => !['ok', 'pairingCode'].includes(name)) ||
+          Object.keys(response).some(name => !fields.includes(name)) ||
+          (request.action === 'status' && (typeof response.authorized !== 'boolean' || typeof response.backendUrl !== 'string')) ||
+          (request.action === 'login' && (typeof response.loginUrl !== 'string' || typeof response.backendUrl !== 'string')) ||
           (Object.hasOwn(response, 'pairingCode') &&
             (request.action !== 'poll' || typeof response.pairingCode !== 'string'))) {
         // Never surface raw host responses: they may contain private pairing data.
@@ -128,6 +149,76 @@ export class DeviceConnection {
     });
     this.nativeCalls = call.then(() => {}, () => {});
     return call;
+  }
+
+  async statusCheck(epoch = this.epoch) {
+    const response = await this.native({ action: 'status', deviceId: this.record?.deviceId || this.identity,
+      scope: MANAGED_SCOPE, autoActions: this.record?.autoActions ?? true }, epoch);
+    if (!this.current(epoch)) return false;
+    this.backendUrl = response.backendUrl ? backendURL(response.backendUrl) : '';
+    this.authorized = response.authorized;
+    if (!this.authorized && this.record?.enabled) {
+      this.record.enabled = false;
+      await this.save();
+    }
+    if (this.record?.enabled) {
+      try { await this.permissions(); }
+      catch { this.record.enabled = false; await this.save(); }
+    }
+    this.render();
+    return this.authorized;
+  }
+
+  async startBrowserLogin(autoActions = true) {
+    if (typeof autoActions !== 'boolean' || this.busy || this.closed || this.loggingIn) {
+      throw new Error('Login is already in progress or unavailable.');
+    }
+    const epoch = this.invalidate();
+    this.pending++;
+    try {
+      await this.permissions();
+      if (!this.current(epoch)) throw new Error('Login cancelled.');
+      this.record = { deviceId: this.record?.deviceId || this.identity, scope: MANAGED_SCOPE,
+        autoActions, consent: true, enabled: false };
+      this.authorized = false;
+      await this.save();
+      const response = await this.native({ action: 'login', deviceId: this.record.deviceId,
+        scope: MANAGED_SCOPE, autoActions }, epoch);
+      if (!this.current(epoch)) throw new Error('Login cancelled.');
+      const base = backendURL(response.backendUrl);
+      const url = new URL(response.loginUrl);
+      const state = url.searchParams.get('state');
+      if (!/^[0-9a-f]{64}$/.test(state || '') || response.loginUrl !== `${base}/connect?state=${state}`) {
+        throw new Error('Invalid browser login address.');
+      }
+      this.backendUrl = base;
+      this.loggingIn = true;
+      this.loginDeadline = Date.now() + 120000;
+      this.loginTimer = setTimeout(() => { void this.pollLogin(epoch); }, 1500);
+      return response;
+    } finally { this.pending--; this.render(); }
+  }
+
+  async pollLogin(epoch) {
+    if (!this.current(epoch) || !this.loggingIn) return;
+    try {
+      if (Date.now() >= this.loginDeadline) { this.loggingIn = false; this.render(); return; }
+      if (await this.statusCheck(epoch)) {
+        if (!this.current(epoch)) return;
+        await this.permissions();
+        if (!this.current(epoch)) return;
+        this.record.enabled = true;
+        this.loggingIn = false;
+        await this.save();
+        if (!this.current(epoch)) return;
+        this.render();
+        await this.pollIfDue();
+        return;
+      }
+      if (this.current(epoch)) this.loginTimer = setTimeout(() => { void this.pollLogin(epoch); }, 1500);
+    } catch {
+      if (this.current(epoch)) { this.loggingIn = false; this.render(); }
+    }
   }
 
   async permissions() {
@@ -155,6 +246,7 @@ export class DeviceConnection {
       await this.native({ action: 'connect', deviceId, scope: MANAGED_SCOPE, autoActions }, epoch);
       if (!this.current(epoch)) return;
       this.record.enabled = true;
+      this.authorized = true;
       this.nextPollAt = 0;
       await this.save();
       if (this.current(epoch)) this.render('Device connected. Waiting for a TARS session…');
@@ -219,6 +311,7 @@ export class DeviceConnection {
     this.render('Checking saved HTTPS permissions…');
     try {
       await this.permissions();
+      if (!await this.statusCheck(epoch)) throw new Error('Log in again to authorize this device.');
       if (!this.current(epoch)) return;
       this.record.enabled = true;
       this.nextPollAt = 0;
@@ -240,6 +333,7 @@ export class DeviceConnection {
     const record = this.record;
     this.forgetting = true;
     this.record.enabled = false;
+    this.authorized = false;
     this.pending++;
     this.render('Stopping the current connection before forgetting device…');
     let stage = 'disconnect';

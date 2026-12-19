@@ -64,6 +64,17 @@ def _trusted_local_backend() -> bool:
         return False
 
 
+def local_backend_url() -> str:
+    """Expose only the trusted startup listener, including its actual port."""
+    if not _trusted_local_backend():
+        return ""
+    assert _binding is not None
+    address = _binding[1].getsockname()
+    host = address[0]
+    host = f"[{host}]" if ":" in host else host
+    return f"http://{host}:{address[1]}"
+
+
 def freeze_pairing_configuration() -> str:
     """Return the launch override captured before workspace configuration loads."""
     return _PROCESS_MODE

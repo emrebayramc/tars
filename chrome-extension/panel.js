@@ -11,6 +11,9 @@ let approval = null;
 let approvalTimer = null;
 let commentaryId = null;
 let commentaryNode = null;
+let loggedIn = false;
+let chatLoaded = false;
+let loginError = '';
 const pending = new Map();
 const port = chrome.runtime.connect({ name: 'tars-panel' });
 
@@ -44,7 +47,12 @@ function message(role, text) {
 function renderEmpty() {
   const empty = !$('messages').childElementCount;
   $('empty').hidden = !empty;
-  $('connect').hidden = snapshot?.device?.enabled === true;
+  $('connect').hidden = snapshot?.loggingIn === true;
+  $('login-wait').hidden = snapshot?.loggingIn !== true;
+  $('login-cancel').hidden = snapshot?.loggingIn !== true;
+  $('login-error').textContent = loginError;
+  $('login-error').title = loginError;
+  $('login-error').hidden = !loginError;
   $('menu-connect').disabled = !connected || !snapshot || snapshot.busy || snapshot.device?.enabled === true;
   $('connect').disabled = !connected || !snapshot || snapshot.busy;
 }
@@ -53,17 +61,20 @@ function renderComposer() {
   $('send').textContent = chat.busy ? '■' : '↑';
   $('send').title = chat.busy ? 'Stop turn' : 'Send message';
   $('send').setAttribute('aria-label', $('send').title);
-  $('send').disabled = chat.busy ? false : !online || !$('message').value.trim();
+  $('send').disabled = chat.busy ? false : !loggedIn || !online || !$('message').value.trim();
   $('new').disabled = chat.busy || !online;
   $('model').disabled = chat.busy || !online;
 }
 
 const chat = new ChatClient({
-  backend(value) { $('backend').value = value; },
+  backend(value) { $('backend').value = chat.manualOverride ? value : ''; $('backend').placeholder = value || 'Automatic discovery'; },
   online(value) { online = value; $('online').textContent = value ? 'Online' : 'Offline'; $('online').classList.toggle('on', value); renderComposer(); },
   models(models) {
     const selected = $('model').value;
-    $('model').replaceChildren();
+    const defaultOption = document.createElement('option');
+    defaultOption.value = '';
+    defaultOption.textContent = 'Backend default';
+    $('model').replaceChildren(defaultOption);
     for (const model of models) {
       const option = document.createElement('option');
       option.value = model;
@@ -79,17 +90,18 @@ const chat = new ChatClient({
     for (const entry of state.history || []) {
       if (entry.role === 'user' || entry.role === 'assistant') message(entry.role, entry.content);
     }
-    if (state.session_model) $('model').value = state.session_model;
+    renderEmpty();
+    if (state.turn_active) status('This session has a running turn. Refresh History before resubmitting.');
+  },
+  sessions(sessions) {
     $('sessions').replaceChildren();
-    for (const session of state.sessions || []) {
+    for (const session of sessions) {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = session.title || session.id;
       button.addEventListener('click', () => report(chat.select(session.id, session.working_dir).then(() => closeDrawer('history-drawer'))));
       $('sessions').append(button);
     }
-    renderEmpty();
-    if (state.turn_active) status('This session has a running turn. Refresh History before resubmitting.');
   },
   message,
   busy() { commentaryId = null; commentaryNode = null; renderComposer(); },
@@ -151,6 +163,22 @@ function renderApproval(next) {
 
 function renderSnapshot(state) {
   snapshot = state;
+  const wasLoggedIn = loggedIn;
+  loggedIn = state.device?.enabled === true && state.authorized === true;
+  $('login-view').hidden = loggedIn;
+  $('chat-view').hidden = !loggedIn;
+  if (!loggedIn) {
+    $('history-drawer').hidden = true;
+    $('menu-drawer').hidden = true;
+  }
+  if (chatLoaded) {
+    const changed = chat.discover(state.backendUrl || '');
+    if (loggedIn && (!wasLoggedIn || changed)) {
+      loginError = '';
+      if (!chat.busy) chat.blank();
+      report(chat.refresh());
+    }
+  }
   $('badge').textContent = state.badge || 'OFF';
   $('badge').classList.toggle('on', state.badge === 'ON');
   $('site').textContent = state.origin || (state.device ? 'Device saved on this Mac' : 'No device connected');
@@ -167,6 +195,7 @@ function renderSnapshot(state) {
   if (state.status) status(state.status);
   renderApproval(state.pendingApproval);
   renderEmpty();
+  renderComposer();
 }
 
 port.onMessage.addListener(response => {
@@ -193,19 +222,22 @@ port.onDisconnect.addListener(() => {
   status('Extension disconnected. Reopen this panel to sync.');
 });
 
-function connect() {
+function connect(type = 'device-login') {
+  loginError = '';
+  renderEmpty();
   // Request HTTPS permission directly inside the human gesture, before worker dispatch.
   try {
     const grant = chrome.permissions.request({ origins: ['https://*/*'] });
-    report(grant.then(allowed => {
+    void grant.then(allowed => {
       if (!allowed) throw new Error('HTTPS access was not granted.');
-      return command('device-connect', { autoActions: true });
-    }));
-  } catch (error) { status(error.message); }
+      return command(type, { autoActions: true });
+    }).catch(error => { loginError = error.message; renderEmpty(); });
+  } catch (error) { loginError = error.message; renderEmpty(); }
 }
-$('connect').addEventListener('click', connect);
-$('menu-connect').addEventListener('click', connect);
-for (const [id, type] of [['resume', 'device-resume'], ['stop', 'device-stop'], ['forget', 'device-forget']]) {
+$('connect').addEventListener('click', () => connect());
+$('menu-connect').addEventListener('click', () => connect('device-connect'));
+$('login-cancel').addEventListener('click', () => report(command('device-login-cancel')));
+for (const [id, type] of [['resume', 'device-resume'], ['stop', 'device-stop'], ['forget', 'device-logout']]) {
   $(id).addEventListener('click', () => report(command(type)));
 }
 $('mode').addEventListener('click', () => report(command('set-mode', { autoActions: snapshot?.autoActions === false })));
@@ -249,8 +281,11 @@ $('composer').addEventListener('submit', event => {
   grow();
   report(chat.sendTurn(text));
 });
-$('new').addEventListener('click', () => report(chat.newSession($('model').value)));
-$('model').addEventListener('change', () => report(chat.changeModel($('model').value)));
+$('new').addEventListener('click', () => { chat.blank(); $('message').focus(); });
+$('model').addEventListener('change', () => {
+  if ($('model').value) report(chat.changeModel($('model').value));
+  else chat.blank();
+});
 $('backend-form').addEventListener('submit', event => { event.preventDefault();
   if (chat.busy) { status('Wait for the current turn before changing backend.'); return; }
   chat.apiKey = $('api-key').value;
@@ -258,7 +293,7 @@ $('backend-form').addEventListener('submit', event => { event.preventDefault();
 $('refresh').addEventListener('click', () => report(chat.refresh()));
 $('history-refresh').addEventListener('click', () => {
   if (chat.busy) { status('Wait for the current stream before refreshing History.'); return; }
-  report(chat.loadState());
+  report(chat.listHistory());
 });
 function closeDrawer(id) {
   $(id).hidden = true;
@@ -270,7 +305,7 @@ for (const id of ['history', 'menu']) {
     $('menu-drawer').hidden = true;
     $(`${id}-drawer`).hidden = false;
     $(`${id}-drawer`).querySelector('button').focus();
-    if (id === 'history' && !chat.busy) report(chat.loadState());
+    if (id === 'history' && !chat.busy) report(chat.listHistory());
   });
 }
 for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => closeDrawer(button.dataset.close));
@@ -280,4 +315,10 @@ document.addEventListener('keydown', event => {
 });
 // No pagehide teardown: the worker, not the panel, owns devices and live sharing.
 report(command('sync'));
-report(chat.load());
+report(chat.load().then(() => {
+  chatLoaded = true;
+  if (snapshot) {
+    chat.discover(snapshot.backendUrl || '');
+    if (loggedIn) report(chat.refresh());
+  }
+}));

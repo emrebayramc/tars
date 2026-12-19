@@ -8,7 +8,8 @@ let session = null;
 let commandBusy = false;
 let approval = null;
 const state = { type: 'state', badge: 'OFF', device: null, busy: false, forgetting: false,
-  status: 'Connect once for Mini-TARS 0.5.0.', origin: '', pendingApproval: null, autoActions: true };
+  status: '', origin: '', pendingApproval: null, autoActions: true,
+  authorized: false, loggingIn: false, backendUrl: '' };
 
 function send(port, message) {
   try { port.postMessage(message); } catch { panels.delete(port); }
@@ -16,6 +17,9 @@ function send(port, message) {
 function broadcast() {
   state.busy = commandBusy || device.busy;
   state.forgetting = device.forgetting;
+  state.authorized = device.authorized;
+  state.loggingIn = device.loggingIn;
+  state.backendUrl = device.backendUrl;
   state.device = device.record ? { ...device.record } : null;
   state.autoActions = device.record?.autoActions ?? session?.autoActions ?? true;
   for (const port of panels) send(port, state);
@@ -120,6 +124,7 @@ void ready.catch(() => {});
 async function wake() {
   try {
     await ready;
+    if (!device.loggingIn) await device.statusCheck();
     if (device.record?.enabled && !session) await device.pollIfDue();
   }
   catch (error) { status(error.message); }
@@ -141,7 +146,13 @@ void configure().catch(error => status(error.message));
 
 async function command(message) {
   await ready;
-  if (message.type === 'sync') { broadcast(); return; }
+  if (message.type === 'sync') {
+    if (!device.loggingIn) {
+      try { await device.statusCheck(); }
+      catch { device.authorized = false; }
+    }
+    broadcast(); return;
+  }
   if (message.type === 'approval-decision') {
     if (typeof message.allow !== 'boolean' || message.approvalId !== state.pendingApproval?.id) {
       throw new Error('Approval is no longer pending.');
@@ -152,12 +163,19 @@ async function command(message) {
   if (message.type === 'set-mode') { await device.setMode(message.autoActions); return; }
   // Stop and Forget invalidate in-flight native operations immediately.
   if (message.type === 'device-stop') { await device.stop(); return; }
-  if (message.type === 'device-forget') { await device.forget(); return; }
+  if (['device-forget', 'device-logout', 'device-login-cancel'].includes(message.type)) {
+    await device.forget(); return;
+  }
   if (commandBusy || device.busy) throw new Error('A connection operation is already in progress.');
   commandBusy = true;
   broadcast();
   try {
-    if (message.type === 'device-connect') {
+    if (message.type === 'device-login') {
+      if (session) await device.stop();
+      const response = await device.startBrowserLogin(message.autoActions ?? true);
+      try { await chrome.tabs.create({ url: response.loginUrl, active: true }); }
+      catch { await device.forget(); throw new Error('Could not open browser login. Try Log in again.'); }
+    } else if (message.type === 'device-connect') {
       if (session) throw new Error('Stop the existing connection first.');
       const autoActions = message.autoActions ?? true;
       if (typeof autoActions !== 'boolean') throw new Error('Invalid action mode.');
