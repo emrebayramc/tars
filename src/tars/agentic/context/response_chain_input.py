@@ -122,6 +122,8 @@ def with_runtime_context(
     from tars.agentic.subagents.background_delivery import prepare_background_delivery
 
     result = list(input_items)
+    if chained is not True:
+        result.extend(turn_scratch(state).get("_terminal_contract_repair_input") or [])
     if chained:
         recalled = requested_evidence_context(state)
         if recalled:

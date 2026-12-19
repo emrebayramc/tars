@@ -111,8 +111,10 @@ TERMINAL_RESPONSE_JSON_SCHEMA: dict[str, Any] = {
             **work_selection_schema(),
             "description": (
                 "Atomic evidence-backed milestone completion and next-step selection at the "
-                "committed revision, or null when unchanged/outside execute mode. Complete "
-                "children before parents; never cite skill/planning calls."
+                "committed revision, or null when unchanged/no primary work is selected. "
+                "Read-only reviews may complete work here. A delivered assessment requires "
+                "completion of the unfinished focused root by exact node_id, not just its active "
+                "child. Complete children before parents; never cite skill/planning calls."
             ),
         },
         "review_scope_action": {

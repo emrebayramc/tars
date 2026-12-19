@@ -20,6 +20,7 @@ def process_model_terminal(
     from tars.turn_steering import refresh_steering_input, steering_lock, steering_pending
 
     with steering_lock(state):
+        turn_scratch(state).pop("_terminal_contract_repair_input", None)
         if steering_pending(state):
             return refresh_steering_input(state, state.get("_current_user_text") or "")
         from tars.agentic.terminal.terminal_diagnostics import stage_terminal_response

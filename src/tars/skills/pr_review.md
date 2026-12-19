@@ -1,7 +1,7 @@
 ---
 name: pr_review
 trigger: review this pr, review pr, review pull request, code review of a pr, gh pr review
-description: Read-only code-defect review of a GitHub pull request. Not for pinning a PR head for validation, PR relevance questions, non-PR reviews, fixing comments, creating PRs, or merge-readiness unless asked.
+description: Read-only PR defect review. Not for fixes, PR creation, validation, relevance, or merge readiness.
 ---
 
 # PR Review
@@ -50,7 +50,21 @@ completed review or expand into unaffected features.
 
 ## Output
 
-For each finding use exactly:
+Return a completed bounded review with `execution_scope: "step"` and
+`review_scope_action: "none"`; read-only limits do not prohibit terminal completion
+receipts. If `delivery_assessment.status` is `delivered` and the focused root is
+unfinished, include `work_selection` at the committed revision: complete finished
+children first, then the exact focused root ID with every criterion accounted for.
+`node_id: null` completes only the active child, not the root. Cite successful
+snapshot/file observations with exact evidence refs. Use `evidence_kind: "answer"`
+and `source_call_ids: []` only for a criterion delivered by the final review answer
+on a current-turn root, never as a substitute for workspace/external work or an
+inherited goal. Keep `next_work: null` for a finished standalone review. If required
+coverage is missing, report that gap instead of claiming delivered or fabricating a
+completion. In review-and-fix cycles, hand off the review phase as described above;
+do not complete the overall fix goal merely because its review finished.
+
+For each finding put exactly this in the terminal `answer`:
 
 ```text
 Criticality: <critical|high|medium|low>

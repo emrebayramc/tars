@@ -13,6 +13,7 @@ from tars.agentic.objective.objective_tool_contract import (
     ReviseWork,
     Transition,
 )
+from tars.agentic.objective.objective_work_view import ObjectiveContractError
 
 
 def prepare_primary_update(update, tree, source, state, *, trusted_operation=None):
@@ -115,10 +116,14 @@ def _prepare_primary_plan(update, tree, source, state, *, focus_hint=None, repai
                     )
                 )
                 if not answer_retype:
-                    raise ObjectiveRuntimeError(
+                    raise ObjectiveContractError(
                         "invalid_operation",
                         "reconcile changes to an existing goal; only a current-turn "
                         "root may bind terminal answer evidence",
+                        issue="root_revision_requires_reconciliation", root_id=node.id,
+                        root_turn_uid=node.source.turn_id, current_turn_uid=source.turn_id,
+                        expected_criterion_ids=sorted(current), received_criterion_ids=sorted(revised),
+                        required_action="reconcile_root", required_fields=["root_id", "reason or source_quote"],
                     )
     retirements = [action for action in actions if isinstance(action, RetireChild)]
     retired = set()
