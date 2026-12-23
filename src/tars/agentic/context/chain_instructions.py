@@ -37,4 +37,5 @@ def record_instruction_payload(
         "objective_projection_in_chain": (
             turn_scratch(state).get("_objective_projection_in_chain") is True
         ),
+        "primary_scope_record": turn_scratch(state).get("_primary_scope_record_in_chain"),
     }

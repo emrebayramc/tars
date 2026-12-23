@@ -224,6 +224,10 @@ def build_project_map(
 
     tree = _directory_tree(root)
     ctx.directory_tree = tree[:6000]
+    if not tree:
+        # Nothing to analyze; the next turn maps whatever this one creates.
+        ctx.notes = "The workspace has no files yet."
+        return ctx
     readme = _read_readme(root)
     configs = _read_config_snippets(root)
 

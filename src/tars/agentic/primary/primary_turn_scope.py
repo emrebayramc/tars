@@ -429,7 +429,13 @@ def publish_primary_scope(state, tree):
     turn_scratch(state).pop("_objective_control_only_turn_uid", None)
 
 
-def format_primary_scope(state):
+def format_primary_scope_record(state):
+    """The current request's changing record, sent as conversation input.
+
+    It changes whenever the committed revision or restrictions change. Keeping it
+    out of the instructions keeps the instructions identical across a turn's steps,
+    so each step reuses the provider's cached prompt prefix.
+    """
     scope = primary_scope_for_state(state)
     if scope is None:
         return ""
@@ -479,6 +485,15 @@ def format_primary_scope(state):
         "delivery_context": delivery_context(state),
     }
     return (
+        "Current user request record; supersedes earlier request records.\n"
+        + json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
+    )
+
+
+def format_primary_scope(state):
+    if primary_scope_for_state(state) is None:
+        return ""
+    return (
         "\n<current_user_request>\nThe latest user message is the current task. "
         "Selected work is retained context, not an interpretation of the new message. "
         "The root request and later direct corrections govern delivery. A selected "
@@ -503,9 +518,9 @@ def format_primary_scope(state):
         "Task handovers describe prior state, not restrictions that override a newer "
         "direct user instruction. Check changed conditions before revisiting a "
         "blocked approach. Continue authorized required work; hand off a completed bounded "
-        "request without inventing a successor. GetObjectiveConstraint retrieves omitted sources.\n"
-        + json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
-        + "\n</current_user_request>\n"
+        "request without inventing a successor. GetObjectiveConstraint retrieves omitted sources. "
+        "The latest developer message headed \"Current user request record\" holds this "
+        "request's fields.\n</current_user_request>\n"
     )
 
 

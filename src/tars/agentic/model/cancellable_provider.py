@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import multiprocessing
+import os
 import time
 from collections.abc import Callable
 from contextvars import ContextVar
@@ -21,7 +22,35 @@ provider_turn_context: ContextVar[tuple[dict[str, Any], object] | None] = Contex
 )
 
 
-def _provider_worker(connection: Any, kwargs: dict[str, Any], timeout: float, stream: bool) -> None:
+def _provider_context():
+    """Start request processes from a preloaded fork server where the platform has one.
+
+    A spawned process re-imports the provider stack on every model call (about half a
+    second each); forking from a server that imported it once starts in milliseconds.
+    Children still get the caller's environment (see ``_provider_worker``) and its cwd
+    and import path (multiprocessing's preparation data), as a spawned process would.
+    """
+    global _CONTEXT
+    if _CONTEXT is None:
+        if "forkserver" in multiprocessing.get_all_start_methods():
+            ctx = multiprocessing.get_context("forkserver")
+            ctx.set_forkserver_preload([__name__, "tars.agentic.model.responses_stream"])
+        else:
+            ctx = multiprocessing.get_context("spawn")
+        _CONTEXT = ctx
+    return _CONTEXT
+
+
+_CONTEXT = None
+
+
+def _provider_worker(
+    connection: Any, kwargs: dict[str, Any], timeout: float, stream: bool,
+    environ: dict[str, str] | None = None,
+) -> None:
+    if environ is not None:
+        os.environ.clear()
+        os.environ.update(environ)
     try:
         capture = kwargs.get("request_capture")
         if capture is not None:
@@ -72,9 +101,11 @@ def run_cancellable_provider(
     )
     # Only attribution crosses spawn; the worker reports failures over the existing pipe.
     kwargs = {**kwargs, "request_capture": replace(capture, on_failure=None) if capture else None}
-    ctx = multiprocessing.get_context("spawn")
+    ctx = _provider_context()
     reader, writer = ctx.Pipe(duplex=False)
-    process = ctx.Process(target=_provider_worker, args=(writer, kwargs, timeout, stream))
+    process = ctx.Process(
+        target=_provider_worker, args=(writer, kwargs, timeout, stream, dict(os.environ)),
+    )
     try:
         process.start()
     finally:

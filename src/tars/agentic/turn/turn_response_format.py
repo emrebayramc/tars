@@ -1,4 +1,4 @@
-"""Shape terminal output to the current turn's restriction-declaration phase."""
+"""Shape terminal output for the current turn."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -15,16 +15,10 @@ def response_format_for_iteration(state, effort, iteration):
     payload = deepcopy(payload)
     scope = primary_scope_for_state(state)
     properties = payload["format"]["schema"]["properties"]
-    if scope is None or scope.get("constraints_selected"):
-        # Already-declared restrictions change through the explicit planning tool.
-        properties["constraint_selection"] = {
-            "type": "null",
-            "description": (
-                "Restrictions are already declared or no primary turn is active. "
-                "Return null. Use UpdateObjectiveTree before answering if the declared "
-                "restrictions need an explicit change."
-            ),
-        }
+    # constraint_selection keeps one shape for the whole turn: the response format
+    # precedes the conversation in the prompt, so narrowing it once restrictions are
+    # declared would void the cached prefix of the next model step. Its schema already
+    # asks for null when restrictions are unchanged.
     from tars.agentic.objective.objective_tool import tree_controls_read_only
 
     if scope is None or tree_controls_read_only(state):
