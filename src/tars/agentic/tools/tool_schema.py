@@ -398,13 +398,6 @@ def _tools_for_state(state: dict[str, Any]) -> list[dict[str, Any]]:
     if controls_only(state):
         return []
 
-    def available_invocation_tools(tools):
-        if (state.get("_external_invocation_evidence_by_source_call")
-                or state.get("_tool_evidence_by_turn")
-                or state.get("_turn_function_chain")):
-            return tools
-        return [tool for tool in tools if tool.get("name") != "ListInvocationEvidence"]
-
     turn_uid = state.get("_current_turn_uid")
     from tars.agentic.primary.primary_turn_scope import primary_scope_for_state
     if (not primary_scope_for_state(state) and isinstance(turn_uid, str) and turn_uid
@@ -413,9 +406,7 @@ def _tools_for_state(state: dict[str, Any]) -> list[dict[str, Any]]:
             state.get("_remote_execution_required")
         )
         tools = _executor_available_tools(
-            available_invocation_tools(
-                _TOOL_DEFINITIONS_RESPONSES_REMOTE if is_remote else TOOL_DEFINITIONS_RESPONSES
-            ), state,
+            _TOOL_DEFINITIONS_RESPONSES_REMOTE if is_remote else TOOL_DEFINITIONS_RESPONSES, state,
         )
         allowed = observation_tools_for_state(state) - {"RequestToolPack"}
         from tars.agentic.objective.objective_storage import storage_for_state
@@ -426,10 +417,10 @@ def _tools_for_state(state: dict[str, Any]) -> list[dict[str, Any]]:
     is_remote = state.get("_tool_result_queue") is not None or bool(
         state.get("_remote_execution_required")
     )
+    # Keep the schema identical across a turn's steps: tools precede the
+    # instructions in the prompt, so adding one mid-turn voids the cached prefix.
     tools = _executor_available_tools(
-        available_invocation_tools(
-            _TOOL_DEFINITIONS_RESPONSES_REMOTE if is_remote else TOOL_DEFINITIONS_RESPONSES
-        ), state,
+        _TOOL_DEFINITIONS_RESPONSES_REMOTE if is_remote else TOOL_DEFINITIONS_RESPONSES, state,
     )
     from tars.agentic.primary.primary_turn_scope import primary_scope_for_state
 

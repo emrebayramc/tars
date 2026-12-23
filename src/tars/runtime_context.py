@@ -21,6 +21,7 @@ class TurnScratch(TypedDict, total=False):
     _iteration_feedback: str
     _iteration_objective_projection: tuple[str, ...]
     _objective_projection_in_chain: bool
+    _primary_scope_record_in_chain: str | None
     _execution_checkpoint: dict[str, Any]
     _pending_evidence_snapshot: dict[str, Any]
     _provider_context_handoff: dict[str, Any]

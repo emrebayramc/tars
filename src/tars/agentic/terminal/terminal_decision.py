@@ -175,7 +175,7 @@ def continuation_for_working(content, state, emit):
     if (primary_scope_for_state(state) and decision.delivery_assessment is not None
           and decision.delivery_assessment.status == "in_progress"):
         focus = (
-            "Your current_user_request delivery_context carries your stated remaining "
+            "Your current user request record's delivery_context carries your stated remaining "
             "gap. Continue its smallest executable part with tools, reassess it against "
             "new evidence, and finish the selected deliverable when verified. Do not "
             "turn adjacent possibilities into prerequisites. "

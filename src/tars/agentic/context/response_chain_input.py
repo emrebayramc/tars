@@ -184,6 +184,17 @@ def with_runtime_context(
     projection = turn_scratch(state).get("_iteration_objective_projection") or ()
     chain = state.get("_response_chaining") or {}
     prior_payload = chain.get("instruction_payload") if isinstance(chain, dict) else None
+    from tars.agentic.primary.primary_turn_scope import format_primary_scope_record
+
+    record = format_primary_scope_record(state)
+    record_in_chain = (
+        chained is True and bool(record) and isinstance(prior_payload, dict)
+        and prior_payload.get("response_id") == chain.get("candidate_response_id")
+        and prior_payload.get("primary_scope_record") == record
+    )
+    if record and not record_in_chain:
+        result.append({"role": "developer", "content": record})
+    turn_scratch(state)["_primary_scope_record_in_chain"] = record or None
     from tars.agentic.objective.objective_chain_revision import objective_revision_changed
 
     # A new user turn always gets a fresh projection, even on the same objective.
