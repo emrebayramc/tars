@@ -41,7 +41,8 @@ def _configured_value(key: str, env_values: dict[str, str | None]) -> str:
 
 def _provider_env_groups(model: str) -> list[tuple[str, ...]]:
     if model.startswith("azure/"):
-        return [("AZURE_OPENAI_API_KEY",), ("AZURE_OPENAI_ENDPOINT",), ("AZURE_OPENAI_API_VERSION",)]
+        return [("AZURE_OPENAI_API_KEY", "AZURE_OPENAI_AD_TOKEN"), ("AZURE_OPENAI_ENDPOINT",),
+                ("AZURE_OPENAI_API_VERSION",)]
     if model.startswith("anthropic/"):
         return [("ANTHROPIC_API_KEY",)]
     if model.startswith("local/"):
