@@ -199,7 +199,7 @@ _SAVE_RENAME_MAX_ATTEMPTS = 5
 _SAVE_RENAME_BACKOFF_SEC = 0.05
 
 _save_locks: dict[str, Any] = {}
-_snapshot_locks: dict[str, threading.Lock] = {}
+_snapshot_locks: dict[str, Any] = {}
 _save_locks_guard = threading.Lock()
 _save_revisions: dict[Path, int] = {}
 
@@ -338,9 +338,33 @@ def session_save_lock(session_id: str) -> Any:
         return lk
 
 
-def _session_snapshot_lock(session_id: str) -> threading.Lock:
+def _session_snapshot_lock(session_id: str) -> Any:
     with _save_locks_guard:
-        return _snapshot_locks.setdefault(session_id, threading.Lock())
+        return _snapshot_locks.setdefault(session_id, threading.RLock())
+
+
+@contextmanager
+def session_write_lock(session_id: str, *, blocking: bool = True):
+    """Hold the snapshot lock, then the save lock, and yield whether both were taken.
+
+    Every save takes them in this order. Code that saves while holding the save
+    lock must use this instead of session_save_lock, or it can deadlock.
+    """
+    snapshot_lock = _session_snapshot_lock(session_id)
+    if not snapshot_lock.acquire(blocking=blocking):
+        yield False
+        return
+    try:
+        save_lock = session_save_lock(session_id)
+        if not save_lock.acquire(blocking=blocking):
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            save_lock.release()
+    finally:
+        snapshot_lock.release()
 
 
 def _persist_session(
