@@ -2,11 +2,10 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, TypeVar
+from typing import Any
 
 from fastapi.responses import JSONResponse
 
@@ -18,7 +17,6 @@ from tars.server.turn_cancellation import (
     wait_for_cancellation_commit,
 )
 
-_Result = TypeVar("_Result")
 _background_completions: set[asyncio.Task[Any]] = set()
 
 
@@ -106,28 +104,6 @@ class TurnAdmission:
         completion.add_done_callback(_background_completions.discard)
         self.transferred = True
         return self.future, completion
-
-    def complete_in_background(self, complete: Callable[[], Awaitable[_Result]]) -> asyncio.Task[_Result]:
-        """Return the terminal result while retaining the lock for a running worker."""
-        if self.slot is None or self.transferred or self.future is not None:
-            raise RuntimeError("turn admission is not ready for completion handoff")
-
-        async def finish() -> _Result:
-            try:
-                return await complete()
-            finally:
-                if self.future is not None and not self.future.done():
-                    draining = asyncio.create_task(self._release())
-                    _background_completions.add(draining)
-                    draining.add_done_callback(_background_completions.discard)
-                else:
-                    await self._release()
-
-        task = asyncio.create_task(finish())
-        _background_completions.add(task)
-        task.add_done_callback(_background_completions.discard)
-        self.transferred = True
-        return task
 
     async def release(self) -> None:
         if not self.transferred:

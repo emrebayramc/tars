@@ -47,7 +47,7 @@ def _state():
 
 
 def test_watch_reports_terminal_save_failure_as_error(tmp_path):
-    ctx = ServerContext(working_dir=str(tmp_path), tracer=None)
+    ctx = ServerContext(working_dir=str(tmp_path))
     session_id, state, _ = get_or_create_state(ctx, sid=None)
     state.update(_state())
     state.pop("_turn_completion_pending")
@@ -65,7 +65,7 @@ def test_watch_reports_terminal_save_failure_as_error(tmp_path):
 
 @pytest.mark.parametrize("raises", [True, False])
 def test_cancel_save_failure_releases_watch_with_error(tmp_path, monkeypatch, raises):
-    ctx = ServerContext(working_dir=str(tmp_path), tracer=None)
+    ctx = ServerContext(working_dir=str(tmp_path))
     session_id, state, _ = get_or_create_state(ctx, sid=None)
     state.update(_state())
 
@@ -89,7 +89,7 @@ def test_cancel_save_failure_releases_watch_with_error(tmp_path, monkeypatch, ra
 
 
 def test_successful_cancel_releases_watch_after_commit(tmp_path):
-    ctx = ServerContext(working_dir=str(tmp_path), tracer=None)
+    ctx = ServerContext(working_dir=str(tmp_path))
     session_id, state, _ = get_or_create_state(ctx, sid=None)
     state.update(_state())
     app = FastAPI()

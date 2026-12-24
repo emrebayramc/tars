@@ -20,7 +20,7 @@ def server_url() -> str:
 
 
 def http_turn_timeout_seconds() -> float | None:
-    """Must exceed server _turn_timeout_seconds (default 1800) so the client does not abort first."""
+    """Read timeout for server requests; `0` waits without a limit."""
     raw = (os.environ.get("TARS_TURN_TIMEOUT") or "").strip()
     if raw == "0":
         return None
