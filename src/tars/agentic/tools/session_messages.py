@@ -96,14 +96,24 @@ def _fit(messages: list[dict[str, Any]], budget: int) -> list[dict[str, Any]]:
     return fitted
 
 
+def _replayable(state: dict[str, Any], inbox: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Select read messages to show again, newest first within each limit; this turn's get more room."""
+    turn_uid = state.get("_current_turn_uid")
+    read = [message for message in reversed(inbox) if message.get("delivered_turn_uid")]
+    kept = {message["message_id"] for message in (
+        *_fit([item for item in read if item["delivered_turn_uid"] == turn_uid], _NEW_MAX_CHARS),
+        *_fit([item for item in read if item["delivered_turn_uid"] != turn_uid], _REPLAY_MAX_CHARS),
+    )}
+    return [message for message in inbox if message["message_id"] in kept]
+
+
 def prepare_session_messages(state: dict[str, Any], *, replay: bool) -> str:
     """Project unread messages, plus recent read ones when local context is rebuilt."""
     turn_scratch(state).pop("_pending_session_messages", None)
     inbox = state.get("_session_inbox") or []
     unread = [message for message in inbox if not message.get("delivered_turn_uid")]
     new = _fit(unread, _NEW_MAX_CHARS)
-    read = [message for message in inbox if message.get("delivered_turn_uid")] if replay else []
-    earlier = _fit(read[::-1], _REPLAY_MAX_CHARS)[::-1]
+    earlier = _replayable(state, inbox) if replay else []
     if not new and not earlier:
         return ""
     payload: dict[str, Any] = {"new": [_projection(message) for message in new]}
@@ -132,12 +142,18 @@ def accept_session_messages(state: dict[str, Any], items: list[dict[str, Any]]) 
     turn_uid = state.get("_current_turn_uid")
     ids = set(pending["ids"])
     with steering_lock(state):
-        state["_session_inbox"] = [
+        inbox = [
             {**message, "delivered_turn_uid": turn_uid} if message["message_id"] in ids else message
             for message in state.get("_session_inbox") or []
         ]
+        # Read messages that can no longer be shown stay in the transcript only.
+        replayable = _replayable(state, inbox)
+        state["_session_inbox"] = [
+            message for message in inbox
+            if not message.get("delivered_turn_uid") or message in replayable
+        ]
     progress = turn_resources(state).on_progress
-    for message in state["_session_inbox"]:
+    for message in inbox:
         if message["message_id"] not in ids:
             continue
         if callable(progress):

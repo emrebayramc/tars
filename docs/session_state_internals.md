@@ -58,7 +58,8 @@ task procedure.
 4. Messages enter as developer context, never as user history. They cannot be
    quoted as a user instruction, answer an approval or change restrictions.
 5. A message is marked read only after the provider accepts the request that
-   carried it, so a crash can repeat a message but not lose it.
+   carried it, so a crash can repeat a message but not lose it. Older read
+   messages then leave the inbox; the transcript keeps their text.
 
 ## Related
 

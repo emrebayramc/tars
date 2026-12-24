@@ -322,7 +322,8 @@ def replay_checkpoint_journal(
         journal_text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         journal_text = ""
-    for raw_line in journal_text.splitlines():
+    # Not splitlines(): JSON strings may hold U+2028 and other Unicode line breaks.
+    for raw_line in journal_text.split("\n"):
         if not raw_line.strip():
             continue
         try:
