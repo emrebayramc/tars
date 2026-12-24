@@ -15,7 +15,9 @@ import { pickSessionModel } from "./sessionModelSelection";
 import { handleChatResourceMessage } from "./webviewChatResources";
 import { createRequestInspectorController } from "./requestInspectorController";
 import { approvalDecision } from "./chatRetryQueue";
+import type { FileAttachment } from "./chatStreamController";
 import type {
+  StartSessionRequest,
   WebviewMessageController,
   WebviewMessageControllerOptions,
 } from "./webviewMessageTypes";
@@ -36,9 +38,12 @@ export function createWebviewMessageController(
   const pullRequestActions = createPullRequestReviewActions(opts);
   const requestInspector = createRequestInspectorController(opts);
 
-  async function sendAgentPrompt(webview: ChatSurface, sessionId: string, prompt: string): Promise<void> {
-    webview.postMessage({ type: "userMessage", sessionId, text: prompt });
-    await opts.handleChat(webview, prompt);
+  async function sendAgentPrompt(
+    webview: ChatSurface, sessionId: string, prompt: string, files: FileAttachment[] = [],
+  ): Promise<void> {
+    const text = [prompt, ...files.map(file => `[${file.name}]`)].filter(Boolean).join(" ");
+    webview.postMessage({ type: "userMessage", sessionId, text });
+    await opts.handleChat(webview, prompt, files);
   }
 
   async function revealSessionInChatPanel(
@@ -58,20 +63,17 @@ export function createWebviewMessageController(
     }
   }
 
-  async function handleNewSession(
-    webview: ChatSurface,
-    repositoryId?: string,
-    repositoryPathHint?: string,
-  ): Promise<void> {
+  async function startSession(webview: ChatSurface, request: StartSessionRequest): Promise<boolean> {
+    const { repositoryId, repositoryPath: repositoryPathHint, firstMessage } = request;
     const scope = backendScopeId(opts.serverUrl());
-    const model = await pickSessionModel("Choose a model for the new TARS session", {
+    const model = request.model || await pickSessionModel("Choose a model for the new TARS session", {
       fetch: opts.nodeFetch, serverUrl: opts.serverUrl,
       requestHeaders: () => opts.providerHeaders(webview),
       authHeaders: () => opts.requestHeaders(webview),
       configureQwen: opts.configureQwen,
     });
     if (!model || scope !== backendScopeId(opts.serverUrl())) {
-      return;
+      return false;
     }
     if (repositoryId && repositoryPathHint) {
       opts.registerBackendRepository(repositoryId, repositoryPathHint);
@@ -81,17 +83,17 @@ export function createWebviewMessageController(
       host().ui.warn(
         "tars-chat: this repository has no checkout on this machine. Use \u201c+ Add repository\u201d to point TARS at your local clone.",
       );
-      return;
+      return false;
     }
     const dashboardWebview = opts.getDashboardWebview();
     if (dashboardWebview !== undefined && webview === dashboardWebview) {
       const sidebarMessage = await opts.newSession(webview, repositoryPath, model);
       if (!sidebarMessage || scope !== backendScopeId(opts.serverUrl())) {
-        return;
+        return false;
       }
       const sessionId = String(sidebarMessage.sessionId || "").trim();
       if (!sessionId) {
-        return;
+        return false;
       }
       void (async () => {
         await opts.openTarsPanel({ pinnedSessionId: sessionId });
@@ -106,17 +108,19 @@ export function createWebviewMessageController(
         opts.setWatchResumeCursor(chatWebview, null);
         chatWebview.postMessage(sidebarMessage);
         opts.startWatchStream(chatWebview);
+        if (firstMessage) await sendAgentPrompt(chatWebview, sessionId, firstMessage.text, firstMessage.files);
       })();
-      return;
+      return true;
     }
 
     const sessionMessage = await opts.newSession(webview, repositoryPath, model);
     if (!sessionMessage || scope !== backendScopeId(opts.serverUrl())) {
-      return;
+      return false;
     }
     await opts.syncChatPanel(webview);
-    if (scope !== backendScopeId(opts.serverUrl())) return;
+    if (scope !== backendScopeId(opts.serverUrl())) return true;
     await opts.syncDashboardSessionFromChatWebview(webview);
+    return true;
   }
 
   async function handleWebviewMessage(webview: ChatSurface, msg: unknown): Promise<void> {
@@ -173,7 +177,7 @@ export function createWebviewMessageController(
       await opts.handleChat(
         webview,
         typed.text as string,
-        typed.files as import("./chatStreamController").FileAttachment[] | undefined,
+        typed.files as FileAttachment[] | undefined,
         typed.mode as string | undefined,
         approvalDecision(typed.approval),
         typed.questionAnswers as import("./chatStreamController").QuestionAnswerSubmission[] | undefined,
@@ -235,7 +239,7 @@ export function createWebviewMessageController(
       await opts.injectIntoTurn(
         webview,
         String(typed.text || ""),
-        typed.files as import("./chatStreamController").FileAttachment[] | undefined,
+        typed.files as FileAttachment[] | undefined,
         typeof typed.messageId === "string" ? typed.messageId : undefined,
         typeof typed.sessionId === "string" ? typed.sessionId : undefined,
       );
@@ -249,18 +253,11 @@ export function createWebviewMessageController(
     if (typed.type === "saveSettings") return opts.saveSettings(webview, typed.settings as Record<string, string>);
     if (typed.type === "loadUserRules") return opts.loadUserRules(webview);
     if (typed.type === "saveUserRules") return opts.saveUserRules(webview, typed.text as string);
-    if (typed.type === "newSessionMenu") {
-      const repositoryId = String(typed.repositoryId || "").trim() || undefined;
-      const repositoryPath = String(typed.repositoryPath || "").trim() || undefined;
-      await handleNewSession(webview, repositoryId, repositoryPath);
-      return;
-    }
-    if (typed.type === "newSession") {
-      await handleNewSession(
-        webview,
-        String(typed.repositoryId || "").trim() || undefined,
-        String(typed.repositoryPath || "").trim() || undefined,
-      );
+    if (typed.type === "newSessionMenu" || typed.type === "newSession") {
+      await startSession(webview, {
+        repositoryId: String(typed.repositoryId || "").trim() || undefined,
+        repositoryPath: String(typed.repositoryPath || "").trim() || undefined,
+      });
       return;
     }
     if (typed.type === "cachedTabInvalidated") {
@@ -494,5 +491,5 @@ export function createWebviewMessageController(
     }
   }
 
-  return { handleWebviewMessage };
+  return { startSession, handleWebviewMessage };
 }

@@ -34,6 +34,11 @@ const CHAT_SURFACE_STYLES = `
     .chat-image-retry:hover{background:var(--vscode-button-secondaryHoverBackground)}
     .tool-approval-control{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px solid var(--vscode-widget-border,rgba(128,128,128,.35))}
     .tool-approval-label{flex-basis:100%;font-size:11px;color:var(--vscode-descriptionForeground)}
+    .approval-operations{flex-basis:100%;display:flex;flex-direction:column;gap:4px;margin-bottom:6px;max-height:45vh;overflow-y:auto}
+    .approval-tool{font-weight:600}.approval-tool:not(:first-child){margin-top:8px}
+    .approval-argument{display:flex;gap:8px;align-items:baseline}
+    .approval-argument span{flex:0 0 auto;min-width:72px;color:var(--vscode-descriptionForeground)}
+    .approval-argument code{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
     .tool-approval-btn{padding:5px 10px;background:var(--vscode-button-background);color:var(--vscode-button-foreground);border:none;border-radius:4px;cursor:pointer;font-size:12px;font-weight:600}
     .tool-approval-btn:hover{background:var(--vscode-button-hoverBackground)}
     .tool-approval-btn.secondary{background:var(--vscode-button-secondaryBackground,#3c3c3c);color:var(--vscode-button-secondaryForeground,#ccc)}
@@ -342,17 +347,25 @@ const CHAT_SURFACE_STYLES = `
     .rules-toast.show{opacity:1}
 `;
 
-export function buildChatSurfaceHtml(surface: TarsChatSurface, uris: TarsChatSurfaceScriptUris, cspSource: string): string {
+/** Replaces the page layout and adds styles after the shared ones. The body must keep every element id the scripts use. */
+export interface ChatSurfaceSkin {
+	body: string;
+	styles: string;
+}
+
+export function buildChatSurfaceHtml(
+	surface: TarsChatSurface, uris: TarsChatSurfaceScriptUris, cspSource: string, skin?: ChatSurfaceSkin,
+): string {
 	const scripts = buildChatSurfaceScripts(surface, uris);
 	return `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8"/>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${uris.nonce}' ${cspSource}; style-src ${cspSource} 'unsafe-inline'; img-src ${cspSource} data:; font-src ${cspSource};">
-  <style>${CHAT_SURFACE_STYLES}
+  <style>${CHAT_SURFACE_STYLES}${skin?.styles ?? ""}
   </style>
 </head>
-${buildChatSurfaceBody(surface)}
+${skin?.body ?? buildChatSurfaceBody(surface)}
   ${scripts}
 </html>`;
 }
@@ -360,6 +373,7 @@ ${buildChatSurfaceBody(surface)}
 export function buildChatSurfaceHtmlForWebview(
 	page: PageResources,
 	surface: TarsChatSurface,
+	skin?: ChatSurfaceSkin,
 ): string {
 	const questionCardUri = page.mediaUri("questionCard.js");
 	const scriptUri = page.mediaUri("chat.js");
@@ -408,5 +422,5 @@ export function buildChatSurfaceHtmlForWebview(
 		repositoryDeletionUiUri,
 		composerDraftUri,
 		tarsSoundsUri,
-	}, page.cspSource);
+	}, page.cspSource, skin);
 }

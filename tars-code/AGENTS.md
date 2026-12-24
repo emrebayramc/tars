@@ -10,6 +10,9 @@ repository root `AGENTS.md`; the notes below are specific to this folder.
   `overlay/extensions/tars-chat/` where possible.
 - In that extension, only `src/vscode/` and `src/extension.ts` may import
   `vscode`; everything else uses `src/host.ts`.
+- `desktop/` is the standalone app that will replace the editor. It compiles the
+  same extension sources and page scripts, so a change to them affects both;
+  its own layout is in `desktop/pages/`.
 - Upstream files keep their Microsoft copyright headers. Do not reformat or
   restyle upstream code.
 - `overlay/product.json` must not point at Microsoft services (extension

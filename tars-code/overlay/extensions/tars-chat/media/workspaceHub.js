@@ -10,7 +10,10 @@
   let lastRepositories = [];
   let showHiddenSessions = false;
   let currentScope = '';
-  const expandedRepositories = new Set();
+  const expandByDefault = document.body.hasAttribute('data-expand-repositories');
+  /** Repositories the user switched away from the default. */
+  const toggledRepositories = new Set();
+  let pullRequestCounts = {};
   const activeSessionIds = new Set();
   const loadedSessionsByRepository = new Map();
   const moreSessionsByRepository = new Map();
@@ -104,12 +107,12 @@
 
   function setExpanded(repositoryId, expanded) {
     if (!repositoryId) return;
-    if (expanded) expandedRepositories.add(repositoryId);
-    else expandedRepositories.delete(repositoryId);
+    if (expanded === expandByDefault) toggledRepositories.delete(repositoryId);
+    else toggledRepositories.add(repositoryId);
   }
 
   function isExpanded(repositoryId) {
-    return expandedRepositories.has(repositoryId);
+    return toggledRepositories.has(repositoryId) !== expandByDefault;
   }
 
   function activityDot(label) {
@@ -272,6 +275,14 @@
       header.appendChild(selectRepository);
       if (busySessions.length > 0 && !expanded) {
         header.appendChild(activityDot(busySessions.length + ' running turn(s) in ' + group.name));
+      }
+      const openPullRequests = pullRequestCounts[group.id];
+      if (openPullRequests) {
+        const badge = document.createElement('span');
+        badge.className = 'repository-pull-requests';
+        badge.textContent = openPullRequests;
+        badge.title = openPullRequests + ' open pull request(s) in ' + group.name;
+        header.appendChild(badge);
       }
       header.appendChild(newSession);
       if (group.hidden) {
@@ -440,6 +451,11 @@
       return;
     }
     if (message.backendScope && message.backendScope !== currentScope) return;
+    if (message.type === 'repositoryPullRequestCounts') {
+      pullRequestCounts = message.counts || {};
+      renderRepositoryList(lastSessions, currentSessionId, currentRepositoryId);
+      return;
+    }
     if (message.type === 'sessionActivity') {
       const incoming = Array.isArray(message.activeSessionIds) ? message.activeSessionIds : [];
       activeSessionIds.clear();
@@ -464,7 +480,7 @@
     } else if (message.type === 'repositoryDeleted') {
       const repositoryId = String(message.repositoryId || '');
       const ids = new Set(Array.isArray(message.sessionIds) ? message.sessionIds.map(String) : []);
-      expandedRepositories.delete(repositoryId);
+      toggledRepositories.delete(repositoryId);
       loadedSessionsByRepository.delete(repositoryId);
       moreSessionsByRepository.delete(repositoryId);
       for (const [id, session] of pendingSessions) {

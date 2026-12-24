@@ -1,0 +1,81 @@
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { display: flex; overflow: hidden; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+button, input, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: default; }
+button:focus-visible, #resizer:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+#sidebar { display: flex; flex-direction: column; flex: 0 0 var(--sidebar-width, 272px); min-width: 0; background: var(--panel); border-right: 1px solid var(--border); }
+body.no-sidebar #sidebar, body.no-sidebar #resizer { display: none; }
+.drag { flex: 0 0 46px; -webkit-app-region: drag; }
+iframe { flex: 1; width: 100%; min-height: 0; border: 0; color-scheme: light dark; }
+#resizer { flex: 0 0 6px; margin: 0 -3px; z-index: 1; cursor: col-resize; }
+body.resizing iframe { pointer-events: none; }
+
+main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+header { display: flex; align-items: center; gap: 4px; flex: 0 0 46px; padding: 0 12px; -webkit-app-region: drag; }
+header button { -webkit-app-region: no-drag; }
+body.mac.no-sidebar header { padding-left: 84px; }
+.icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 7px; color: var(--muted); }
+.icon:hover { background: var(--hover); color: var(--text); }
+#sessionMenu { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 4px 8px; border-radius: 7px; font-weight: 550; }
+#sessionMenu:hover { background: var(--hover); }
+#sessionMenu span, #pageTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sessionMenu svg { flex: none; width: 13px; color: var(--muted); }
+#pageTitle { flex: 1; padding: 0 8px; font-size: 14px; font-weight: 550; }
+
+#home { flex: 1; overflow-y: auto; display: grid; place-items: center; padding: 24px 24px 12vh; }
+.column { width: min(700px, 100%); }
+h2 { margin-bottom: 22px; font-size: 27px; font-weight: 500; letter-spacing: -.015em; text-align: center; }
+#offline { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 9px 10px 9px 14px; border-radius: 12px; background: var(--panel); font-size: 13px; }
+#offline span { flex: 1; }
+#offline button, .actions button { padding: 5px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--raised); font-size: 13px; }
+#offline button:hover, .actions button:hover { background: var(--hover); }
+#composer { padding: 14px 12px 10px; border: 1px solid var(--border-strong); border-radius: 18px; background: var(--raised); box-shadow: var(--shadow); }
+#composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong)); }
+#message { display: block; width: 100%; max-height: 40vh; padding: 0 4px; border: 0; outline: 0; background: none; resize: none; field-sizing: content; line-height: 1.5; font-size: 15px; }
+#message::placeholder { color: var(--muted); }
+.controls, .context { display: flex; align-items: center; gap: 6px; }
+.controls { margin-top: 10px; }
+.context { margin-top: 10px; padding: 0 6px; }
+.chip { display: flex; align-items: center; gap: 7px; min-width: 0; max-width: 300px; padding: 5px 10px; border-radius: 8px; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip:hover { background: var(--hover); color: var(--text); }
+#backend::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
+#backend.online::before { background: var(--good); }
+#backend.offline::before { background: var(--bad); }
+.send { display: grid; place-items: center; width: 32px; height: 32px; margin-left: auto; border-radius: 10px; background: var(--primary); color: var(--on-primary); }
+.send:hover { background: var(--primary-hover); }
+.send:disabled { opacity: .3; }
+#attachments { display: flex; flex-wrap: wrap; gap: 6px; }
+#attachments:not(:empty) { margin-bottom: 10px; }
+#attachments button { padding: 4px 9px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
+#attachments button:hover { border-color: var(--bad); text-decoration: line-through; }
+
+#notices { position: fixed; right: 16px; bottom: 16px; z-index: 5; display: flex; flex-direction: column; gap: 8px; width: min(380px, calc(100vw - 32px)); }
+.notice { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 10px 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--running); border-radius: 12px; background: var(--raised); box-shadow: var(--shadow); font-size: 13px; }
+.notice.warn { border-left-color: var(--warn); }
+.notice.error { border-left-color: var(--bad); }
+.notice p { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 180px; overflow-y: auto; }
+.notice .icon { width: 22px; height: 22px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; width: 100%; }
+
+dialog { width: min(480px, calc(100vw - 48px)); margin: 16vh auto auto; padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--raised); color: var(--text); box-shadow: 0 18px 60px rgba(0, 0, 0, .25); }
+dialog::backdrop { background: rgba(20, 16, 10, .28); }
+dialog form { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
+dialog h3 { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+dialog p { color: var(--muted); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
+dialog input { width: 100%; padding: 9px 11px; border: 1px solid var(--border-strong); border-radius: 9px; outline: 0; background: var(--bg); }
+dialog input:focus { border-color: var(--accent); }
+dialog .problem { color: var(--bad); }
+.actions .primary { border-color: transparent; background: var(--primary); color: var(--on-primary); }
+.actions .primary:hover { background: var(--primary-hover); }
+dialog.pick form { gap: 8px; padding: 14px 8px 8px; }
+dialog.pick h3, dialog.pick p { padding: 0 8px; }
+dialog.pick input { width: auto; margin: 0 6px; }
+.options { max-height: 46vh; overflow-y: auto; }
+.option { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 8px; text-align: left; }
+.option span { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.option small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.option.current { background: var(--selected); }

@@ -76,13 +76,23 @@ export interface WebviewMessageControllerOptions {
   repositoryPathForSession: (sessionId: string | undefined) => string | undefined;
   repositoryPathForId: (repositoryId: string | undefined) => string | undefined;
   registerBackendRepository: (backendRepositoryId: string | undefined, repositoryPath: string | undefined) => void;
-  addRepository: (webview: ChatSurface) => Promise<void>;
+  addRepository: (webview: ChatSurface) => Promise<unknown>;
   setRepositoryHidden: (webview: ChatSurface, repositoryId: string, hidden: boolean) => Promise<void>;
   toggleRepositoryTerminalForSession: (sessionId: string) => void;
   getLastCopyContext: () => CopyContext | undefined;
   tarsDiagLine: (line: string) => void;
 }
 
+export interface StartSessionRequest {
+  repositoryId?: string;
+  repositoryPath?: string;
+  /** Ask for a model when omitted. */
+  model?: string;
+  firstMessage?: { text: string; files?: import("./chatStreamController").FileAttachment[] };
+}
+
 export interface WebviewMessageController {
+  /** Create a session and show it; false when nothing was created. */
+  startSession(webview: ChatSurface, request: StartSessionRequest): Promise<boolean>;
   handleWebviewMessage(webview: ChatSurface, msg: unknown): Promise<void>;
 }

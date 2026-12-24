@@ -37,7 +37,6 @@ export async function promptForConnectionSetup(force = false): Promise<boolean> 
     undefined,
     "Set Backend URL",
     "Use Local Backend",
-    "Later",
   );
 
   if (pick === "Use Local Backend") {

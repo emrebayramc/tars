@@ -1,3 +1,10 @@
+// The server records a typed approval in history as this internal command.
+var APPROVAL_DECISIONS = { tool: 'Approved', tool_cancel: 'Cancelled', plan: 'Plan approved', plan_cancel: 'Plan rejected' };
+function approvalDecisionText(content) {
+  var match = /^\[\[TARS_APPROVAL_COMMAND:([a-z_]+)\]\]/.exec(content);
+  return match && APPROVAL_DECISIONS[match[1]];
+}
+
 function showToolAvailabilityNotice(notice, turnId, live) {
   if (!notice || notice.type !== 'tars.tool_availability.v1' || notice.status !== 'unavailable'
       || typeof notice.user_message !== 'string' || turnId == null) return;
@@ -247,7 +254,7 @@ window.addEventListener('message', function(e) {
         if (msg.role === 'user') {
           var ut = msg.content.trim().toLowerCase();
           if (ut === 'build' || ut === 'cancel') return;
-          addMsg('user', msg.content, tid, turnUid);
+          addMsg('user', approvalDecisionText(msg.content) || msg.content, tid, turnUid);
           window.TARS_COMMENTARY.restoreForUser(commentaryByTurn, msg);
           return;
         }

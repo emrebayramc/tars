@@ -54,6 +54,7 @@ import { startSessionListStream } from "./sessionListStream";
 import { configureSessionHistoryCache } from "./sessionHistoryCache";
 import { clearQueuedChatForBackend } from "./chatRetryQueue";
 import { initializeWebSearchStartup } from "./webSearchStartup";
+import { pickSessionModel } from "./sessionModelSelection";
 
 // VS Code patches globalThis.fetch with @vscode/proxy-agent, which wraps it in
 // proxy resolution and sometimes electron.net.fetch.  This breaks cloud backend
@@ -408,7 +409,9 @@ const webviewMessageController = createWebviewMessageController({
 });
 
 /** Start TARS once; call `setHost` first. The result is what the app needs to draw TARS UI. */
-export async function startTars(context: HostContext, tarsBuild: string) {
+export async function startTars(
+  context: HostContext, tarsBuild: string, buildHtml: typeof buildChatSurfaceHtmlForWebview = buildChatSurfaceHtmlForWebview,
+) {
   await initializeApiKey(context);
   context.subscriptions.push(backendScopeLifecycle.listen());
   wsState = context.workspaceState;
@@ -459,7 +462,7 @@ export async function startTars(context: HostContext, tarsBuild: string) {
     clearQueuedChatForBackend,
     getLastKnownSessions,
     selectSession,
-    buildHtml: buildChatSurfaceHtmlForWebview,
+    buildHtml,
   });
   runtimeController = createRuntimeController({
     appPath: () => context.appPath,
@@ -544,6 +547,14 @@ export async function startTars(context: HostContext, tarsBuild: string) {
     getDashboardWebview: () => dashboardWebview,
     getChatPanelWebview: () => chatPanel?.webview,
     handleChat: (webview: ChatSurface, text: string) => chatStreamController.handleChat(webview, text),
+    startSession: webviewMessageController.startSession,
+    addRepository: repositoryDirectoryController.addRepository,
+    pickModel: (webview: ChatSurface, currentModel?: string) => pickSessionModel("Choose a model", {
+      fetch: nodeFetch, serverUrl,
+      requestHeaders: () => providerHeaders(webview),
+      authHeaders: () => requestHeaders(webview),
+      configureQwen: qwenCredentials.configure,
+    }, currentModel),
     promptForConnectionSetup,
     installAvailableTarsUpdate: () => installAvailableTarsUpdate(tarsDiagLine),
     runManualUpdateCheck,

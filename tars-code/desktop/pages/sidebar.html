@@ -1,0 +1,16 @@
+<body class="sidebar-dashboard" data-expand-repositories>
+  <button type="button" id="newSession">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>New session
+  </button>
+  <div id="repositoryList" aria-label="Repositories"></div>
+  <button type="button" id="connection" title="Change where TARS runs"></button>
+  <div hidden>
+    <div id="objectiveTreeWidget"></div>
+    <div id="sessionDetails"><button type="button" id="sessionDetailsToggle"></button><code id="sessionDetailsPreview"></code></div>
+    <div id="sessionIdBar"><code id="sessionIdText"></code><button type="button" id="sessionIdCopyBtn"></button></div>
+    <div id="taskWidget"></div>
+    <div id="contextWidget"></div>
+    <div id="usageWidget"></div>
+  </div>
+  <script src="/pages/sidebar.js"></script>
+</body>

@@ -93,7 +93,10 @@ export interface ActivePullRequest {
   url: string;
 }
 
-export async function listActivePullRequests(repositoryPath: string): Promise<ActivePullRequest[]> {
+export const OPEN_PULL_REQUEST_LIMIT = 100;
+
+/** Open pull requests, most recently updated first; at most OPEN_PULL_REQUEST_LIMIT. */
+export async function listOpenPullRequests(repositoryPath: string): Promise<ActivePullRequest[]> {
   const gh = resolveExecutable("gh");
   if (!gh) {
     throw new Error("GitHub CLI is not installed or is not available on PATH.");
@@ -107,7 +110,7 @@ export async function listActivePullRequests(repositoryPath: string): Promise<Ac
         "--state",
         "open",
         "--limit",
-        "30",
+        String(OPEN_PULL_REQUEST_LIMIT),
         "--json",
         "number,url,updatedAt",
       ],
@@ -143,8 +146,11 @@ export async function listActivePullRequests(repositoryPath: string): Promise<Ac
       };
     })
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
-    .slice(0, 3)
     .map(({ number, url }) => ({ number, url }));
+}
+
+export async function listActivePullRequests(repositoryPath: string): Promise<ActivePullRequest[]> {
+  return (await listOpenPullRequests(repositoryPath)).slice(0, 3);
 }
 
 export function githubRequest(url: string): GithubRequest {

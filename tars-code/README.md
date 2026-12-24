@@ -9,8 +9,13 @@ third-party notices are in `vscode/LICENSE.txt` and
 `vscode/ThirdPartyNotices.txt` once the tree is generated. TARS is not Visual
 Studio Code and is not affiliated with or endorsed by Microsoft.
 
+`desktop/` is its replacement in progress: a standalone app without Code - OSS
+that reuses the `tars-chat` code. See [The standalone app](#the-standalone-app).
+
 ## Layout
 
+- `desktop/`: the standalone app: window, sidebar, page styles, and its version
+  of `src/host.ts`
 - `upstream.conf`: Code - OSS repository and pinned commit
 - `dropped-paths.txt`: upstream paths TARS does not ship
 - `patches/`: TARS changes to upstream files, applied in order
@@ -24,6 +29,25 @@ Studio Code and is not affiliated with or endorsed by Microsoft.
 
 No extension marketplace, update server, settings sync, or telemetry endpoint is
 configured in `product.json`.
+
+## The standalone app
+
+```bash
+cd tars-code/desktop
+npm install
+npm start
+```
+
+It connects to `http://127.0.0.1:8787` until you choose another backend at the
+bottom of the sidebar. "Start it" launches a local backend from the `.venv` at
+the repository root, or from `tars.rootPath` in `settings.json`. Settings and
+encrypted keys are kept in the `TARS Desktop` folder of the system's
+application data; pass `--user-data-dir=<folder>` after `npx electron .` to use
+another one. File contents open in your default editor, or with the command in
+`tars.editorCommand`.
+
+Not there yet: the changes, files, terminal, and tasks panel, MCP servers that
+need a sign-in, packaging, and updates.
 
 ## Generate the source tree
 

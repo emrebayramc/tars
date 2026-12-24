@@ -17,7 +17,8 @@ export interface RepositoryDirectoryControllerOptions {
 
 export interface RepositoryDirectoryController {
   reportRepositoryRemotes(webview: ChatSurface): Promise<void>;
-  addRepository(webview: ChatSurface): Promise<void>;
+  /** Resolves to the chosen repository's id, including one that was already added. */
+  addRepository(webview: ChatSurface): Promise<string | undefined>;
   setRepositoryHidden(webview: ChatSurface, repositoryId: string, hidden: boolean): Promise<void>;
 }
 
@@ -53,28 +54,27 @@ export function createRepositoryDirectoryController(
     await postJson(webview, "/api/repositories/identities", { repositories });
   }
 
-  async function addRepository(webview: ChatSurface): Promise<void> {
+  async function addRepository(webview: ChatSurface): Promise<string | undefined> {
     const repositoryPath = await host().ui.selectFolder("Add Repository");
-    if (!repositoryPath) {
-      return;
-    }
+    if (!repositoryPath) return undefined;
     const scope = backendScopeId(opts.serverUrl());
     registerSelectedExecutionRoot(repositoryPath);
     const response = await postJson(webview, "/api/repositories", {
       path: repositoryPath,
       remote: opts.repositoryRemote(repositoryPath),
     });
-    if (scope !== backendScopeId(opts.serverUrl())) return;
+    if (scope !== backendScopeId(opts.serverUrl())) return undefined;
     if (!response?.ok) {
       host().ui.warn(`tars-chat: could not add "${repositoryPath}".`);
-      return;
+      return undefined;
     }
     const added = (await response.json().catch(() => undefined)) as
       | { repository?: { id?: string } }
       | undefined;
-    if (scope !== backendScopeId(opts.serverUrl())) return;
+    if (scope !== backendScopeId(opts.serverUrl())) return undefined;
     opts.registerBackendRepository(added?.repository?.id, repositoryPath);
     await opts.initPanel(webview);
+    return added?.repository?.id;
   }
 
   async function setRepositoryHidden(

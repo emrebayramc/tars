@@ -152,6 +152,32 @@ export function buildChatSurfaceScripts(surface: TarsChatSurface, uris: TarsChat
   </script><script nonce="${uris.nonce}" src="${uris.nextActionControlsUri}"></script><script nonce="${uris.nonce}" src="${uris.turnInjectionUri}"></script><script nonce="${uris.nonce}" src="${uris.repositoryBarUri}"></script>
   <script nonce="${uris.nonce}">
   (function() {
+    // The server previews the frozen batch as { working_directory, operations: [{ tool, arguments }] }.
+    function showOperations(message, control) {
+      var code = message.querySelector('pre code');
+      var preview;
+      try { preview = JSON.parse(code.textContent); } catch (error) { return; }
+      if (!preview || !Array.isArray(preview.operations) || !preview.operations.length) return;
+      var list = document.createElement('div'); list.className = 'approval-operations';
+      function add(name, value) {
+        var row = document.createElement('div'); row.className = 'approval-argument';
+        var key = document.createElement('span'); key.textContent = name;
+        var text = document.createElement('code'); text.textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+        row.appendChild(key); row.appendChild(text); list.appendChild(row);
+      }
+      preview.operations.forEach(function(operation) {
+        var tool = document.createElement('div'); tool.className = 'approval-tool'; tool.textContent = operation.tool;
+        list.appendChild(tool);
+        Object.keys(operation.arguments || {}).forEach(function(name) {
+          if (name !== 'approval_required') add(name, operation.arguments[name]);
+        });
+      });
+      add('in', preview.working_directory);
+      Array.prototype.forEach.call(message.childNodes, function(node) {
+        if (node.nodeType === 1 && node !== control && (node.tagName === 'P' || node.contains(code))) node.style.display = 'none';
+      });
+      control.insertBefore(list, control.children[1]);
+    }
     function addApprovalControls(message) {
       var turnUid = message.dataset.turnUid;
       var kind = message.dataset.approval;
@@ -169,6 +195,7 @@ export function buildChatSurfaceScripts(surface: TarsChatSurface, uris: TarsChat
       approve.addEventListener('click', function() { submit('approve'); });
       cancel.addEventListener('click', function() { submit('reject'); });
       control.appendChild(label); control.appendChild(approve); control.appendChild(cancel); message.appendChild(control);
+      if (kind === 'tool') showOperations(message, control);
     }
     function renderMessageControls() {
       var messages = document.querySelectorAll('.msg.assistant[data-turn-uid]:not(.thinking):not(.streaming)');
