@@ -4,13 +4,14 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import Module = require('module');
+import { setHost, type EditorHost } from './host';
+import { toolMultiFileBulkStrReplace } from './multiFileBulkStrReplace';
 
 suite('Editor file edit baselines', () => {
 	let directory: string;
 	let documents: Map<string, any>;
 	let saveHook: ((filePath: string) => boolean | Promise<boolean>) | undefined;
-	let replace: typeof import('./editorFileEdits').replaceFilesContent;
-	let bulkReplace: typeof import('./multiFileBulkStrReplace').toolMultiFileBulkStrReplace;
+	let replace: typeof import('./vscode/editorFileEdits').replaceFilesContent;
 	let saves: string[];
 	let syncs: number;
 
@@ -80,18 +81,16 @@ suite('Editor file edit baselines', () => {
 		};
 		const loader = Module as any;
 		const original = loader._load;
-		const target = require.resolve('./editorFileEdits');
+		const target = require.resolve('./vscode/editorFileEdits');
 		delete require.cache[target];
 		loader._load = function (name: string, ...args: any[]) {
 			return name === 'vscode' ? vscode : original.call(this, name, ...args);
 		};
-		const bulkTarget = require.resolve('./multiFileBulkStrReplace');
-		delete require.cache[bulkTarget];
 		try {
-			replace = require('./editorFileEdits').replaceFilesContent;
-			bulkReplace = require('./multiFileBulkStrReplace').toolMultiFileBulkStrReplace;
+			replace = require('./vscode/editorFileEdits').replaceFilesContent;
 		}
 		finally { loader._load = original; delete require.cache[target]; }
+		setHost({ files: { replaceContents: replace } } as unknown as EditorHost);
 	});
 
 	teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
@@ -106,7 +105,7 @@ suite('Editor file edit baselines', () => {
 		execFileSync('git', ['init', '-q'], { cwd: directory });
 		const first = file('first.py', 'alpha\n');
 		const second = file('second.py', 'beta\n');
-		const result = await bulkReplace({ files: [
+		const result = await toolMultiFileBulkStrReplace({ files: [
 			{ path: first, edits: [
 				{ old_str: 'missing-first', new_str: 'one' },
 				{ old_str: 'one', new_str: 'three' },

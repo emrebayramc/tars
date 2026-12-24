@@ -3,36 +3,14 @@ import * as vscode from "vscode";
 import { registerCopyContextTracking } from "./copyContextController";
 import { createTarsChatViewProvider, TARS_CHAT_VIEW_TYPE } from "./chatViewProvider";
 import { registerActivationUi } from "./activationUiController";
-import { clearQueuedChatForBackend } from "./chatRetryQueue";
-import { buildChatSurfaceHtmlForWebview } from "./chatSurfaceBody";
-import type { PanelController } from "./panelController";
-import type { RuntimeController } from "./runtimeController";
+import { clearQueuedChatForBackend } from "../chatRetryQueue";
+import { buildChatSurfaceHtmlForWebview } from "../chatSurfaceBody";
+import type { TarsApp } from "../tars";
 import { registerSlackMcp } from "./slackMcp";
 
-export function registerExtensionActivationUi(options: {
-  context: vscode.ExtensionContext;
-  extensionUri: vscode.Uri;
-  defaultRepositoryPath: () => string | undefined;
-  trackRecentlyViewed: (path: string, workspaceRoot?: string) => void;
-  getPanelController: () => PanelController;
-  getRuntimeController: () => RuntimeController;
-  activeChatWebview: () => vscode.Webview | undefined;
-  getDashboardWebview: () => vscode.Webview | undefined;
-  getChatPanelWebview: () => vscode.Webview | undefined;
-  handleChat: (webview: vscode.Webview, text: string) => Promise<void>;
-  promptForConnectionSetup: (force?: boolean) => Promise<boolean>;
-  installAvailableTarsUpdate: () => void;
-  runManualUpdateCheck: () => Promise<void>;
-  openRuntimeLog: () => Promise<void>;
-  onCopyContext: (value: unknown) => void;
-  handleWebviewMessage: (webview: vscode.Webview, msg: unknown) => Promise<void>;
-  stopWatchStream: () => void;
-  disposeSurface: (webview: vscode.Webview) => void;
-  setView: (view: vscode.WebviewView | undefined) => void;
-}): void {
-  registerSlackMcp(options.context);
-  registerActivationUi(options.context, {
-    extensionUri: options.extensionUri,
+export function registerExtensionActivationUi(context: vscode.ExtensionContext, options: TarsApp): void {
+  registerSlackMcp(context);
+  registerActivationUi(context, {
     getWorkspaceRoot: options.defaultRepositoryPath,
     trackRecentlyViewed: options.trackRecentlyViewed,
     resolveConflict: async (filePath: string) => {
@@ -65,8 +43,8 @@ export function registerExtensionActivationUi(options: {
     onCopyContext: options.onCopyContext,
     viewType: TARS_CHAT_VIEW_TYPE,
     createViewProvider: () => createTarsChatViewProvider({
-      extensionUri: options.extensionUri,
-      buildDashboardHtml: (webview) => buildChatSurfaceHtmlForWebview(webview, options.extensionUri, "dashboard"),
+      extensionUri: context.extensionUri,
+      buildDashboardHtml: page => buildChatSurfaceHtmlForWebview(page, "dashboard"),
       handleWebviewMessage: options.handleWebviewMessage,
       onDisposeWebview: (webview) => {
         clearQueuedChatForBackend(webview);
@@ -74,7 +52,7 @@ export function registerExtensionActivationUi(options: {
         options.disposeSurface(webview);
       },
       initPanel: (webview) => options.getRuntimeController().initPanel(webview),
-      setView: options.setView,
+      setDashboard: options.setDashboard,
     }),
   });
 }

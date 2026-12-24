@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import { host, type ChatSurface } from "./host";
 
 import { listActivePullRequests, type ActivePullRequest } from "./githubFetch";
 import { pickSessionModel } from "./sessionModelSelection";
@@ -40,17 +40,17 @@ function pullRequestSubmitPrompt(pullRequest: ActivePullRequest): string {
 }
 
 export function createPullRequestReviewActions(opts: WebviewMessageControllerOptions): {
-  handle(webview: vscode.Webview, typed: Record<string, unknown>): Promise<boolean>;
+  handle(webview: ChatSurface, typed: Record<string, unknown>): Promise<boolean>;
 } {
   const reviewSessions = new Map<string, PullRequestReviewSession>();
 
-  async function sendAgentPrompt(webview: vscode.Webview, sessionId: string, prompt: string): Promise<void> {
+  async function sendAgentPrompt(webview: ChatSurface, sessionId: string, prompt: string): Promise<void> {
     webview.postMessage({ type: "userMessage", sessionId, text: prompt });
     await opts.handleChat(webview, prompt);
   }
 
   return {
-    async handle(webview: vscode.Webview, typed: Record<string, unknown>): Promise<boolean> {
+    async handle(webview: ChatSurface, typed: Record<string, unknown>): Promise<boolean> {
       if (typed.type === "listRepositoryPullRequests") {
         const sessionId = String(typed.sessionId || opts.surfaceState(webview).currentSessionId || "").trim();
         const repositoryPath = opts.repositoryPathForSession(sessionId);
@@ -93,7 +93,7 @@ export function createPullRequestReviewActions(opts: WebviewMessageControllerOpt
         try {
           pullRequests = await listActivePullRequests(repositoryPath);
         } catch (error) {
-          vscode.window.showWarningMessage(
+          host().ui.warn(
             `Could not load pull requests: ${error instanceof Error ? error.message : String(error)}`,
           );
           webview.postMessage({ type: "pullRequestReviewStartFailed", sessionId: sourceSessionId });
@@ -101,7 +101,7 @@ export function createPullRequestReviewActions(opts: WebviewMessageControllerOpt
         }
         const pullRequest = pullRequests.find(item => item.number === pullRequestNumber);
         if (!pullRequest) {
-          vscode.window.showWarningMessage(`Pull request #${pullRequestNumber} is no longer active in this repository.`);
+          host().ui.warn(`Pull request #${pullRequestNumber} is no longer active in this repository.`);
           webview.postMessage({ type: "pullRequestReviewStartFailed", sessionId: sourceSessionId });
           return true;
         }

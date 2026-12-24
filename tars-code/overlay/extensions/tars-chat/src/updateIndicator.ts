@@ -1,6 +1,5 @@
-import * as vscode from "vscode";
+import { host, type HostContext } from "./host";
 
-import { triggerWorkbenchUpdateInstall } from "./workbenchUpdateFlow";
 const UPDATE_TARS = "Update TARS";
 const DISMISS_UPDATE = "Dismiss";
 const OPEN_DOWNLOAD_PAGE = "Open Download Page";
@@ -32,7 +31,6 @@ interface ReleaseManifest {
 	downloads?: ReleaseManifestDownload[];
 }
 
-let view: vscode.WebviewView | undefined;
 let availableUpdate: TarsUpdateInfo | undefined;
 const noticeInFlight = new Set<string>();
 const notifiedUpdateKeys = new Set<string>();
@@ -42,7 +40,7 @@ function updateMessage(latestBuild: string): string {
 }
 
 function releaseManifestUrl(): string | undefined {
-	const explicit = (vscode.workspace.getConfiguration("tars").inspect<string>("releaseManifestUrl")?.globalValue || "").trim();
+	const explicit = (host().settings.getUser<string>("releaseManifestUrl") || "").trim();
 	if (!explicit) {
 		return undefined;
 	}
@@ -55,31 +53,10 @@ function releaseManifestUrl(): string | undefined {
 }
 
 function renderUpdateIndicator(): void {
-	void vscode.commands.executeCommand("setContext", "tars.updateAvailable", Boolean(availableUpdate));
-	if (!view) {
-		return;
-	}
-	if (availableUpdate) {
-		view.badge = {
-			value: 1,
-			tooltip: updateMessage(availableUpdate.latestBuild),
-		};
-		view.description = `Update ${availableUpdate.latestBuild}`;
-	} else {
-		view.badge = undefined;
-		view.description = undefined;
-	}
-}
-
-export function setTarsUpdateView(nextView: vscode.WebviewView): void {
-	view = nextView;
-	renderUpdateIndicator();
-}
-
-export function clearTarsUpdateView(disposedView: vscode.WebviewView): void {
-	if (view === disposedView) {
-		view = undefined;
-	}
+	host().updates.setAvailable(availableUpdate && {
+		build: availableUpdate.latestBuild,
+		message: updateMessage(availableUpdate.latestBuild),
+	});
 }
 
 function compareBuildVersions(left: string, right: string): number {
@@ -159,7 +136,7 @@ async function notifyAvailableUpdate(info: TarsUpdateInfo, diag?: (line: string)
 	noticeInFlight.add(noticeKey);
 
 	try {
-		const pick = await vscode.window.showInformationMessage(
+		const pick = await host().ui.info(
 			updateMessage(info.latestBuild),
 			UPDATE_TARS,
 			DISMISS_UPDATE,
@@ -191,16 +168,16 @@ async function recordAvailableUpdate(
 export async function openTarsDownloadPage(diag?: (line: string) => void, explicitUrl?: string): Promise<boolean> {
 	const targetUrl = explicitUrl || availableUpdate?.downloadUrl || DEFAULT_DOWNLOAD_URL;
 	try {
-		const opened = await vscode.env.openExternal(vscode.Uri.parse(targetUrl));
+		const opened = await host().openExternal(targetUrl);
 		if (!opened) {
-			void vscode.window.showWarningMessage(
+			void host().ui.warn(
 				`TARS could not open the download page. Go to ${DEFAULT_DOWNLOAD_URL} to download the latest build.`,
 			);
 		}
 		return opened;
 	} catch (err) {
 		diag?.(`update download open failed: ${String(err)}`);
-		void vscode.window.showWarningMessage(
+		void host().ui.warn(
 			`TARS could not open the download page. Go to ${DEFAULT_DOWNLOAD_URL} to download the latest build.`,
 		);
 		return false;
@@ -208,7 +185,7 @@ export async function openTarsDownloadPage(diag?: (line: string) => void, explic
 }
 
 async function offerManualDownload(message: string, diag?: (line: string) => void): Promise<void> {
-	const pick = await vscode.window.showInformationMessage(message, OPEN_DOWNLOAD_PAGE, DISMISS_UPDATE);
+	const pick = await host().ui.info(message, OPEN_DOWNLOAD_PAGE, DISMISS_UPDATE);
 	if (pick === OPEN_DOWNLOAD_PAGE) {
 		await openTarsDownloadPage(diag);
 	}
@@ -216,11 +193,11 @@ async function offerManualDownload(message: string, diag?: (line: string) => voi
 
 export async function installAvailableTarsUpdate(diag?: (line: string) => void): Promise<void> {
 	if (!availableUpdate) {
-		void vscode.window.showInformationMessage("No TARS update is currently detected. Run TARS: Check for Updates to check again.");
+		void host().ui.info("No TARS update is currently detected. Run TARS: Check for Updates to check again.");
 		return;
 	}
 
-	const handledByWorkbench = await triggerWorkbenchUpdateInstall(diag);
+	const handledByWorkbench = await host().updates.install(diag);
 	if (handledByWorkbench) {
 		return;
 	}
@@ -292,7 +269,7 @@ export async function checkTarsReleaseManifest(
 }
 
 export function startTarsUpdateChecks(
-	context: vscode.ExtensionContext,
+	context: HostContext,
 	currentBuild: string,
 	fetchImpl: FetchLike = globalThis.fetch,
 	diag?: (line: string) => void,

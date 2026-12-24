@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import * as vscode from "vscode";
+import { host } from "./host";
 
 function findTarsRepoRoot(start: string): string | undefined {
 	let dir = path.resolve(start);
@@ -25,7 +25,7 @@ export function venvExecutable(root: string, name: string): string {
 // The root comes from user settings or the editor build, never from the
 // workspace: TARS launches executables from it.
 export function resolveTarsRoot(extensionPath: string): string | undefined {
-	const configured = vscode.workspace.getConfiguration("tars").get<string>("rootPath")?.trim();
+	const configured = host().settings.get<string>("rootPath")?.trim();
 	if (configured) {
 		const root = path.resolve(configured);
 		if (fs.existsSync(venvExecutable(root, "tars"))) { return root; }

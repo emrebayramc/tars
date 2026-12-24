@@ -1,5 +1,5 @@
 import * as fs from "fs";
-import * as vscode from "vscode";
+import { host, type ChatSurface } from "./host";
 
 import { OutsideRepositoryError, resolveRepositoryFilePath } from "./repositoryFileAccess";
 import type { WebviewMessageControllerOptions } from "./webviewMessageTypes";
@@ -12,11 +12,11 @@ interface Grants {
   pending: Map<string, Promise<boolean>>;
 }
 
-const grants = new WeakMap<vscode.Webview, Grants>();
+const grants = new WeakMap<ChatSurface, Grants>();
 
 export function chatResourceContext(
   opts: WebviewMessageControllerOptions,
-  webview: vscode.Webview,
+  webview: ChatSurface,
 ): string {
   const sessionId = opts.surfaceState(webview).currentSessionId;
   return JSON.stringify([opts.serverUrl(), sessionId, opts.repositoryPathForSession(sessionId)]);
@@ -24,7 +24,7 @@ export function chatResourceContext(
 
 export async function authorizeChatResource(
   opts: WebviewMessageControllerOptions,
-  webview: vscode.Webview,
+  webview: ChatSurface,
   file: string,
   requestApproval: boolean,
 ): Promise<string> {
@@ -49,9 +49,10 @@ export async function authorizeChatResource(
   if (!requestApproval) throw new ChatResourceApprovalRequired("This file is outside the chat's repository");
   let pending = state.pending.get(canonical);
   if (!pending) {
-    pending = Promise.resolve(vscode.window.showWarningMessage(
+    pending = Promise.resolve(host().ui.modal(
+      "warn",
       "Allow this chat to open and preview this external file?",
-      { modal: true, detail: `${canonical}\n\nOnly this exact path is allowed, while this chat view remains open. Repository tool permissions do not change.` },
+      `${canonical}\n\nOnly this exact path is allowed, while this chat view remains open. Repository tool permissions do not change.`,
       "Allow file",
     )).then(choice => choice === "Allow file");
     state.pending.set(canonical, pending);

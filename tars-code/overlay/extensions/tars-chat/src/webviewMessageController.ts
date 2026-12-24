@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import { host, type ChatSurface } from "./host";
 import { deleteSessionHistoryCache } from "./sessionHistoryCache";
 import { forgetBackendRepository } from "./repositoryContext";
 import { backendScopeId, matchingLegacyBackendScope } from "./backendSessionScope";
@@ -36,13 +36,13 @@ export function createWebviewMessageController(
   const pullRequestActions = createPullRequestReviewActions(opts);
   const requestInspector = createRequestInspectorController(opts);
 
-  async function sendAgentPrompt(webview: vscode.Webview, sessionId: string, prompt: string): Promise<void> {
+  async function sendAgentPrompt(webview: ChatSurface, sessionId: string, prompt: string): Promise<void> {
     webview.postMessage({ type: "userMessage", sessionId, text: prompt });
     await opts.handleChat(webview, prompt);
   }
 
   async function revealSessionInChatPanel(
-    source: vscode.Webview,
+    source: ChatSurface,
     sessionId: string,
     sessionMessage: Record<string, unknown>,
   ): Promise<void> {
@@ -59,7 +59,7 @@ export function createWebviewMessageController(
   }
 
   async function handleNewSession(
-    webview: vscode.Webview,
+    webview: ChatSurface,
     repositoryId?: string,
     repositoryPathHint?: string,
   ): Promise<void> {
@@ -78,7 +78,7 @@ export function createWebviewMessageController(
     }
     const repositoryPath = repositoryId ? opts.repositoryPathForId(repositoryId) : undefined;
     if (repositoryId && !repositoryPath) {
-      vscode.window.showWarningMessage(
+      host().ui.warn(
         "tars-chat: this repository has no checkout on this machine. Use \u201c+ Add repository\u201d to point TARS at your local clone.",
       );
       return;
@@ -119,7 +119,7 @@ export function createWebviewMessageController(
     await opts.syncDashboardSessionFromChatWebview(webview);
   }
 
-  async function handleWebviewMessage(webview: vscode.Webview, msg: unknown): Promise<void> {
+  async function handleWebviewMessage(webview: ChatSurface, msg: unknown): Promise<void> {
     if (!msg || typeof msg !== "object") {
       return;
     }
@@ -195,9 +195,10 @@ export function createWebviewMessageController(
       }, String(typed.currentModel || ""));
       if (!model || model === typed.currentModel || scope !== backendScopeId(opts.serverUrl()) ||
           opts.surfaceState(webview).currentSessionId !== sessionId) return;
-      const confirm = await vscode.window.showWarningMessage(
+      const confirm = await host().ui.modal(
+        "warn",
         "Changing models keeps this chat history, but the next response must replay local context instead of continuing the previous model's response chain. Change only when the session is idle.",
-        { modal: true }, "Change model",
+        undefined, "Change model",
       );
       if (confirm !== "Change model" || scope !== backendScopeId(opts.serverUrl()) ||
           opts.surfaceState(webview).currentSessionId !== sessionId) return;
@@ -222,7 +223,7 @@ export function createWebviewMessageController(
         }
         opts.broadcastToWebviews({ type: "modelUpdate", sessionId, sessionModel: model, activeModel: { model, display_name: model.split("/").pop() } });
       } catch (err) {
-        vscode.window.showErrorMessage(`tars-chat: could not change model: ${String(err)}`);
+        host().ui.error(`tars-chat: could not change model: ${String(err)}`);
       }
       return;
     }
@@ -319,7 +320,7 @@ export function createWebviewMessageController(
         });
       } catch (error) {
         if (scope !== backendScopeId(opts.serverUrl())) return;
-        vscode.window.showErrorMessage(`tars-chat: could not load older sessions: ${String(error)}`);
+        host().ui.error(`tars-chat: could not load older sessions: ${String(error)}`);
       }
       return;
     }
@@ -334,9 +335,10 @@ export function createWebviewMessageController(
       const hidden = typed.hidden !== false;
       if (hidden) {
         const name = String(typed.name || "").trim() || "this repository";
-        const choice = await vscode.window.showWarningMessage(
+        const choice = await host().ui.modal(
+          "warn",
           `Remove ${name} from the sidebar?`,
-          { modal: true, detail: "Its chats are kept and the repository returns if you start a new chat in it." },
+          "Its chats are kept and the repository returns if you start a new chat in it.",
           "Remove",
         );
         if (choice !== "Remove") return;
@@ -351,9 +353,10 @@ export function createWebviewMessageController(
       const base = opts.serverUrl();
       const scope = backendScopeId(base);
       const name = String(typed.name || "").trim() || "this workspace";
-      const choice = await vscode.window.showWarningMessage(
+      const choice = await host().ui.modal(
+        "warn",
         `Permanently delete TARS data for ${name}?`,
-        { modal: true, detail: "All TARS sessions and history for this workspace will be deleted. Your local checkout will not be deleted. This cannot be undone." },
+        "All TARS sessions and history for this workspace will be deleted. Your local checkout will not be deleted. This cannot be undone.",
         "Delete Permanently",
       );
       if (choice !== "Delete Permanently") return;
@@ -380,10 +383,10 @@ export function createWebviewMessageController(
         const sessions = opts.getLastKnownSessions().filter(session => !sessionIds.includes(session.id));
         opts.broadcastToWebviews(message);
         opts.broadcastToWebviews({ type: "updateSessions", backendScope: scope, sessions, repositories: payload.repositories });
-        if (cacheError) vscode.window.showErrorMessage(`TARS data was deleted, but a local transcript cache could not be removed: ${String(cacheError)}`);
+        if (cacheError) host().ui.error(`TARS data was deleted, but a local transcript cache could not be removed: ${String(cacheError)}`);
       } catch (error) {
         if (scope !== backendScopeId(opts.serverUrl())) return;
-        vscode.window.showErrorMessage(`tars-chat: could not delete workspace: ${String(error)}`);
+        host().ui.error(`tars-chat: could not delete workspace: ${String(error)}`);
       }
       return;
     }
@@ -415,9 +418,10 @@ export function createWebviewMessageController(
       if (!sessionId) return;
       const scope = backendScopeId(opts.serverUrl());
       const title = String(typed.title || "").trim() || "Untitled";
-      const choice = await vscode.window.showWarningMessage(
+      const choice = await host().ui.modal(
+        "warn",
         `Delete session "${title}"?`,
-        { modal: true, detail: "This permanently removes the session and its history." },
+        "This permanently removes the session and its history.",
         "Delete",
       );
       if (choice === "Delete" && scope === backendScopeId(opts.serverUrl())) {
@@ -438,7 +442,7 @@ export function createWebviewMessageController(
         if (!loaded || String((loaded as { sessionId?: string }).sessionId || "").trim() !== requestedSessionId) {
           const warning = `Could not start Improve for session ${requestedSessionId} in this workspace. Open the session's workspace and try again.`;
           chatWebview.postMessage({ type: "chatError", sessionId: requestedSessionId, text: warning });
-          void vscode.window.showWarningMessage(warning);
+          void host().ui.warn(warning);
           await opts.syncDashboardSessionFromChatWebview(chatWebview, requestedSessionId);
           return;
         }
@@ -457,21 +461,21 @@ export function createWebviewMessageController(
     if (typed.type === "openPath") return openPath(opts, webview, typed);
     if (typed.type === "copyTurnId") {
       const turnUid = String(typed.turnUid || "").trim();
-      if (turnUid) await vscode.env.clipboard.writeText(turnUid);
+      if (turnUid) await host().writeClipboard(turnUid);
       return;
     }
     if (typed.type === "copySessionId") {
       const sessionId = String((typed as { sessionId?: string }).sessionId || "").trim()
         || opts.surfaceState(webview).currentSessionId || "";
       if (sessionId) {
-        await vscode.env.clipboard.writeText(sessionId);
+        await host().writeClipboard(sessionId);
         webview.postMessage({ type: "sessionIdCopied" });
       }
       return;
     }
     if (typed.type === "copyText") {
       const text = String((typed as { text?: string }).text || "");
-      if (text) await vscode.env.clipboard.writeText(text);
+      if (text) await host().writeClipboard(text);
       return;
     }
     if (typed.type === "checkPasteContext") {

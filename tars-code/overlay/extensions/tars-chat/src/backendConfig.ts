@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import { host, type Disposable, type HostContext, type SecretStore } from "./host";
 
 export const DEFAULT_LOCAL_URL = "http://127.0.0.1:8787";
 
@@ -8,10 +8,10 @@ const API_KEY_SECRET = "tars.apiKey";
 export type BackendMode = "local" | "remote";
 
 let apiKey = "";
-let apiKeyStorage: vscode.SecretStorage | undefined;
+let apiKeyStorage: SecretStore | undefined;
 const apiKeyListeners = new Set<() => void>();
 
-export function onDidChangeApiKey(listener: () => void): vscode.Disposable {
+export function onDidChangeApiKey(listener: () => void): Disposable {
   apiKeyListeners.add(listener);
   return { dispose: () => { apiKeyListeners.delete(listener); } };
 }
@@ -56,7 +56,7 @@ export function isPlaceholderUrl(value: string): boolean {
 
 /** The backend URL from user settings; empty when the user has not set one. */
 export function configuredServerUrl(): string {
-  return normalizeUrl(vscode.workspace.getConfiguration("tars").inspect<string>("serverUrl")?.globalValue || "");
+  return normalizeUrl(host().settings.getUser<string>("serverUrl") || "");
 }
 
 export function serverUrl(): string {
@@ -75,14 +75,14 @@ export function resolveApiKey(): string {
 async function migrateApiKeySetting(): Promise<void> {
   // tars.apiKey is still accepted as input (tarside.sh writes it); move it
   // into SecretStorage so the key does not stay in settings.json.
-  const cfg = vscode.workspace.getConfiguration("tars");
-  const legacy = (cfg.inspect<string>("apiKey")?.globalValue || "").trim();
+  const { settings } = host();
+  const legacy = (settings.getUser<string>("apiKey") || "").trim();
   if (!legacy) return;
   await storeApiKey(legacy);
-  await cfg.update("apiKey", undefined, vscode.ConfigurationTarget.Global);
+  await settings.setUser("apiKey", undefined);
 }
 
-export async function initializeApiKey(context: vscode.ExtensionContext): Promise<void> {
+export async function initializeApiKey(context: HostContext): Promise<void> {
   apiKeyStorage = context.secrets;
   await migrateApiKeySetting();
   apiKey = (await context.secrets.get(API_KEY_SECRET)) || "";
@@ -93,10 +93,10 @@ export async function initializeApiKey(context: vscode.ExtensionContext): Promis
     apiKey = next;
     fireApiKeyChanged();
   }));
-  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
-    if (!event.affectsConfiguration("tars.apiKey")) return;
+  context.subscriptions.push(host().settings.onDidChange(affects => {
+    if (!affects("apiKey")) return;
     migrateApiKeySetting().catch(error => {
-      void vscode.window.showErrorMessage(`TARS: could not move tars.apiKey into secure storage: ${String(error)}`);
+      void host().ui.error(`TARS: could not move tars.apiKey into secure storage: ${String(error)}`);
     });
   }));
 }

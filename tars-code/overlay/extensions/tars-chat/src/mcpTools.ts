@@ -1,13 +1,11 @@
 import * as fs from "fs";
 import * as path from "path";
-import * as vscode from "vscode";
-import { setMcpRepositoryRoot } from "./mcpProvider";
-import { waitForMcpDefinitions } from "./mcpDefinitionWait";
+import { host, type McpGateway } from "./host";
 import { isMcpRateLimitedResponse, MCP_RATE_LIMIT_TERMINAL, mcpToolResultText } from "./mcpResult";
 
 const MCP_SERVER_NAME_RE = /^[A-Za-z0-9_.-]{1,80}$/;
 
-let mcpGateway: vscode.McpGateway | undefined;
+let mcpGateway: McpGateway | undefined;
 let mcpGatewaySessionId: string | undefined;
 let mcpGatewayInitialization: Promise<void> | undefined;
 let mcpGatewayGeneration = 0;
@@ -197,12 +195,12 @@ interface McpJsonRpcResponse {
   error?: { code?: number; message?: string; data?: unknown };
 }
 
-async function ensureMcpGateway(): Promise<vscode.McpGateway> {
+async function ensureMcpGateway(): Promise<McpGateway> {
   if (mcpGateway) {
     return mcpGateway;
   }
   const generation = mcpGatewayGeneration;
-  const gateway = await vscode.lm.startMcpGateway();
+  const gateway = await host().mcp.startGateway();
   if (generation !== mcpGatewayGeneration) {
     gateway?.dispose();
     throw new Error("MCP gateway context changed during startup");
@@ -251,7 +249,7 @@ async function postMcpGateway(
     if (mcpGatewaySessionId) {
       headers["Mcp-Session-Id"] = mcpGatewaySessionId;
     }
-    return fetch(gateway.address.toString(), {
+    return fetch(gateway.address, {
       method: "POST",
       headers,
       body: JSON.stringify(body),
@@ -350,18 +348,12 @@ function resetMcpGateway(): void {
 }
 
 async function prepareMcpGateway(cwd: string): Promise<number> {
-  const repositoryUpdate = await setMcpRepositoryRoot(cwd);
+  const repositoryUpdate = await host().mcp.setRepositoryRoot(cwd);
   if (repositoryUpdate.changed) {
     resetMcpGateway();
   }
   const generation = mcpGatewayGeneration;
-  await waitForMcpDefinitions(
-    {
-      definitions: () => vscode.lm.mcpServerDefinitions,
-      onDidChange: listener => vscode.lm.onDidChangeMcpServerDefinitions(listener),
-    },
-    repositoryUpdate.expectedDefinitions,
-  );
+  await repositoryUpdate.ready();
   if (generation !== mcpGatewayGeneration) {
     throw new Error("MCP gateway context changed while loading definitions");
   }

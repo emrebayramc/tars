@@ -8,6 +8,8 @@ repository root `AGENTS.md`; the notes below are specific to this folder.
   inside `vscode/`, `git diff` shows edits not yet carried back.
 - Keep patches to upstream Code - OSS files minimal. Put TARS behavior in
   `overlay/extensions/tars-chat/` where possible.
+- In that extension, only `src/vscode/` and `src/extension.ts` may import
+  `vscode`; everything else uses `src/host.ts`.
 - Upstream files keep their Microsoft copyright headers. Do not reformat or
   restyle upstream code.
 - `overlay/product.json` must not point at Microsoft services (extension

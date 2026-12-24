@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import { suite, test } from "mocha";
 
 import { toolGetPullRequestFile } from "./pullRequestFileTool";
+import { executeToolBatchLocally } from "./toolExecutor";
 
 suite("pinned pull request file", () => {
 	test("rejects an unsafe or unpinned source read", async () => {
@@ -40,19 +41,7 @@ suite("pinned pull request file", () => {
 			assert.strictEqual(result.blob_sha, blob);
 			assert.strictEqual(commands.length, 1);
 			assert.match(commands[0][1], new RegExp(`contents/src/load\\.js\\?ref=${revision}$`));
-			const Module = require("module") as { _load: (name: string, parent: unknown, isMain: boolean) => unknown };
-			const load = Module._load;
-			Module._load = function (name, parent, isMain) {
-				return name === "vscode" ? {
-					EventEmitter: class { event = () => ({ dispose: () => undefined }); fire() { } },
-					window: { createTerminal: () => ({ show: () => undefined }),
-						onDidCloseTerminal: () => ({ dispose: () => undefined }) },
-				} : load.call(this, name, parent, isMain);
-			};
-			let execute: typeof import("./toolExecutor").executeToolBatchLocally;
-			try { execute = (require("./toolExecutor") as typeof import("./toolExecutor")).executeToolBatchLocally; }
-			finally { Module._load = load; }
-			const [receipt] = await execute([{
+			const [receipt] = await executeToolBatchLocally([{
 				call_id: "pinned", name: "GetPullRequestFile",
 				args: { pr: "https://github.com/acme/widgets/pull/42", revision,
 					path: "src/load.js", start_line: 1, end_line: 10 },

@@ -1,4 +1,6 @@
-import * as vscode from "vscode";
+import * as fs from "fs";
+
+import { host, type ChatSurface } from "./host";
 
 import type { SessionStatePayload, SessionSummary } from "./sessionMessages";
 import { createLatestRequestCoordinator } from "./latestRequestCoordinator";
@@ -8,11 +10,11 @@ import { backendScopeId } from "./backendSessionScope";
 import { closeExtensionBrowserSessions } from "./browserSession";
 
 export interface SessionControllerOptions {
-  stopWatchStream: (webview?: vscode.Webview) => void;
-  setSurfaceSession: (webview: vscode.Webview, sessionId: string) => void;
-  surfaceState: (webview: vscode.Webview) => SurfaceState;
-  setWatchResumeCursor: (webview: vscode.Webview, snapshot?: SessionStatePayload["live_stream"] | null) => void;
-  startWatchStream: (webview: vscode.Webview) => void;
+  stopWatchStream: (webview?: ChatSurface) => void;
+  setSurfaceSession: (webview: ChatSurface, sessionId: string) => void;
+  surfaceState: (webview: ChatSurface) => SurfaceState;
+  setWatchResumeCursor: (webview: ChatSurface, snapshot?: SessionStatePayload["live_stream"] | null) => void;
+  startWatchStream: (webview: ChatSurface) => void;
   getLastKnownSessions: () => SessionSummary[];
   setLastKnownSessions: (sessions: SessionSummary[]) => void;
   emptyLoadSessionMessage: (sessionId: string, sessions: SessionSummary[], preserveProgress?: boolean) => Record<string, unknown>;
@@ -23,24 +25,24 @@ export interface SessionControllerOptions {
   ensureSessionRepository: (sessionId: string) => string | undefined;
   hydrateSessionRepository: (sessionId: string | undefined, repositoryPath: string | undefined) => void;
   nodeFetch: typeof globalThis.fetch;
-  requestHeaders: (webview?: vscode.Webview) => Record<string, string>;
-  providerHeaders: (webview: vscode.Webview) => Promise<Record<string, string>>;
-  updateCookie: (res: Response, webview?: vscode.Webview) => void;
+  requestHeaders: (webview?: ChatSurface) => Record<string, string>;
+  providerHeaders: (webview: ChatSurface) => Promise<Record<string, string>>;
+  updateCookie: (res: Response, webview?: ChatSurface) => void;
   tarsDiagLine: (line: string) => void;
-  initPanel: (webview: vscode.Webview, background?: boolean) => Promise<void>;
+  initPanel: (webview: ChatSurface, background?: boolean) => Promise<void>;
   broadcastToWebviews: (message: Record<string, unknown>) => void;
 }
 
 export interface SessionController {
-  newSession(webview: vscode.Webview, repositoryPath?: string, model?: string): Promise<Record<string, unknown> | undefined>;
-  selectSession(webview: vscode.Webview, sessionId: string, restoredFromDom?: boolean): Promise<Record<string, unknown> | undefined>;
-  adoptSessionMessage(target: vscode.Webview, source: vscode.Webview, loadMessage: Record<string, unknown>): void;
-  exportSession(webview: vscode.Webview, sessionId: string): Promise<void>;
-  fetchSessionDebugLogs(webview: vscode.Webview, sessionId: string, tailLines?: number): Promise<void>;
-  importSession(webview: vscode.Webview): Promise<void>;
-  deleteSession(webview: vscode.Webview, sessionId: string): Promise<void>;
-  requestRenameSession(webview: vscode.Webview, sessionId: string, currentTitle?: string): Promise<void>;
-  renameSession(webview: vscode.Webview, sessionId: string, title: string): Promise<void>;
+  newSession(webview: ChatSurface, repositoryPath?: string, model?: string): Promise<Record<string, unknown> | undefined>;
+  selectSession(webview: ChatSurface, sessionId: string, restoredFromDom?: boolean): Promise<Record<string, unknown> | undefined>;
+  adoptSessionMessage(target: ChatSurface, source: ChatSurface, loadMessage: Record<string, unknown>): void;
+  exportSession(webview: ChatSurface, sessionId: string): Promise<void>;
+  fetchSessionDebugLogs(webview: ChatSurface, sessionId: string, tailLines?: number): Promise<void>;
+  importSession(webview: ChatSurface): Promise<void>;
+  deleteSession(webview: ChatSurface, sessionId: string): Promise<void>;
+  requestRenameSession(webview: ChatSurface, sessionId: string, currentTitle?: string): Promise<void>;
+  renameSession(webview: ChatSurface, sessionId: string, title: string): Promise<void>;
 }
 
 function isAbortError(err: unknown): boolean {
@@ -48,21 +50,21 @@ function isAbortError(err: unknown): boolean {
 }
 
 export function createSessionController(opts: SessionControllerOptions): SessionController {
-  const selections = createLatestRequestCoordinator<vscode.Webview, string>(10_000);
+  const selections = createLatestRequestCoordinator<ChatSurface, string>(10_000);
   let newSessionRequestCount = 0;
-  const selectionGenerations = new Map<vscode.Webview, number>();
+  const selectionGenerations = new Map<ChatSurface, number>();
 
-  function beginSelectionGeneration(webview: vscode.Webview): number {
+  function beginSelectionGeneration(webview: ChatSurface): number {
     const generation = (selectionGenerations.get(webview) || 0) + 1;
     selectionGenerations.set(webview, generation);
     return generation;
   }
 
-  function isCurrentSelectionGeneration(webview: vscode.Webview, generation: number): boolean {
+  function isCurrentSelectionGeneration(webview: ChatSurface, generation: number): boolean {
     return selectionGenerations.get(webview) === generation;
   }
 
-  async function newSession(webview: vscode.Webview, repositoryPath?: string, model?: string): Promise<Record<string, unknown> | undefined> {
+  async function newSession(webview: ChatSurface, repositoryPath?: string, model?: string): Promise<Record<string, unknown> | undefined> {
     selectionGenerations.set(webview, (selectionGenerations.get(webview) || 0) + 1);
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
@@ -152,7 +154,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
   }
 
   async function restoreConfirmedSession(
-    webview: vscode.Webview,
+    webview: ChatSurface,
     pendingSessionId: string,
     confirmedSessionId: string,
   ): Promise<void> {
@@ -166,7 +168,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
     await opts.initPanel(webview);
   }
 
-  async function selectSession(webview: vscode.Webview, sessionId: string, restoredFromDom = false): Promise<Record<string, unknown> | undefined> {
+  async function selectSession(webview: ChatSurface, sessionId: string, restoredFromDom = false): Promise<Record<string, unknown> | undefined> {
     const selectionGenerationAtStart = beginSelectionGeneration(webview);
     const surface = opts.surfaceState(webview);
     const confirmedSessionId = (surface.lastConfirmedSessionId || "").trim();
@@ -260,7 +262,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
         ? `Opening session ${sessionId} timed out.`
         : `Could not open session ${sessionId}: ${String(err)}`.slice(0, 600);
       // Sidebar selections may fail before a chat panel exists to show chatError.
-      void vscode.window.showErrorMessage(text);
+      void host().ui.error(text);
       // The optimistic bind above rewrote cookie and last-session persistence to
       // the pending id. previous surface ids can themselves be unconfirmed
       // optimistic binds from a rapid A→B→C sequence, so restore the last
@@ -278,8 +280,8 @@ export function createSessionController(opts: SessionControllerOptions): Session
 
   /** Point a second surface at a session another surface already fetched, without re-hitting the server. */
   function adoptSessionMessage(
-    target: vscode.Webview,
-    source: vscode.Webview,
+    target: ChatSurface,
+    source: ChatSurface,
     loadMessage: Record<string, unknown>,
   ): void {
     if (loadMessage.backendScope !== backendScopeId(opts.serverUrl())) return;
@@ -307,7 +309,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
     opts.startWatchStream(target);
   }
 
-  async function exportSession(_webview: vscode.Webview, sessionId: string): Promise<void> {
+  async function exportSession(_webview: ChatSurface, sessionId: string): Promise<void> {
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
     const res = await opts.nodeFetch(`${base}/api/sessions/export/${sessionId}`, { headers: opts.requestHeaders() });
@@ -315,20 +317,20 @@ export function createSessionController(opts: SessionControllerOptions): Session
     const data = await res.json() as Record<string, unknown>;
     const content = JSON.stringify(data, null, 2);
     const title = String(data.title || "session").replace(/[^a-zA-Z0-9_-]/g, "_").substring(0, 40);
-    const uri = await vscode.window.showSaveDialog({
-      defaultUri: vscode.Uri.file(`tars-session-${title}.json`),
+    const filePath = await host().ui.saveFile({
+      defaultPath: `tars-session-${title}.json`,
       filters: { "JSON": ["json"] },
     });
     if (scope !== backendScopeId(opts.serverUrl())) return;
-    if (uri) {
-      await vscode.workspace.fs.writeFile(uri, Buffer.from(content, "utf-8"));
-      vscode.window.showInformationMessage(`Session exported to ${uri.fsPath}`);
+    if (filePath) {
+      await host().files.write(filePath, Buffer.from(content, "utf-8"));
+      host().ui.info(`Session exported to ${filePath}`);
     }
   }
 
-  async function fetchSessionDebugLogs(webview: vscode.Webview, sessionId: string, tailLines?: number): Promise<void> {
+  async function fetchSessionDebugLogs(webview: ChatSurface, sessionId: string, tailLines?: number): Promise<void> {
     if (!sessionId) {
-      vscode.window.showWarningMessage("tars-chat: no session id selected to fetch logs for");
+      host().ui.warn("tars-chat: no session id selected to fetch logs for");
       return;
     }
     const base = opts.serverUrl();
@@ -341,33 +343,30 @@ export function createSessionController(opts: SessionControllerOptions): Session
       opts.updateCookie(res, webview);
       if (!res.ok) {
         const body = await res.text().catch(() => "");
-        vscode.window.showWarningMessage(`Failed to fetch logs: HTTP ${res.status} ${body.slice(0, 200)}`);
+        host().ui.warn(`Failed to fetch logs: HTTP ${res.status} ${body.slice(0, 200)}`);
         return;
       }
       const payload = await res.json() as { ok?: boolean; session_id?: string; session_title?: string; log_path?: string; lines?: string[] };
       if (scope !== backendScopeId(opts.serverUrl())) return;
       const header = `# Session logs for ${sessionId}\n\nTitle: ${payload.session_title || ""}\nLog path: ${payload.log_path || ""}\n\n`;
       const content = header + (Array.isArray(payload.lines) ? payload.lines.join("\n") : String(payload.lines || ""));
-      const doc = await vscode.workspace.openTextDocument({ content, language: "markdown" });
-      await vscode.window.showTextDocument(doc, { preview: false });
+      await host().files.showUntitled(content, "markdown");
     } catch (err) {
       if (scope !== backendScopeId(opts.serverUrl())) return;
       opts.tarsDiagLine(`fetchSessionDebugLogs failed: ${String(err)}`);
-      vscode.window.showWarningMessage(`tars-chat: could not fetch logs: ${String(err)}`);
+      host().ui.warn(`tars-chat: could not fetch logs: ${String(err)}`);
     }
   }
 
-  async function importSession(webview: vscode.Webview): Promise<void> {
-    const uris = await vscode.window.showOpenDialog({
-      canSelectMany: false,
+  async function importSession(webview: ChatSurface): Promise<void> {
+    const filePath = await host().ui.selectFile({
       filters: { "JSON": ["json"] },
       openLabel: "Import Session",
     });
-    if (!uris || uris.length === 0) {
+    if (!filePath) {
       return;
     }
-    const raw = await vscode.workspace.fs.readFile(uris[0]);
-    const data = JSON.parse(Buffer.from(raw).toString("utf-8"));
+    const data = JSON.parse(await fs.promises.readFile(filePath, "utf-8"));
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
     const res = await opts.nodeFetch(`${base}/api/sessions/import`, {
@@ -384,10 +383,10 @@ export function createSessionController(opts: SessionControllerOptions): Session
       opts.surfaceState(webview).lastConfirmedSessionId = result.session_id;
     }
     await opts.initPanel(webview);
-    vscode.window.showInformationMessage("Session imported");
+    host().ui.info("Session imported");
   }
 
-  async function deleteSession(webview: vscode.Webview, sessionId: string): Promise<void> {
+  async function deleteSession(webview: ChatSurface, sessionId: string): Promise<void> {
     opts.stopWatchStream(webview);
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
@@ -407,24 +406,23 @@ export function createSessionController(opts: SessionControllerOptions): Session
     await opts.initPanel(webview);
   }
 
-  async function requestRenameSession(webview: vscode.Webview, sessionId: string, currentTitle?: string): Promise<void> {
+  async function requestRenameSession(webview: ChatSurface, sessionId: string, currentTitle?: string): Promise<void> {
     const scope = backendScopeId(opts.serverUrl());
     const trimmedSessionId = (sessionId || "").trim();
     if (!trimmedSessionId) {
-      vscode.window.showWarningMessage("tars-chat: select a session before renaming.");
+      host().ui.warn("tars-chat: select a session before renaming.");
       return;
     }
 
-    const nextTitle = await vscode.window.showInputBox({
+    const nextTitle = await host().ui.input({
       title: "Rename session",
       prompt: "Enter a new title for this session",
       value: (currentTitle || "Untitled").trim() || "Untitled",
-      ignoreFocusOut: true,
       validateInput: (value) => {
         if (!value.trim()) {
           return "Session title cannot be empty.";
         }
-        return null;
+        return undefined;
       },
     });
     if (nextTitle === undefined) {
@@ -440,7 +438,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
     await renameSession(webview, trimmedSessionId, trimmedTitle);
   }
 
-  async function renameSession(webview: vscode.Webview, sessionId: string, title: string): Promise<void> {
+  async function renameSession(webview: ChatSurface, sessionId: string, title: string): Promise<void> {
     const trimmedTitle = (title || "").trim();
     const trimmedSessionId = (sessionId || "").trim();
     if (!trimmedTitle || !trimmedSessionId) {
@@ -459,7 +457,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
     opts.updateCookie(res, webview);
     if (!res.ok) {
       const errBody = await res.text().catch(() => "");
-      vscode.window.showWarningMessage(`Failed to rename session: HTTP ${res.status} ${errBody.slice(0, 160)}`);
+      host().ui.warn(`Failed to rename session: HTTP ${res.status} ${errBody.slice(0, 160)}`);
       return;
     }
 

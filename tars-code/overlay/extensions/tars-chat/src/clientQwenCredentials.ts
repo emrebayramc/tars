@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import { host, type SecretStore } from "./host";
 import { backendScopeId } from "./backendSessionScope";
 
 interface QwenCredential {
@@ -23,7 +23,7 @@ function validQwenBase(value: string): boolean {
 }
 
 export function createClientQwenCredentials(
-  storage: () => vscode.SecretStorage | undefined, serverUrl: () => string,
+  storage: () => SecretStore | undefined, serverUrl: () => string,
 ) {
   const storageKey = (url: string) => `tars.qwenCredentials.${backendScopeId(url)}`;
   async function read(scopeKey = storageKey(serverUrl())): Promise<QwenCredential> {
@@ -74,7 +74,7 @@ export function createClientQwenCredentials(
     const backend = serverUrl();
     const scope = backendScopeId(backend);
     if (!secureBackend(backend)) {
-      void vscode.window.showErrorMessage("Use HTTPS to send QwenCloud credentials to a remote TARS backend.");
+      void host().ui.error("Use HTTPS to send QwenCloud credentials to a remote TARS backend.");
       return false;
     }
     let saved: QwenCredential;
@@ -84,19 +84,17 @@ export function createClientQwenCredentials(
       saved = { key: "", base: "" };
     }
     if (scope !== backendScopeId(serverUrl())) return false;
-    const base = await vscode.window.showInputBox({
+    const base = await host().ui.input({
       title: "QwenCloud base URL",
       value: saved.base || DEFAULT_QWEN_BASE,
-      ignoreFocusOut: true,
       validateInput: value => validQwenBase(value.trim())
         ? undefined : "Use an HTTPS QwenCloud or DashScope endpoint.",
     });
     if (base === undefined || scope !== backendScopeId(serverUrl())) return false;
-    const key = await vscode.window.showInputBox({
+    const key = await host().ui.input({
       title: "QwenCloud API key",
       prompt: "Stored in this IDE for the selected TARS account.",
       password: true,
-      ignoreFocusOut: true,
       validateInput: value => value.trim() ? undefined : "Enter your QwenCloud API key.",
     });
     if (key === undefined || scope !== backendScopeId(serverUrl())) return false;
@@ -104,7 +102,7 @@ export function createClientQwenCredentials(
       await update(base, key, false);
       return scope === backendScopeId(serverUrl());
     } catch {
-      void vscode.window.showErrorMessage("Could not save QwenCloud credentials in the IDE.");
+      void host().ui.error("Could not save QwenCloud credentials in the IDE.");
       return false;
     }
   }

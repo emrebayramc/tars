@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import type { ChatPanel, ChatSurface } from "./host";
 
 import {
   activeChatWebview as pickActiveChatWebview,
@@ -7,13 +7,13 @@ import {
 } from "./webviewSurfaceHelpers";
 
 export function createExtensionWebviewSurfaces(options: {
-  getDashboardWebview: () => vscode.Webview | undefined;
-  editorChatPanels: Set<vscode.WebviewPanel>;
-  getChatPanelWebview: () => vscode.Webview | undefined;
+  getDashboardWebview: () => ChatSurface | undefined;
+  editorChatPanels: Set<ChatPanel>;
+  getChatPanelWebview: () => ChatSurface | undefined;
 }) {
-  const allOpenWebviews = (): vscode.Webview[] =>
+  const allOpenWebviews = (): ChatSurface[] =>
     collectOpenWebviews(options.getDashboardWebview(), options.editorChatPanels);
-  const activeChatWebview = (): vscode.Webview | undefined =>
+  const activeChatWebview = (): ChatSurface | undefined =>
     pickActiveChatWebview(options.getChatPanelWebview(), options.getDashboardWebview());
   const broadcastToWebviews = (message: Record<string, unknown>): void => {
     postToWebviews(allOpenWebviews(), message);

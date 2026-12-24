@@ -1,11 +1,11 @@
-import * as vscode from "vscode";
+import type { ChatSurface } from "./host";
 import { randomUUID } from "crypto";
 
 export interface TurnInjectionControllerOptions {
-  surfaceState: (webview: vscode.Webview) => { currentSessionId?: string };
+  surfaceState: (webview: ChatSurface) => { currentSessionId?: string };
   serverUrl: () => string;
   nodeFetch: typeof globalThis.fetch;
-  requestHeaders: (webview: vscode.Webview) => Record<string, string>;
+  requestHeaders: (webview: ChatSurface) => Record<string, string>;
 }
 
 interface FileAttachment {
@@ -16,7 +16,7 @@ interface FileAttachment {
 
 export function createTurnInjectionController(
   opts: TurnInjectionControllerOptions,
-): (webview: vscode.Webview, text: string, files?: FileAttachment[], messageId?: string, requestedSessionId?: string) => Promise<void> {
+): (webview: ChatSurface, text: string, files?: FileAttachment[], messageId?: string, requestedSessionId?: string) => Promise<void> {
   return async (webview, text, files, messageId = randomUUID(), requestedSessionId) => {
     const message = text.trim();
     const attachments = (files ?? []).filter((file) => file.mime.startsWith("image/") && file.data);

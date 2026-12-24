@@ -57,7 +57,7 @@ suite('Lease-acknowledged terminal result delivery', () => {
         save: async (sessionId, turnId, results) => { savedResults.push({ sessionId, turnId, results }); },
       },
     });
-    const webview = { postMessage: (message: unknown) => messages.push(message) } as unknown as import('vscode').Webview;
+    const webview = { postMessage: (message: unknown) => messages.push(message) } as unknown as import('./host').ChatSurface;
 
     await handler(webview, 'http://tars.test', sessionId, JSON.stringify({
       batch: [{ call_id: 'call-1', name: 'Read', args: { path: 'README.md' } }],

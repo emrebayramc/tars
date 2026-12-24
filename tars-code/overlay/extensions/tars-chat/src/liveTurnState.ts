@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import type { ChatSurface } from "./host";
 
 import {
   markWatchTerminalDelivered,
@@ -71,7 +71,7 @@ export function advanceWatchResumeCursorForEvent(
 }
 
 export function deliverDoneEventToWebview(options: {
-  webview: vscode.Webview;
+  webview: ChatSurface;
   sessionId: string;
   state: SurfaceState;
   payload: LiveTurnDonePayload;
@@ -117,7 +117,7 @@ export function deliverDoneEventToWebview(options: {
 }
 
 export function deliverErrorEventToWebview(options: {
-  webview: vscode.Webview;
+  webview: ChatSurface;
   sessionId: string;
   state: SurfaceState;
   payload: LiveTurnErrorPayload;

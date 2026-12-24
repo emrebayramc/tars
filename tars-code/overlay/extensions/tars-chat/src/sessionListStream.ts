@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import { disposeAll, host, type Disposable } from "./host";
 import type { RepositoryGroup, SessionSummary } from "./sessionMessages";
 import { backendModeForUrl, onDidChangeApiKey } from "./backendConfig";
 import { backendScopeId, backendScopedRepositories } from "./backendSessionScope";
@@ -23,7 +23,7 @@ export interface SessionListStreamOptions {
  * landed. This stream is independent of any turn, so watches can close
  * immediately and a single subscriber serves every panel.
  */
-export function startSessionListStream(opts: SessionListStreamOptions): vscode.Disposable {
+export function startSessionListStream(opts: SessionListStreamOptions): Disposable {
 	let disposed = false;
 	let abort: AbortController | undefined;
 	let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -121,9 +121,9 @@ export function startSessionListStream(opts: SessionListStreamOptions): vscode.D
 		previous?.abort();
 		void connect();
 	};
-	const configurationListener = vscode.Disposable.from(
-		vscode.workspace.onDidChangeConfiguration(event => {
-			if (event.affectsConfiguration("tars.serverUrl")) reconnect();
+	const configurationListener = disposeAll(
+		host().settings.onDidChange(affects => {
+			if (affects("serverUrl")) reconnect();
 		}),
 		onDidChangeApiKey(reconnect),
 	);

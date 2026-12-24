@@ -157,7 +157,7 @@ claiming the same work. Result delivery, lease renewal and restart-resume
 handling are in `routes_runtime.py`, `remote_tool_inbox.py` and
 `restart_resume_recovery.py`. The extension-side pieces include
 `remoteToolExecutionController.ts`, `extensionRemoteToolResults.ts`,
-`fileTools.ts`, `repositoryTerminalManager.ts` and `mcpTools.ts`.
+`fileTools.ts`, `vscode/repositoryTerminalManager.ts` and `mcpTools.ts`.
 
 ## Session state and recovery
 

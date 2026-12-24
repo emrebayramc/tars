@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import { createHash, scryptSync } from "crypto";
-import * as vscode from "vscode";
+import { disposeAll, host, type ChatPanel, type ChatSurface, type Disposable, type KeyValueStore } from "./host";
 
 import { backendModeForUrl, onDidChangeApiKey, resolveApiKey } from "./backendConfig";
 import { clearQueuedChatForBackend } from "./chatRetryQueue";
@@ -53,7 +53,7 @@ export function backendContextMessage(url: string): Record<string, unknown> {
 
 const lastSessionKey = (scope: string): string => `tars.lastSessionByBackend.${scope}`;
 
-export function backendLastSessionId(state: vscode.Memento | undefined, url: string): string | undefined {
+export function backendLastSessionId(state: KeyValueStore | undefined, url: string): string | undefined {
   const current = state?.get<string>(lastSessionKey(backendScopeId(url)));
   // An explicitly cleared current entry must not fall back to an old session.
   if (current !== undefined || !state) return current;
@@ -64,7 +64,7 @@ export function backendLastSessionId(state: vscode.Memento | undefined, url: str
 }
 
 export async function persistBackendLastSessionId(
-  state: vscode.Memento | undefined, url: string, id: string,
+  state: KeyValueStore | undefined, url: string, id: string,
 ): Promise<void> {
   if (!state) return;
   const currentKey = lastSessionKey(backendScopeId(url));
@@ -120,8 +120,8 @@ export function backendScopedEmptyLoadSessionMessage(
 export async function resetBackendSessionScope(options: {
   url: string;
   activeAborts: Map<string, AbortController>;
-  surfaceStates: Map<vscode.Webview, SurfaceState>;
-  editorChatPanels: Set<vscode.WebviewPanel>;
+  surfaceStates: Map<ChatSurface, SurfaceState>;
+  editorChatPanels: Set<ChatPanel>;
   stopWatchStream: () => void;
   setLastKnownSessions: (sessions: SessionSummary[]) => void;
   clearGlobal: () => void;
@@ -149,12 +149,12 @@ export async function resetBackendSessionScope(options: {
     void webview.postMessage(backendContextMessage(options.url));
   }
   if (interrupted) {
-    void vscode.window.showWarningMessage(
+    void host().ui.warn(
       "Backend changed during an active turn. The previous stream was detached; its outcome on that backend is unknown.",
     );
   }
   if (paused) {
-    void vscode.window.showWarningMessage(
+    void host().ui.warn(
       `${paused} backend-unavailable message${paused === 1 ? " was" : "s were"} paused. Review the previous backend's queue before sending again.`,
     );
   }
@@ -163,11 +163,11 @@ export async function resetBackendSessionScope(options: {
 export function createBackendScopeLifecycle(options: {
   serverUrl: () => string;
   reset: () => Promise<void>;
-  webviews: () => vscode.Webview[];
-  initPanel: (webview: vscode.Webview) => Promise<void>;
+  webviews: () => ChatSurface[];
+  initPanel: (webview: ChatSurface) => Promise<void>;
   log: (message: string) => void;
-}): { synchronize: () => Promise<void>; listen: () => vscode.Disposable } {
-  let currentScope = backendScopeId(options.serverUrl());
+}): { synchronize: () => Promise<void>; listen: () => Disposable } {
+  let currentScope: string | undefined;
   let pending: Promise<void> | undefined;
 
   async function synchronize(): Promise<void> {
@@ -193,14 +193,14 @@ export function createBackendScopeLifecycle(options: {
     }
   }
 
-  function listen(): vscode.Disposable {
+  function listen(): Disposable {
     currentScope = backendScopeId(options.serverUrl());
     const sync = () => {
       void synchronize().catch(error => options.log(`Backend scope change failed: ${String(error)}`));
     };
-    return vscode.Disposable.from(
-      vscode.workspace.onDidChangeConfiguration(event => {
-        if (event.affectsConfiguration("tars.serverUrl")) sync();
+    return disposeAll(
+      host().settings.onDidChange(affects => {
+        if (affects("serverUrl")) sync();
       }),
       onDidChangeApiKey(sync),
     );

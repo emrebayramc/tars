@@ -1,5 +1,5 @@
 import { strict as assert } from 'assert';
-import type * as vscode from 'vscode';
+import type { ChatSurface } from './host';
 import { cancelQueuedChatForSession, clearQueuedChatForBackend, queueChatUntilBackendReady } from './chatRetryQueue';
 
 const originalSetTimeout = global.setTimeout;
@@ -29,7 +29,7 @@ suite('Queued chat retry', () => {
 
 
   test('cancel removes only the selected session from the pending retry queue', async () => {
-    const webview = { postMessage: () => undefined } as unknown as vscode.Webview;
+    const webview = { postMessage: () => undefined } as unknown as ChatSurface;
     let selected = 'first';
     const deliveries: string[] = [];
     global.setTimeout = ((callback: (...args: unknown[]) => void, _delay: number, ...args: unknown[]) =>

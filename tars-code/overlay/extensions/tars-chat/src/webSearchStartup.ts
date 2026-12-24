@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import * as vscode from "vscode";
+import { host, type HostContext } from "./host";
 
 import { spawnCapture } from "./processCapture";
 import { resolveTarsRoot, venvExecutable } from "./runtimePaths";
@@ -70,21 +70,21 @@ export async function ensureWebSearchReady(config: WebSearchConfig, signal?: Abo
 }
 
 export function initializeWebSearchStartup(
-	context: vscode.ExtensionContext,
+	context: HostContext,
 	log: (message: string) => void,
 ): void {
-	startupContext = { extensionPath: context.extensionUri.fsPath, log };
+	startupContext = { extensionPath: context.appPath, log };
 	const start = async () => {
 		try {
 			await ensureWebSearchReady(readWebSearchConfig());
 		} catch (error) {
 			const message = `Web search startup failed: ${error instanceof Error ? error.message : String(error)}`;
 			log(message);
-			void vscode.window.showWarningMessage(message);
+			void host().ui.warn(message);
 		}
 	};
-	context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
-		if (event.affectsConfiguration("tars.webSearch") || event.affectsConfiguration("tars.rootPath")) {
+	context.subscriptions.push(host().settings.onDidChange(affects => {
+		if (affects("webSearch") || affects("rootPath")) {
 			startups.clear();
 			void start();
 		}

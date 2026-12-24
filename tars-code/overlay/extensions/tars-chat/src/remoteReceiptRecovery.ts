@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import type * as vscode from "vscode";
+import type { ChatSurface } from "./host";
 import { ExecutorContextRegistry, RetryableExecutionPolicyError } from "./executorContext";
 import { executionDigest, startupExecutionPolicy } from "./executionPolicy";
 import { receiptScope } from "./remoteToolCoordinator";
@@ -14,7 +14,7 @@ interface ReceiptRecovery {
   base: string; sid: string; turnId: number; executorId: string;
   calls: RemoteToolCall[]; receipts: ReadonlyMap<string, ToolResultPayload>;
   contexts: ExecutorContextRegistry; rootForSession: () => string | undefined;
-  currentOrigin: () => string; deps: ToolResultPostDeps; webview: vscode.Webview;
+  currentOrigin: () => string; deps: ToolResultPostDeps; webview: ChatSurface;
 }
 
 // This path has no executor: the only payloads it can post are previously completed receipts.

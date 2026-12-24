@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import * as vscode from "vscode";
+import { host } from "./host";
 import { readProjectContextSnapshot } from "./projectContextSnapshot";
 import { readWorkspaceGuidanceSnapshot } from "./workspaceGuidanceSnapshot";
 
@@ -211,34 +211,30 @@ export function trackRecentlyViewed(fsPath: string, wsFolder: string | undefined
 export function collectIdeContext(wsFolder: string | undefined): string | undefined {
   const ctx: Record<string, unknown> = {};
 
-  const activeEditor = vscode.window.activeTextEditor;
-  if (activeEditor && activeEditor.document.uri.scheme === "file") {
-    const doc = activeEditor.document;
-    const filePath = relativize(doc.uri.fsPath, wsFolder);
-    const visRange = activeEditor.visibleRanges[0];
-    const sel = activeEditor.selection;
+  const editor = host().workspace.snapshot();
+  const active = editor.activeFile;
+  if (active) {
+    const sel = active.selection;
     const activeFile: Record<string, unknown> = {
-      path: filePath,
-      language: doc.languageId,
-      line_count: doc.lineCount,
-      visible_range: visRange
-        ? { start: visRange.start.line + 1, end: visRange.end.line + 1 }
-        : undefined,
-      cursor_line: sel.active.line + 1,
+      path: relativize(active.path, wsFolder),
+      language: active.languageId,
+      line_count: active.lineCount,
+      visible_range: active.visibleLines,
+      cursor_line: active.cursorLine,
     };
 
-    if (!sel.isEmpty) {
-      const selectedText = doc.getText(sel);
+    if (sel) {
+      const selectedText = sel.text;
       if (selectedText.length > 0 && selectedText.length <= 2000) {
         activeFile.selected_text = selectedText;
         activeFile.selection_range = {
-          start_line: sel.start.line + 1,
-          end_line: sel.end.line + 1,
+          start_line: sel.startLine,
+          end_line: sel.endLine,
         };
       } else if (selectedText.length > 2000) {
         activeFile.selection_range = {
-          start_line: sel.start.line + 1,
-          end_line: sel.end.line + 1,
+          start_line: sel.startLine,
+          end_line: sel.endLine,
         };
         activeFile.selected_text_truncated = `${selectedText.slice(0, 2000)}... (${selectedText.length} chars total)`;
       }
@@ -248,18 +244,10 @@ export function collectIdeContext(wsFolder: string | undefined): string | undefi
   }
 
   const openFiles: string[] = [];
-  for (const group of vscode.window.tabGroups.all) {
-    for (const tab of group.tabs) {
-      const input = tab.input;
-      if (input && typeof input === "object" && "uri" in input) {
-        const uri = (input as { uri: vscode.Uri }).uri;
-        if (uri.scheme === "file") {
-          const fp = relativize(uri.fsPath, wsFolder);
-          if (!openFiles.includes(fp)) {
-            openFiles.push(fp);
-          }
-        }
-      }
+  for (const file of editor.openFiles) {
+    const fp = relativize(file, wsFolder);
+    if (!openFiles.includes(fp)) {
+      openFiles.push(fp);
     }
   }
   if (openFiles.length > 0) {
@@ -270,47 +258,18 @@ export function collectIdeContext(wsFolder: string | undefined): string | undefi
     ctx.recently_viewed_files = [...recentlyViewedFiles];
   }
 
-  const diagnostics: Array<{ path: string; severity: string; message: string; line: number }> = [];
-  const severityMap = ["error", "warning", "info", "hint"];
-  for (const [uri, diags] of vscode.languages.getDiagnostics()) {
-    if (uri.scheme !== "file") {
-      continue;
-    }
-    if (diags.length === 0) {
-      continue;
-    }
-    const fp = relativize(uri.fsPath, wsFolder);
-    for (const d of diags) {
-      if (d.severity > vscode.DiagnosticSeverity.Warning) {
-        continue;
-      }
-      diagnostics.push({
-        path: fp,
-        severity: severityMap[d.severity] || "unknown",
-        message: d.message.slice(0, 200),
-        line: d.range.start.line + 1,
-      });
-      if (diagnostics.length >= 30) {
-        break;
-      }
-    }
-    if (diagnostics.length >= 30) {
-      break;
-    }
-  }
+  const diagnostics = editor.diagnostics.slice(0, 30).map(item => ({
+    path: relativize(item.path, wsFolder),
+    severity: item.severity,
+    message: item.message.slice(0, 200),
+    line: item.line,
+  }));
   if (diagnostics.length > 0) {
     ctx.diagnostics = diagnostics;
   }
 
-  const terminals: Array<{ name: string; active: boolean }> = [];
-  for (const t of vscode.window.terminals) {
-    terminals.push({
-      name: t.name,
-      active: t === vscode.window.activeTerminal,
-    });
-  }
-  if (terminals.length > 0) {
-    ctx.terminals = terminals;
+  if (editor.terminals.length > 0) {
+    ctx.terminals = editor.terminals;
   }
 
   if (Object.keys(ctx).length === 0) {

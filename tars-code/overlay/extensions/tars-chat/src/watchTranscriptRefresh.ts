@@ -1,15 +1,15 @@
-import type * as vscode from 'vscode';
+import type { ChatSurface } from './host';
 
 import type { SessionStatePayload } from './sessionMessages';
 
 export interface RefreshPersistedTranscriptOptions {
-  webview: vscode.Webview;
+  webview: ChatSurface;
   sessionId: string;
   serverUrl: string;
   signal: AbortSignal;
   isCurrent: () => boolean;
   applySnapshot: (payload: SessionStatePayload) => void;
-  requestHeaders: (webview?: vscode.Webview) => Record<string, string>;
+  requestHeaders: (webview?: ChatSurface) => Record<string, string>;
   nodeFetch: typeof globalThis.fetch;
   formatError: (error: unknown) => string;
   tarsDiagLine: (line: string) => void;

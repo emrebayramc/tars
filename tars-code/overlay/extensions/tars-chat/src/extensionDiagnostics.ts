@@ -1,4 +1,5 @@
-import * as vscode from "vscode";
+import * as path from "path";
+import { host, type HostContext } from "./host";
 import { createMemoryLedger, MEMORY_LEDGER_INTERVAL_MS } from "./memoryLedger";
 
 export interface MemoryTelemetryOptions {
@@ -8,10 +9,10 @@ export interface MemoryTelemetryOptions {
   tarsDiagLine: (line: string) => void;
 }
 
-export function startMemoryTelemetry(context: vscode.ExtensionContext, opts: MemoryTelemetryOptions): void {
+export function startMemoryTelemetry(context: HostContext, opts: MemoryTelemetryOptions): void {
   // A bounded JSONL ledger records the whole IDE process family, not just this
   // extension host, so memory changes can be compared across releases.
-  const ledger = createMemoryLedger(vscode.Uri.joinPath(context.globalStorageUri, "memory-ledger.jsonl").fsPath);
+  const ledger = createMemoryLedger(path.join(context.storagePath, "memory-ledger.jsonl"));
   const WARN_THRESHOLDS_MIB = [1536, 2048, 2560];
   const tripped = new Set<number>();
   const sample = () => {
@@ -52,14 +53,14 @@ export function startMemoryTelemetry(context: vscode.ExtensionContext, opts: Mem
 }
 
 export function applyOAuthBrowserSettings(): void {
-  const config = vscode.workspace.getConfiguration("tars");
+  const { settings } = host();
   const mappings: Array<[string, string]> = [
     ["oauthBrowserApp", "TARS_OAUTH_BROWSER_APP"],
     ["oauthChromeProfileDirectory", "TARS_OAUTH_CHROME_PROFILE_DIRECTORY"],
     ["oauthChromeUserDataDir", "TARS_OAUTH_CHROME_USER_DATA_DIR"],
   ];
   for (const [setting, envName] of mappings) {
-    const value = (config.get<string>(setting) || "").trim();
+    const value = (settings.get<string>(setting) || "").trim();
     if (value) {
       process.env[envName] = value;
     } else {

@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import type { ChatSurface } from "./host";
 import { immutableDescriptor, type ExecutionDescriptor } from "./executionPolicy";
 import type { ShellExecutionReceipt } from "./shellProcessRegistry";
 import { EXECUTOR_CLOCK_DOMAIN, type ExecutionTiming } from "./executionTiming";
@@ -114,8 +114,8 @@ function formatToolCallIds(ids: string[]): string {
 
 export interface ToolResultPostDeps {
   fetch: typeof globalThis.fetch;
-  requestHeaders: (webview?: vscode.Webview) => Record<string, string>;
-  updateCookie: (res: Response, webview?: vscode.Webview) => void;
+  requestHeaders: (webview?: ChatSurface) => Record<string, string>;
+  updateCookie: (res: Response, webview?: ChatSurface) => void;
   diag: (line: string) => void;
   formatError: (err: unknown) => string;
   onAccepted?: (callIds: string[]) => void;
@@ -128,7 +128,7 @@ async function postToolResultsOnce(
   bodyBytes: number,
   submittedIds: string[],
   deps: ToolResultPostDeps,
-  webview?: vscode.Webview,
+  webview?: ChatSurface,
 ): Promise<{ accepted: string[]; lost: string[]; ignored: string[] }> {
   const res = await deps.fetch(`${base}/api/tool-results`, {
     method: "POST",
@@ -195,7 +195,7 @@ export async function postToolDispatchReceipt(
   sid: string,
   observation: ToolDispatchObservation,
   deps: ToolResultPostDeps,
-  webview?: vscode.Webview,
+  webview?: ChatSurface,
   phase: "received" | "preflight_failed" = "received",
 ): Promise<void> {
   const response = await deps.fetch(`${base}/api/tool-dispatch-receipts`, {
@@ -224,7 +224,7 @@ export async function claimToolExecutionLeases(
   sid: string,
   claim: ToolExecutionLeaseClaim,
   deps: ToolResultPostDeps,
-  webview?: vscode.Webview,
+  webview?: ChatSurface,
 ): Promise<Map<string, ToolExecutionLease>> {
   let response: Response;
   try {
@@ -282,7 +282,7 @@ export async function renewToolExecutionLeases(
   claim: Pick<ToolExecutionLeaseClaim, "turnId">,
   leaseTokens: Record<string, string>,
   deps: ToolResultPostDeps,
-  webview?: vscode.Webview,
+  webview?: ChatSurface,
 ): Promise<Map<string, ToolExecutionLease>> {
   const response = await deps.fetch(`${base}/api/tool-execution-leases/renew`, {
     method: "POST",
@@ -314,7 +314,7 @@ export function startToolExecutionLeaseHeartbeat(
   leaseTokens: Record<string, string>,
   initialLeases: Map<string, ToolExecutionLease>,
   deps: ToolResultPostDeps,
-  webview?: vscode.Webview,
+  webview?: ChatSurface,
 ): () => void {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -380,7 +380,7 @@ export async function postToolResults(
   sid: string,
   results: ToolResultPayload[],
   deps: ToolResultPostDeps,
-  webview?: vscode.Webview,
+  webview?: ChatSurface,
   leaseTokens: Record<string, string> = {},
   turnId?: number,
 ): Promise<void> {

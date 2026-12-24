@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import * as vscode from "vscode";
+import { host, type HostLog } from "./host";
 
 export interface RuntimeLogController {
   log: (message: string) => void;
@@ -8,11 +8,11 @@ export interface RuntimeLogController {
 }
 
 export function createRuntimeLogController(
-  context: vscode.ExtensionContext,
-  outputChannel: vscode.OutputChannel,
+  storagePath: string,
+  outputChannel: HostLog,
 ): RuntimeLogController {
   let runtimeLogFilePath: string | undefined;
-  runtimeLogFilePath = path.join(context.globalStorageUri.fsPath, "runtime.log");
+  runtimeLogFilePath = path.join(storagePath, "runtime.log");
   try {
     fs.mkdirSync(path.dirname(runtimeLogFilePath), { recursive: true });
   } catch {
@@ -38,20 +38,15 @@ export function createRuntimeLogController(
 
   async function openRuntimeLog(): Promise<void> {
     if (!runtimeLogFilePath) {
-      void vscode.window.showWarningMessage("TARS runtime log is not initialized yet.");
+      void host().ui.warn("TARS runtime log is not initialized yet.");
       return;
     }
     try {
-      const uri = vscode.Uri.file(runtimeLogFilePath);
-      try {
-        await vscode.workspace.fs.stat(uri);
-      } catch {
-        await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(""));
-      }
-      const document = await vscode.workspace.openTextDocument(uri);
-      await vscode.window.showTextDocument(document, { preview: false });
+      // Append mode creates a missing log without touching an existing one.
+      await fs.promises.appendFile(runtimeLogFilePath, "");
+      await host().files.showText(runtimeLogFilePath, { preview: false });
     } catch (error) {
-      void vscode.window.showErrorMessage(`Failed to open TARS runtime log: ${String(error)}`);
+      void host().ui.error(`Failed to open TARS runtime log: ${String(error)}`);
     }
   }
 

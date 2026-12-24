@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import type { ChatSurface } from "./host";
 
 // Bypass VS Code's proxy-agent fetch patch — use Node.js native fetch.
 const nodeFetch: typeof globalThis.fetch =
@@ -6,7 +6,7 @@ const nodeFetch: typeof globalThis.fetch =
 
 /** Poll `/api/health` during long SSE streams — O(1) on server; shows active agent turns in the webview. */
 export function startHealthPollForStream(
-  webview: vscode.Webview,
+  webview: ChatSurface,
   signal: AbortSignal,
   base: string,
   getHeaders: () => Record<string, string>,

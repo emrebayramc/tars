@@ -1,5 +1,5 @@
 import * as fs from "fs";
-import * as vscode from "vscode";
+import { host, type ChatSurface } from "./host";
 
 import { parseChatResource } from "./chatResourcePath";
 import { authorizeChatResource, ChatResourceApprovalRequired, chatResourceContext } from "./chatResourceAccess";
@@ -8,7 +8,7 @@ import type { WebviewMessageControllerOptions } from "./webviewMessageTypes";
 
 export async function handleChatResourceMessage(
   opts: WebviewMessageControllerOptions,
-  webview: vscode.Webview,
+  webview: ChatSurface,
   message: Record<string, unknown>,
 ): Promise<boolean> {
   const preview = message.type === "resolveChatImage" || message.type === "approveChatImage";
@@ -39,25 +39,20 @@ export async function handleChatResourceMessage(
       const image = await readLocalImage(file);
       await reply({ dataUrl: image.dataUrl });
     } else if (resource.externalUrl) {
-      if (!await vscode.env.openExternal(vscode.Uri.parse(resource.externalUrl))) {
+      if (!await host().openExternal(resource.externalUrl)) {
         throw new Error("The system could not open this link");
       }
     } else if (resource.path) {
       const file = await authorizeChatResource(opts, webview, resource.path, true);
       assertCurrent();
-      const uri = vscode.Uri.file(file);
       const stat = await fs.promises.stat(file);
       assertCurrent();
       if (stat.isDirectory()) {
-        await vscode.commands.executeCommand("revealInExplorer", uri);
+        await host().files.revealFolder(file);
       } else {
-        const options: vscode.TextDocumentShowOptions = { preview: true };
-        if (resource.line) {
-          const line = Math.max(0, resource.line - 1);
-          const column = Math.max(0, (resource.column || 1) - 1);
-          options.selection = new vscode.Range(line, column, line, column);
-        }
-        await vscode.commands.executeCommand("vscode.open", uri, options);
+        await host().files.open(file, resource.line ? {
+          line: Math.max(1, resource.line), column: Math.max(1, resource.column || 1),
+        } : undefined);
       }
     }
   } catch (error) {
@@ -65,7 +60,7 @@ export async function handleChatResourceMessage(
         sessionId !== opts.surfaceState(webview).currentSessionId) return true;
     const detail = error instanceof Error ? error.message : String(error);
     if (preview) await reply({ error: detail, needsApproval: error instanceof ChatResourceApprovalRequired });
-    else await vscode.window.showWarningMessage(`tars-chat: could not open resource: ${detail}`);
+    else await host().ui.warn(`tars-chat: could not open resource: ${detail}`);
   }
   return true;
 }

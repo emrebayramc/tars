@@ -1,13 +1,13 @@
-import * as vscode from "vscode";
+import { host, type ChatSurface } from "./host";
 
 import type { TarsUpdateStatus } from "./updateIndicator";
 
 interface CreateRunManualUpdateCheckOptions {
-  activeChatWebview: () => vscode.Webview | undefined;
+  activeChatWebview: () => ChatSurface | undefined;
   nodeFetch: typeof globalThis.fetch;
   serverUrl: () => string;
-  requestHeaders: (webview?: vscode.Webview) => Record<string, string>;
-  updateCookie: (res: Response, webview?: vscode.Webview) => void;
+  requestHeaders: (webview?: ChatSurface) => Record<string, string>;
+  updateCookie: (res: Response, webview?: ChatSurface) => void;
   checkTarsBuildVersion: (res: Response, expected: string, manual: boolean, diag: (line: string) => void) => Promise<TarsUpdateStatus>;
   checkTarsReleaseManifest: (expected: string, manual: boolean, diag: (line: string) => void, fetchImpl?: typeof globalThis.fetch) => Promise<TarsUpdateStatus>;
   tarsBuild: string;
@@ -38,9 +38,9 @@ export function createRunManualUpdateCheck(opts: CreateRunManualUpdateCheckOptio
       return;
     }
     if (backendStatus === "current" || releaseStatus === "current") {
-      void vscode.window.showInformationMessage("TARS is up to date.");
+      void host().ui.info("TARS is up to date.");
     } else {
-      void vscode.window.showInformationMessage("Could not verify TARS update status. Check the backend connection and try again.");
+      void host().ui.info("Could not verify TARS update status. Check the backend connection and try again.");
     }
   };
 }

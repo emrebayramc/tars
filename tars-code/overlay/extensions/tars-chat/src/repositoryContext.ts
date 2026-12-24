@@ -2,7 +2,7 @@ import * as crypto from "crypto";
 import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import * as vscode from "vscode";
+import { host, type KeyValueStore } from "./host";
 import { executionEnvironment, startupExecutionPolicy } from './executionPolicy';
 
 const REPOSITORY_CONTEXT_STORAGE_KEY = "tars.repositoryContext.v1";
@@ -51,7 +51,7 @@ export function registerSelectedExecutionRoot(value: string): void {
 export function selectedExecutionRootForSession(sessionId: string): string | undefined {
   const candidate = existingDirectoryPath(repositoryPathForSession(sessionId));
   if (!candidate) return undefined;
-  const workspaceRoots = (vscode.workspace.workspaceFolders || []).map(folder => existingDirectoryPath(folder.uri.fsPath));
+  const workspaceRoots = host().workspace.folders().map(folder => existingDirectoryPath(folder.path));
   return workspaceRoots.includes(candidate) || operatorSelectedExecutionRoots.has(candidate) ? candidate : undefined;
 }
 
@@ -180,7 +180,7 @@ function emptyStoredContext(): StoredRepositoryContext {
 }
 
 export function createRepositoryContextRegistry(
-  globalState: vscode.Memento,
+  globalState: KeyValueStore,
   resolveDefaultRepositoryPath: () => string | undefined,
 ): RepositoryContextRegistry {
   const stored = globalState.get<StoredRepositoryContext>(REPOSITORY_CONTEXT_STORAGE_KEY);

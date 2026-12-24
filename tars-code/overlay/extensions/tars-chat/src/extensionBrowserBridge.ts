@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID, timingSafeEqual } from "crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "http";
 import type { Socket } from "net";
-import * as vscode from "vscode";
+import { host } from "./host";
 
 import { extensionActionNeedsConfirmation, extensionBrowserArgs } from "./extensionBrowserActions";
 import { nativeBrowserPairingEnabled } from "./extensionBrowserNative";
@@ -79,7 +79,7 @@ export class ExtensionBrowserBridge {
 
   async connect(): Promise<string> {
     if (this.closed) throw new Error("The extension bridge closed. Reconnect explicitly.");
-    if (vscode.env.remoteName || vscode.env.uiKind !== vscode.UIKind.Desktop) {
+    if (!host().isLocalDesktop) {
       this.close("Private pairing requires a local TARS Desktop extension host.");
       throw new Error("Use TARS Desktop locally on Chrome's computer for private pairing. No code was sent to chat.");
     }
@@ -129,13 +129,12 @@ export class ExtensionBrowserBridge {
     if (!this.pairingDisplayed) {
       this.pairingDisplayed = true;
       // Host-native modal only: never send the credential to the chat webview or tool result.
-      void vscode.window.showInformationMessage("TARS private Chrome pairing", {
-        modal: true,
-        detail: `Enter this code in TARS for Chrome, then choose Share this tab or opt in to managed tabs:\n\n${this.port}.${this.code}\n\n`
+      void host().ui.modal("info", "TARS private Chrome pairing",
+        `Enter this code in TARS for Chrome, then choose Share this tab or opt in to managed tabs:\n\n${this.port}.${this.code}\n\n`
           + "Shared mode exposes only that tab. Managed mode starts with no tabs and can open and select session-created tabs "
           + "only on credential-free HTTPS pages on the default port. Choose Auto to run actions without panel prompts or Ask for Allow once; sensitive fields and tool approvals still apply. "
           + "Expires two minutes after the pairing request. Do not copy it to chat.",
-      }, "Done", "Cancel pairing").then(choice => {
+        "Done", "Cancel pairing").then(choice => {
         if (!this.closed && !this.connected && choice !== "Done") {
           this.close("Private pairing cancelled. Reconnect explicitly.");
         }

@@ -1,24 +1,22 @@
-import * as vscode from "vscode";
+import { host, type HostContext } from "./host";
 
 import { startEventLoopMonitor } from "./eventLoopMonitor";
-import { registerExecutionStorage } from "./executionStorageUi";
 import { applyOAuthBrowserSettings, startMemoryTelemetry, type MemoryTelemetryOptions } from "./extensionDiagnostics";
 
-export function registerExtensionDiagnostics(context: vscode.ExtensionContext, options: MemoryTelemetryOptions): void {
+export function registerExtensionDiagnostics(context: HostContext, options: MemoryTelemetryOptions): void {
   applyOAuthBrowserSettings();
   context.subscriptions.push(
-    vscode.workspace.onDidChangeConfiguration(event => {
+    host().settings.onDidChange(affects => {
       if (
-        event.affectsConfiguration("tars.oauthBrowserApp")
-        || event.affectsConfiguration("tars.oauthChromeProfileDirectory")
-        || event.affectsConfiguration("tars.oauthChromeUserDataDir")
+        affects("oauthBrowserApp")
+        || affects("oauthChromeProfileDirectory")
+        || affects("oauthChromeUserDataDir")
       ) {
         applyOAuthBrowserSettings();
       }
     }),
   );
   startMemoryTelemetry(context, options);
-  registerExecutionStorage(context, options.tarsDiagLine);
   const eventLoopMonitor = startEventLoopMonitor({
     onStall: ({ lagMs, cpuMs, cpuRatio, cause }) => {
       const explanation = cause === "blocked"

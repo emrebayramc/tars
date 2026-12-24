@@ -1,15 +1,6 @@
 import * as vscode from "vscode";
 
-export interface CopyContext {
-  text: string;
-  filePath?: string;
-  startLine?: number;
-  endLine?: number;
-  source: "editor" | "terminal";
-  terminalName?: string;
-  languageId?: string;
-  timestamp: number;
-}
+import type { CopyContext } from "../webviewMessageTypes";
 
 export function registerCopyContextTracking(
   context: vscode.ExtensionContext,

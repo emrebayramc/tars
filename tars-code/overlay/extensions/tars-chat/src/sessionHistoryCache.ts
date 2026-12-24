@@ -1,4 +1,5 @@
-import * as vscode from "vscode";
+import * as fs from "fs";
+import * as path from "path";
 import { backendScopeId } from "./backendSessionScope";
 import { serverUrl } from "./backendConfig";
 import type { SessionHistoryCacheEntry } from "./sessionHistoryReconcile";
@@ -22,12 +23,12 @@ const MAX_CACHE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 type StoredEntry = SessionHistoryCacheEntry & { v: number };
 
-let baseUri: vscode.Uri | undefined;
+let baseDirectory: string | undefined;
 let cacheMutations = Promise.resolve();
 
-export function configureSessionHistoryCache(globalStorageUri: vscode.Uri): void {
-	const root = vscode.Uri.joinPath(globalStorageUri, "session-history");
-	baseUri = root;
+export function configureSessionHistoryCache(storagePath: string): void {
+	const root = path.join(storagePath, "session-history");
+	baseDirectory = root;
 	void enqueueCacheMutation(() => pruneSessionHistoryCache(root)).catch(() => undefined);
 }
 
@@ -38,42 +39,42 @@ function enqueueCacheMutation(mutate: () => Promise<void>): Promise<void> {
 }
 
 function isMissing(error: unknown): boolean {
-	return error instanceof vscode.FileSystemError && error.code === "FileNotFound";
+	return (error as NodeJS.ErrnoException)?.code === "ENOENT";
 }
 
-async function readCacheDirectory(uri: vscode.Uri): Promise<[string, vscode.FileType][]> {
+async function readCacheDirectory(directory: string): Promise<fs.Dirent[]> {
 	try {
-		return await vscode.workspace.fs.readDirectory(uri);
+		return await fs.promises.readdir(directory, { withFileTypes: true });
 	} catch (error) {
 		if (isMissing(error)) return [];
 		throw error;
 	}
 }
 
-async function removeCacheFile(uri: vscode.Uri): Promise<void> {
+async function removeCacheFile(file: string): Promise<void> {
 	try {
-		await vscode.workspace.fs.delete(uri);
+		await fs.promises.unlink(file);
 	} catch (error) {
 		if (!isMissing(error)) throw error;
 	}
 }
 
-function usableCacheFile(stat: vscode.FileStat, now: number): boolean {
-	return stat.type === vscode.FileType.File
+function usableCacheFile(stat: fs.Stats, now: number): boolean {
+	return stat.isFile()
 		&& stat.size <= MAX_ENTRY_BYTES
-		&& now - stat.mtime < MAX_CACHE_AGE_MS;
+		&& now - stat.mtimeMs < MAX_CACHE_AGE_MS;
 }
 
-async function pruneSessionHistoryCache(root: vscode.Uri): Promise<void> {
-	const files: { uri: vscode.Uri; stat: vscode.FileStat }[] = [];
-	for (const [scope, type] of await readCacheDirectory(root)) {
-		if (type !== vscode.FileType.Directory || !/^[a-f0-9]{64}$/.test(scope)) continue;
-		const directory = vscode.Uri.joinPath(root, scope);
-		for (const [name, fileType] of await readCacheDirectory(directory)) {
-			if (fileType !== vscode.FileType.File || !/^[a-zA-Z0-9_-]+\.json$/.test(name)) continue;
-			const uri = vscode.Uri.joinPath(directory, name);
+async function pruneSessionHistoryCache(root: string): Promise<void> {
+	const files: { file: string; stat: fs.Stats }[] = [];
+	for (const scope of await readCacheDirectory(root)) {
+		if (!scope.isDirectory() || !/^[a-f0-9]{64}$/.test(scope.name)) continue;
+		const directory = path.join(root, scope.name);
+		for (const entry of await readCacheDirectory(directory)) {
+			if (!entry.isFile() || !/^[a-zA-Z0-9_-]+\.json$/.test(entry.name)) continue;
+			const file = path.join(directory, entry.name);
 			try {
-				files.push({ uri, stat: await vscode.workspace.fs.stat(uri) });
+				files.push({ file, stat: await fs.promises.lstat(file) });
 			} catch (error) {
 				if (!isMissing(error)) throw error;
 			}
@@ -82,10 +83,10 @@ async function pruneSessionHistoryCache(root: vscode.Uri): Promise<void> {
 	const now = Date.now();
 	let bytes = 0;
 	let count = 0;
-	files.sort((a, b) => b.stat.mtime - a.stat.mtime);
-	for (const { uri, stat } of files) {
+	files.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs);
+	for (const { file, stat } of files) {
 		if (!usableCacheFile(stat, now) || count >= MAX_CACHE_FILES || bytes + stat.size > MAX_CACHE_BYTES) {
-			await removeCacheFile(uri);
+			await removeCacheFile(file);
 		} else {
 			bytes += stat.size;
 			count++;
@@ -98,28 +99,28 @@ function cacheFileName(sessionId: string): string | undefined {
 	return safe ? `${safe}.json` : undefined;
 }
 
-function cacheFileUri(sessionId: string): vscode.Uri | undefined {
+function cacheFilePath(sessionId: string): string | undefined {
 	const name = cacheFileName(sessionId);
-	return baseUri && name ? vscode.Uri.joinPath(baseUri, backendScopeId(serverUrl()), name) : undefined;
+	return baseDirectory && name ? path.join(baseDirectory, backendScopeId(serverUrl()), name) : undefined;
 }
 
 export async function loadSessionHistoryCache(
 	sessionId: string,
 ): Promise<SessionHistoryCacheEntry | undefined> {
-	const uri = cacheFileUri(sessionId);
-	if (!uri) {
+	const file = cacheFilePath(sessionId);
+	if (!file) {
 		return undefined;
 	}
-	let raw: Uint8Array;
+	let raw: Buffer;
 	try {
-		if (!usableCacheFile(await vscode.workspace.fs.stat(uri), Date.now())) return undefined;
-		raw = await vscode.workspace.fs.readFile(uri);
+		if (!usableCacheFile(await fs.promises.lstat(file), Date.now())) return undefined;
+		raw = await fs.promises.readFile(file);
 	} catch {
 		return undefined;
 	}
 	if (raw.byteLength > MAX_ENTRY_BYTES) return undefined;
 	try {
-		const parsed = JSON.parse(Buffer.from(raw).toString("utf-8")) as StoredEntry;
+		const parsed = JSON.parse(raw.toString("utf-8")) as StoredEntry;
 		if (
 			!parsed ||
 			parsed.v !== CACHE_VERSION ||
@@ -140,9 +141,9 @@ export async function loadSessionHistoryCache(
 }
 
 export async function deleteSessionHistoryCache(sessionId: string): Promise<void> {
-	const uri = cacheFileUri(sessionId);
-	if (uri) {
-		await enqueueCacheMutation(() => removeCacheFile(uri));
+	const file = cacheFilePath(sessionId);
+	if (file) {
+		await enqueueCacheMutation(() => removeCacheFile(file));
 	}
 }
 
@@ -151,18 +152,18 @@ export async function saveSessionHistoryCache(
 	entry: SessionHistoryCacheEntry,
 ): Promise<void> {
 	const name = cacheFileName(sessionId);
-	const root = baseUri;
+	const root = baseDirectory;
 	if (!name || !root) return;
-	const directory = vscode.Uri.joinPath(root, backendScopeId(serverUrl()));
-	const uri = vscode.Uri.joinPath(directory, name);
+	const directory = path.join(root, backendScopeId(serverUrl()));
+	const file = path.join(directory, name);
 	await enqueueCacheMutation(async () => {
 		const stored: StoredEntry = { v: CACHE_VERSION, ...entry };
 		const json = JSON.stringify(stored);
 		if (Buffer.byteLength(json, "utf-8") > MAX_ENTRY_BYTES) {
-			await removeCacheFile(uri);
+			await removeCacheFile(file);
 		} else {
-			await vscode.workspace.fs.createDirectory(directory);
-			await vscode.workspace.fs.writeFile(uri, Buffer.from(json, "utf-8"));
+			await fs.promises.mkdir(directory, { recursive: true });
+			await fs.promises.writeFile(file, json, "utf-8");
 		}
 		await pruneSessionHistoryCache(root);
 	}).catch(() => {

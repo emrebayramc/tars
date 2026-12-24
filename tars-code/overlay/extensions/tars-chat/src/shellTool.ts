@@ -1,7 +1,7 @@
 /* eslint-disable local/code-no-unexternalized-strings */
 import { startupExecutionPolicy, validateExecutionAuthorization } from './executionPolicy';
 
-import * as vscode from "vscode";
+import { host, type TerminalOutput } from "./host";
 import {
 	activeShellStatusForSession,
 	killActiveProcessGroupsForSession as killActiveProcessGroupsForSessionFromRegistry,
@@ -9,8 +9,7 @@ import {
 	ShellExecutionMetadata,
 } from "./shellProcessRegistry";
 
-let tarsTerminal: vscode.Terminal | undefined;
-let tarsPty: TarsPty | undefined;
+let tarsPty: TarsOutput | undefined;
 
 const ANSI_DIM = "\x1b[2m";
 const ANSI_RED = "\x1b[31m";
@@ -22,53 +21,47 @@ function toCRLF(s: string): string {
 
 const MAX_PENDING_OUTPUT_BYTES = 256 * 1024;
 
-class TarsPty implements vscode.Pseudoterminal {
-	private writeEmitter = new vscode.EventEmitter<string>();
-	private closeEmitter = new vscode.EventEmitter<number | void>();
-	private isOpen = false;
+class TarsOutput implements TerminalOutput {
+	private emit: ((chunk: string) => void) | undefined;
 	private pendingOutput: string[] = [];
 	private pendingOutputBytes = 0;
 	private pendingOutputDroppedBytes = 0;
 
-	readonly onDidWrite = this.writeEmitter.event;
-	readonly onDidClose = this.closeEmitter.event;
-
-	open(): void {
-		this.isOpen = true;
+	opened(write: (chunk: string) => void): void {
+		this.emit = write;
 		if (this.pendingOutputDroppedBytes > 0) {
-			this.writeEmitter.fire(
+			write(
 				`${ANSI_DIM}…(${this.pendingOutputDroppedBytes} bytes of earlier output dropped — terminal panel was not visible)${ANSI_RESET}\r\n`,
 			);
 			this.pendingOutputDroppedBytes = 0;
 		}
 		if (this.pendingOutput.length > 0) {
 			for (const chunk of this.pendingOutput) {
-				this.writeEmitter.fire(chunk);
+				write(chunk);
 			}
 			this.pendingOutput = [];
 			this.pendingOutputBytes = 0;
 		}
-		this.writeEmitter.fire(
+		write(
 			`${ANSI_DIM}TARS terminal — output of every bash tool call streams here. ` +
 			`Cancel from chat to interrupt.${ANSI_RESET}\r\n\r\n`,
 		);
 	}
 
-	close(): void {
-		this.isOpen = false;
+	closed(): void {
+		this.emit = undefined;
 		this.pendingOutput = [];
 		this.pendingOutputBytes = 0;
 		this.pendingOutputDroppedBytes = 0;
-		tarsTerminal = undefined;
-		tarsPty = undefined;
+		if (tarsPty === this) {
+			tarsPty = undefined;
+		}
 	}
-
-	handleInput(_data: string): void { }
 
 	write(chunk: string): void {
 		const crlf = toCRLF(chunk);
-		if (this.isOpen) {
-			this.writeEmitter.fire(crlf);
+		if (this.emit) {
+			this.emit(crlf);
 			return;
 		}
 		// Bounded buffer when the integrated terminal panel is hidden. Before this
@@ -87,26 +80,11 @@ class TarsPty implements vscode.Pseudoterminal {
 	}
 }
 
-function ensureTarsTerminal(): TarsPty {
-	if (tarsTerminal && tarsPty) {
-		return tarsPty;
+function ensureTarsTerminal(): TarsOutput {
+	if (!tarsPty) {
+		tarsPty = new TarsOutput();
+		host().terminals.openOutput("TARS", tarsPty);
 	}
-	tarsPty = new TarsPty();
-	tarsTerminal = vscode.window.createTerminal({
-		name: "TARS",
-		pty: tarsPty,
-		isTransient: false,
-	});
-	tarsTerminal.show(true);
-
-	const closeListener = vscode.window.onDidCloseTerminal((t) => {
-		if (t === tarsTerminal) {
-			tarsTerminal = undefined;
-			tarsPty = undefined;
-			closeListener.dispose();
-		}
-	});
-
 	return tarsPty;
 }
 

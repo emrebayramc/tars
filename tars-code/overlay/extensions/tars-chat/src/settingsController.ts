@@ -1,18 +1,18 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import * as vscode from "vscode";
+import { host, type ChatSurface } from "./host";
 import { resolveApiKey, storeApiKey } from "./backendConfig";
 import { backendScopeId } from "./backendSessionScope";
 
 export interface CreateSettingsControllerOptions {
   serverUrl: () => string;
   nodeFetch: typeof globalThis.fetch;
-  requestHeaders: (webview?: vscode.Webview) => Record<string, string>;
-  updateCookie: (res: Response, webview?: vscode.Webview) => void;
+  requestHeaders: (webview?: ChatSurface) => Record<string, string>;
+  updateCookie: (res: Response, webview?: ChatSurface) => void;
   formatError: (err: unknown) => string;
   tarsDiagLine: (line: string) => void;
-  initPanel: (webview: vscode.Webview, background?: boolean) => Promise<void>;
+  initPanel: (webview: ChatSurface, background?: boolean) => Promise<void>;
   resetSessionState: () => Promise<void>;
   canSwitchBackend: () => boolean;
   qwenCredentials: {
@@ -23,19 +23,18 @@ export interface CreateSettingsControllerOptions {
 }
 
 export interface SettingsController {
-  loadSettings(webview: vscode.Webview): Promise<void>;
-  saveSettings(webview: vscode.Webview, settings: Record<string, string>): Promise<void>;
-  loadUserRules(webview: vscode.Webview): Promise<void>;
-  saveUserRules(webview: vscode.Webview, text: string): Promise<void>;
+  loadSettings(webview: ChatSurface): Promise<void>;
+  saveSettings(webview: ChatSurface, settings: Record<string, string>): Promise<void>;
+  loadUserRules(webview: ChatSurface): Promise<void>;
+  saveUserRules(webview: ChatSurface, text: string): Promise<void>;
 }
 
 export function createSettingsController(opts: CreateSettingsControllerOptions): SettingsController {
-  async function loadSettings(webview: vscode.Webview) {
+  async function loadSettings(webview: ChatSurface) {
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
-    const cfg = vscode.workspace.getConfiguration("tars");
     const settings: Record<string, string> = {
-      TARS_CLIENT_SERVER_URL: cfg.get<string>("serverUrl") || "",
+      TARS_CLIENT_SERVER_URL: host().settings.get<string>("serverUrl") || "",
       _apiKeyConfigured: resolveApiKey() ? "true" : "",
     };
     try {
@@ -62,9 +61,9 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
     webview.postMessage({ type: "settingsData", settings });
   }
 
-  async function saveSettings(webview: vscode.Webview, settings: Record<string, string>) {
+  async function saveSettings(webview: ChatSurface, settings: Record<string, string>) {
     const previousBase = opts.serverUrl();
-    const cfg = vscode.workspace.getConfiguration("tars");
+    const savedServerUrl = host().settings.get<string>("serverUrl") || "";
     const updated: string[] = [];
     const clientServerUrl = (settings.TARS_CLIENT_SERVER_URL || "").trim();
     // The webview never receives the stored key: a blank field keeps it.
@@ -82,21 +81,21 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
       return;
     }
     if (qwenBase && !clearQwenKey) {
-      let host = "";
+      let hostname = "";
       try {
         const url = new URL(qwenBase);
         if (url.protocol === "https:" && !url.username && !url.password && !url.search &&
-            !url.hash && (!url.port || url.port === "443")) host = url.hostname.toLowerCase();
+            !url.hash && (!url.port || url.port === "443")) hostname = url.hostname.toLowerCase();
       } catch { /* validated below */ }
-      if (host !== "token-plan.maas.qwencloudapi.com" &&
-          host !== "dashscope.aliyuncs.com" && !host.endsWith(".dashscope.aliyuncs.com")) {
-        vscode.window.showWarningMessage("QwenCloud base URL must be an HTTPS QwenCloud or DashScope endpoint.");
+      if (hostname !== "token-plan.maas.qwencloudapi.com" &&
+          hostname !== "dashscope.aliyuncs.com" && !hostname.endsWith(".dashscope.aliyuncs.com")) {
+        host().ui.warn("QwenCloud base URL must be an HTTPS QwenCloud or DashScope endpoint.");
         webview.postMessage({ type: "settingsSaved", error: "Invalid QwenCloud base URL." });
         return;
       }
     }
     const connectionChanged = (
-      clientServerUrl !== (cfg.get<string>("serverUrl") || "")
+      clientServerUrl !== savedServerUrl
       || apiKeyChanged
     );
     const qwenChanged = !!(qwenKey || clearQwenKey ||
@@ -109,15 +108,15 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
       return;
     }
     if (connectionChanged && !opts.canSwitchBackend()) {
-      vscode.window.showWarningMessage("Finish the active turn before changing the backend connection.");
+      host().ui.warn("Finish the active turn before changing the backend connection.");
       webview.postMessage({ type: "settingsSaved", error: "Finish the active turn before changing the backend." });
       return;
     }
     delete settings.TARS_CLIENT_QWEN_API_BASE;
     delete settings.TARS_CLIENT_QWEN_API_KEY;
     delete settings.TARS_CLIENT_QWEN_CLEAR_KEY;
-    if (clientServerUrl !== (cfg.get<string>("serverUrl") || "")) {
-      await cfg.update("serverUrl", clientServerUrl, vscode.ConfigurationTarget.Global);
+    if (clientServerUrl !== savedServerUrl) {
+      await host().settings.setUser("serverUrl", clientServerUrl);
       updated.push("TARS_CLIENT_SERVER_URL");
     }
     if (apiKeyChanged) {
@@ -179,7 +178,7 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
     await opts.initPanel(webview);
   }
 
-  async function loadUserRules(webview: vscode.Webview) {
+  async function loadUserRules(webview: ChatSurface) {
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
     const res = await opts.nodeFetch(`${base}/api/user_rules`, { headers: opts.requestHeaders() });
@@ -199,7 +198,7 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
     await fs.promises.writeFile(path.join(dir, "user_rules.md"), content, "utf-8");
   }
 
-  async function saveUserRules(webview: vscode.Webview, text: string) {
+  async function saveUserRules(webview: ChatSurface, text: string) {
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
     try {
@@ -223,7 +222,7 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           console.error("mirrorUserRulesToLocalHome:", err);
-          vscode.window.showWarningMessage(
+          host().ui.warn(
             `User rules saved on the TARS server but could not write ~/.tars/user_rules.md on this machine: ${msg}`,
           );
         }

@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "child_process";
 import * as fs from "fs";
 
-import * as vscode from "vscode";
+import { host, type ChatSurface } from "./host";
 import { backendContextMessage, backendScopeId } from "./backendSessionScope";
 import { cancelWorkspaceBrowserSwitches } from "./browserSourceConfirmation";
 import { closeExtensionBrowserSessions } from "./browserSession";
@@ -15,20 +15,20 @@ import { markWatchTerminalsDeliveredFromHistory, type SurfaceState } from "./wat
 import { resolveTarsRoot, venvExecutable } from "./runtimePaths";
 
 export interface RuntimeControllerOptions {
-  extensionUri: () => vscode.Uri;
+  appPath: () => string;
   logConnectionConfig: () => void;
-  surfaceState: (webview: vscode.Webview) => SurfaceState;
+  surfaceState: (webview: ChatSurface) => SurfaceState;
   promptForConnectionSetup: (forceOpenSettings?: boolean) => Promise<boolean>;
   getLastSessionId: () => string | undefined;
   setGlobalSession: (sessionCookie: string, sessionId: string) => void;
   serverUrl: () => string;
   repositoryPathForSession: (sessionId: string | undefined) => string | undefined;
   defaultRepositoryPath: () => string | undefined;
-  reportRepositoryRemotes: (webview: vscode.Webview) => Promise<void>;
+  reportRepositoryRemotes: (webview: ChatSurface) => Promise<void>;
   isLocalUrl: (url: string) => boolean;
   nodeFetch: typeof globalThis.fetch;
-  requestHeaders: (webview?: vscode.Webview) => Record<string, string>;
-  updateCookie: (res: Response, webview?: vscode.Webview) => void;
+  requestHeaders: (webview?: ChatSurface) => Record<string, string>;
+  updateCookie: (res: Response, webview?: ChatSurface) => void;
   tarsDiagLine: (line: string) => void;
   checkTarsBuildVersion: (
     response: Response,
@@ -37,18 +37,18 @@ export interface RuntimeControllerOptions {
     logLine: (line: string) => void,
   ) => Promise<"current" | "update" | "mismatch" | "unknown">;
   tarsBuild: string;
-  setSurfaceSession: (webview: vscode.Webview, sessionId: string) => void;
+  setSurfaceSession: (webview: ChatSurface, sessionId: string) => void;
   persistLastSessionId: (sessionId: string) => void;
   setLastKnownSessions: (sessions: SessionSummary[]) => void;
-  setWatchResumeCursor: (webview: vscode.Webview, snapshot?: SessionStatePayload["live_stream"] | null) => void;
+  setWatchResumeCursor: (webview: ChatSurface, snapshot?: SessionStatePayload["live_stream"] | null) => void;
   buildLoadSessionMessage: (
     sessionId: string,
     state: SessionStatePayload,
     preserveProgress?: boolean,
   ) => Record<string, unknown>;
-  getDashboardWebview: () => vscode.Webview | undefined;
-  startWatchStream: (webview: vscode.Webview) => void;
-  stopWatchStream: (webview?: vscode.Webview) => void;
+  getDashboardWebview: () => ChatSurface | undefined;
+  startWatchStream: (webview: ChatSurface) => void;
+  stopWatchStream: (webview?: ChatSurface) => void;
   killAllActiveProcessGroups: () => void;
   killActiveProcessGroupsForSession: (sessionId: string) => number;
   activeAborts: Map<string, AbortController>;
@@ -57,20 +57,20 @@ export interface RuntimeControllerOptions {
 }
 
 export interface RuntimeController {
-  initPanel(webview: vscode.Webview, background?: boolean): Promise<void>;
-  checkHealth(webview: vscode.Webview): Promise<void>;
-  cancelChat(webview: vscode.Webview): void;
+  initPanel(webview: ChatSurface, background?: boolean): Promise<void>;
+  checkHealth(webview: ChatSurface): Promise<void>;
+  cancelChat(webview: ChatSurface): void;
   startBackend(): Promise<void>;
 }
 
 export function createRuntimeController(opts: RuntimeControllerOptions): RuntimeController {
   const INIT_PANEL_RETRY_DELAYS_MS = [2000, 4000, 8000, 15000, 30000];
   const INIT_PANEL_MAX_RETRIES = 12;
-  const initPanelRetryTimers = new Map<vscode.Webview, ReturnType<typeof setTimeout>>();
-  const initPanelRetryAttempts = new Map<vscode.Webview, number>();
+  const initPanelRetryTimers = new Map<ChatSurface, ReturnType<typeof setTimeout>>();
+  const initPanelRetryAttempts = new Map<ChatSurface, number>();
   const cancellationCoordinator = createCancellationCoordinator();
 
-  function clearInitPanelRetry(webview: vscode.Webview): void {
+  function clearInitPanelRetry(webview: ChatSurface): void {
     const timer = initPanelRetryTimers.get(webview);
     if (timer) {
       clearTimeout(timer);
@@ -79,7 +79,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     initPanelRetryAttempts.delete(webview);
   }
 
-  function scheduleInitPanelRetry(webview: vscode.Webview, reason: string): void {
+  function scheduleInitPanelRetry(webview: ChatSurface, reason: string): void {
     const attempt = initPanelRetryAttempts.get(webview) ?? 0;
     if (attempt >= INIT_PANEL_MAX_RETRIES) {
       opts.tarsDiagLine(`initPanel: not retrying after ${attempt} attempts (${reason})`);
@@ -103,7 +103,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     );
   }
 
-  async function initPanel(webview: vscode.Webview, background = false): Promise<void> {
+  async function initPanel(webview: ChatSurface, background = false): Promise<void> {
     opts.logConnectionConfig();
     const stateForWebview = opts.surfaceState(webview);
     if (!background) {
@@ -262,7 +262,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     }
   }
 
-  async function checkHealth(webview: vscode.Webview): Promise<void> {
+  async function checkHealth(webview: ChatSurface): Promise<void> {
     opts.logConnectionConfig();
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
@@ -288,7 +288,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     }
   }
 
-  function cancelChat(webview: vscode.Webview): void {
+  function cancelChat(webview: ChatSurface): void {
     const state = opts.surfaceState(webview);
     const sidAtCancel = state.currentSessionId;
     const base = opts.serverUrl();
@@ -361,16 +361,16 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
   async function startBackend(): Promise<void> {
     assertValidStartupPolicy();
     const startupPolicyEnvelope = executionPolicyStartupEnvelope();
-    const tarsRoot = resolveTarsRoot(opts.extensionUri().fsPath);
-    const outputChannel = vscode.window.createOutputChannel("TARS Backend");
-    outputChannel.show(true);
+    const tarsRoot = resolveTarsRoot(opts.appPath());
+    const outputChannel = host().ui.createLog("TARS Backend");
+    outputChannel.show();
     opts.tarsDiagLine("startBackend: opened TARS Backend output channel");
     if (!tarsRoot) {
       outputChannel.appendLine(
         "Set Settings → TARS: Root Path to your clone (folder containing .venv and src/tars).",
       );
       opts.tarsDiagLine("startBackend: unable to resolve TARS repo root");
-      void vscode.window.showErrorMessage(
+      void host().ui.error(
         "TARS: could not find the TARS repo. Set tars.rootPath in your user settings.",
       );
       return;
@@ -379,7 +379,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     if (!fs.existsSync(tarsCmd)) {
       outputChannel.appendLine(`Missing ${tarsCmd} — create a venv in ${tarsRoot} and run: pip install -e .`);
       opts.tarsDiagLine(`startBackend: missing backend executable at ${tarsCmd}`);
-      void vscode.window.showErrorMessage(`TARS: no venv at ${tarsCmd}. Run pip install -e . in that repo.`);
+      void host().ui.error(`TARS: no venv at ${tarsCmd}. Run pip install -e . in that repo.`);
       return;
     }
 

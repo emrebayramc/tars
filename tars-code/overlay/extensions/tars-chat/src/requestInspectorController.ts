@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { homedir } from "node:os";
-import * as vscode from "vscode";
+import { join } from "node:path";
+import { host, type ChatPanel, type ChatSurface } from "./host";
 import { requestInspectorHtml } from "./requestInspectorView";
 import type { WebviewMessageControllerOptions } from "./webviewMessageTypes";
 
@@ -25,26 +26,27 @@ interface CapturedBody {
 }
 
 export function createRequestInspectorController(opts: WebviewMessageControllerOptions) {
-  const panels = new Map<string, vscode.WebviewPanel>();
+  const panels = new Map<string, ChatPanel>();
 
-  function open(source: vscode.Webview, turnUid?: string): void {
+  function open(source: ChatSurface, turnUid?: string): void {
     const sessionId = opts.surfaceState(source).currentSessionId;
     if (!sessionId) return;
     const serverUrl = opts.serverUrl();
     const key = JSON.stringify([serverUrl, sessionId, turnUid]);
     const existing = panels.get(key);
     if (existing) {
-      existing.reveal(vscode.ViewColumn.Beside);
+      existing.reveal();
       return;
     }
     const headers = { ...opts.requestHeaders(source) };
     const baseUrl = `${serverUrl}/api/sessions/${encodeURIComponent(sessionId)}/llm-requests`;
-    const panel = vscode.window.createWebviewPanel(
-      "tars.llmRequests",
-      `TARS Requests: ${turnUid ? "turn " + turnUid.slice(0, 8) : sessionId.slice(0, 8)}`,
-      vscode.ViewColumn.Beside,
-      { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] },
-    );
+    const panel = host().ui.createPanel({
+      viewType: "tars.llmRequests",
+      title: `TARS Requests: ${turnUid ? "turn " + turnUid.slice(0, 8) : sessionId.slice(0, 8)}`,
+      beside: true,
+      retainWhenHidden: true,
+      loadsMedia: false,
+    });
     panels.set(key, panel);
     const lifetime = new AbortController();
     const records = new Map<string, CapturedRequest>();
@@ -141,15 +143,15 @@ export function createRequestInspectorController(opts: WebviewMessageControllerO
           }
         } else if (currentBody && item.id === currentBody.id && item.id === selectedId) {
           if (item.type === "copy") {
-            await vscode.env.clipboard.writeText(currentBody.text);
+            await host().writeClipboard(currentBody.text);
             await panel.webview.postMessage({ type: "copied", id: item.id });
           } else if (item.type === "download") {
             const body = currentBody;
-            const destination = await vscode.window.showSaveDialog({
-              defaultUri: vscode.Uri.joinPath(vscode.Uri.file(homedir()), `llm-request-${body.id}.json`),
+            const destination = await host().ui.saveFile({
+              defaultPath: join(homedir(), `llm-request-${body.id}.json`),
               filters: { JSON: ["json"] }, saveLabel: "Save exact payload",
             });
-            if (destination) await vscode.workspace.fs.writeFile(destination, body.bytes);
+            if (destination) await host().files.write(destination, body.bytes);
           }
         }
       } catch (error) {
@@ -161,7 +163,7 @@ export function createRequestInspectorController(opts: WebviewMessageControllerO
       }
     }
 
-    const messages = panel.webview.onDidReceiveMessage(message => { void handle(message); });
+    const messages = panel.onDidReceiveMessage(message => { void handle(message); });
     panel.onDidDispose(() => {
       lifetime.abort();
       currentBody = undefined;
@@ -169,7 +171,7 @@ export function createRequestInspectorController(opts: WebviewMessageControllerO
       messages.dispose();
       panels.delete(key);
     });
-    panel.webview.html = requestInspectorHtml(randomBytes(18).toString("hex"));
+    panel.setHtml(() => requestInspectorHtml(randomBytes(18).toString("hex")));
   }
 
   return { open };

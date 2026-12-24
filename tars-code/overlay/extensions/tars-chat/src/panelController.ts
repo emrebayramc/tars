@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import { host, type ChatPanel, type ChatSurface, type PageResources } from "./host";
 
 import type { SessionStatePayload, SessionSummary } from "./sessionMessages";
 import type { SurfaceState } from "./watchState";
@@ -15,36 +15,35 @@ export interface OpenTarsPanelOptions {
 }
 
 interface PanelControllerOptions {
-  extensionUri: vscode.Uri;
-  getDashboardWebview: () => vscode.Webview | undefined;
-  getChatPanel: () => vscode.WebviewPanel | undefined;
-  setChatPanel: (panel: vscode.WebviewPanel | undefined) => void;
-  editorChatPanels: Set<vscode.WebviewPanel>;
-  surfaceStates: Map<vscode.Webview, SurfaceState>;
-  surfaceState: (webview: vscode.Webview) => SurfaceState;
-  disposeSurface: (webview: vscode.Webview) => void;
-  setSurfaceSession: (webview: vscode.Webview, sessionId: string) => void;
-  setWatchResumeCursor: (webview: vscode.Webview, snapshot?: SessionStatePayload["live_stream"] | null) => void;
-  requestHeaders: (webview?: vscode.Webview) => Record<string, string>;
+  getDashboardWebview: () => ChatSurface | undefined;
+  getChatPanel: () => ChatPanel | undefined;
+  setChatPanel: (panel: ChatPanel | undefined) => void;
+  editorChatPanels: Set<ChatPanel>;
+  surfaceStates: Map<ChatSurface, SurfaceState>;
+  surfaceState: (webview: ChatSurface) => SurfaceState;
+  disposeSurface: (webview: ChatSurface) => void;
+  setSurfaceSession: (webview: ChatSurface, sessionId: string) => void;
+  setWatchResumeCursor: (webview: ChatSurface, snapshot?: SessionStatePayload["live_stream"] | null) => void;
+  requestHeaders: (webview?: ChatSurface) => Record<string, string>;
   nodeFetch: typeof globalThis.fetch;
   serverUrl: () => string;
   tarsDiagLine: (message: string) => void;
-  initPanel: (webview: vscode.Webview, background?: boolean) => Promise<void>;
-  handleWebviewMessage: (webview: vscode.Webview, msg: unknown) => Promise<void>;
-  stopWatchStream: (webview?: vscode.Webview) => void;
-  clearQueuedChatForBackend: (webview: vscode.Webview) => void;
+  initPanel: (webview: ChatSurface, background?: boolean) => Promise<void>;
+  handleWebviewMessage: (webview: ChatSurface, msg: unknown) => Promise<void>;
+  stopWatchStream: (webview?: ChatSurface) => void;
+  clearQueuedChatForBackend: (webview: ChatSurface) => void;
   getLastKnownSessions: () => SessionSummary[];
-  selectSession: (webview: vscode.Webview, sessionId: string) => Promise<Record<string, unknown> | undefined>;
-  buildHtml: (webview: vscode.Webview, surface: "chat" | "dashboard") => string;
+  selectSession: (webview: ChatSurface, sessionId: string) => Promise<Record<string, unknown> | undefined>;
+  buildHtml: (page: PageResources, surface: "chat" | "dashboard") => string;
 }
 
 export interface PanelController {
-  syncChatPanel: (source: vscode.Webview) => Promise<void>;
-  syncDashboardSessionFromChatWebview: (sourceWebview: vscode.Webview, sessionId?: string) => Promise<void>;
+  syncChatPanel: (source: ChatSurface) => Promise<void>;
+  syncDashboardSessionFromChatWebview: (sourceWebview: ChatSurface, sessionId?: string) => Promise<void>;
   openTarsPanel: (opts?: OpenTarsPanelOptions) => Promise<void>;
-  ensureExecutorPanelForSession: (sessionId: string) => Promise<{ webview: vscode.Webview; newlyCreated: boolean } | undefined>;
-  findPanelForSession: (sessionId: string) => vscode.Webview | undefined;
-  revealPanelForSession: (sessionId: string) => vscode.Webview | undefined;
+  ensureExecutorPanelForSession: (sessionId: string) => Promise<{ webview: ChatSurface; newlyCreated: boolean } | undefined>;
+  findPanelForSession: (sessionId: string) => ChatSurface | undefined;
+  revealPanelForSession: (sessionId: string) => ChatSurface | undefined;
 }
 
 export function panelTitleForSession(sessionId: string, sessionTitle?: string): string {
@@ -59,8 +58,8 @@ export function panelTitleForSession(sessionId: string, sessionTitle?: string): 
 }
 
 export function updatePanelTitleForSession(
-  editorChatPanels: Set<vscode.WebviewPanel>,
-  panelOrWebview: vscode.WebviewPanel | vscode.Webview | undefined,
+  editorChatPanels: Set<ChatPanel>,
+  panelOrWebview: ChatPanel | ChatSurface | undefined,
   sessionId: string,
   sessionTitle?: string,
 ): void {
@@ -84,7 +83,7 @@ export function createPanelController(opts: PanelControllerOptions): PanelContro
     return trimmedTitle || undefined;
   };
 
-  async function syncChatPanel(source: vscode.Webview) {
+  async function syncChatPanel(source: ChatSurface) {
     for (const panel of opts.editorChatPanels) {
       const targetWebview = panel.webview;
       if (targetWebview === source) {
@@ -111,7 +110,7 @@ export function createPanelController(opts: PanelControllerOptions): PanelContro
 
 
   async function syncDashboardSessionFromChatWebview(
-    sourceWebview: vscode.Webview,
+    sourceWebview: ChatSurface,
     sessionId?: string,
   ): Promise<void> {
     const dashboardWebview = opts.getDashboardWebview();
@@ -137,31 +136,22 @@ export function createPanelController(opts: PanelControllerOptions): PanelContro
     const initialTitle = openOpts.pinnedSessionId
       ? panelTitleForSession(openOpts.pinnedSessionId, sessionTitleForId(openOpts.pinnedSessionId))
       : "TARS Chat";
-    const panel = vscode.window.createWebviewPanel(
-      "tars.chatEditor",
-      initialTitle,
-      {
-        viewColumn: vscode.ViewColumn.Active,
-        preserveFocus: openOpts.preserveFocus === true,
-      },
-      {
-        enableScripts: true,
-        retainContextWhenHidden: RETAIN_HIDDEN_CHAT_CONTEXT,
-        localResourceRoots: [vscode.Uri.joinPath(opts.extensionUri, "media")],
-      },
-    );
+    const panel = host().ui.createPanel({
+      viewType: "tars.chatEditor",
+      title: initialTitle,
+      preserveFocus: openOpts.preserveFocus === true,
+      retainWhenHidden: RETAIN_HIDDEN_CHAT_CONTEXT,
+      loadsMedia: true,
+    });
     opts.setChatPanel(panel);
     opts.editorChatPanels.add(panel);
-    panel.webview.html = opts.buildHtml(panel.webview, "chat");
+    panel.setHtml(page => opts.buildHtml(page, "chat"));
     const panelWebview = panel.webview;
-    panelWebview.onDidReceiveMessage((msg) => {
+    panel.onDidReceiveMessage((msg) => {
       void opts.handleWebviewMessage(panelWebview, msg);
     });
-    panel.onDidChangeViewState((evt) => {
-      if (!evt.webviewPanel.active) {
-        return;
-      }
-      opts.setChatPanel(evt.webviewPanel);
+    panel.onDidActivate(() => {
+      opts.setChatPanel(panel);
       const activeSessionId = (opts.surfaceState(panelWebview).currentSessionId || "").trim();
       if (activeSessionId) {
         void syncDashboardSessionFromChatWebview(panelWebview, activeSessionId).catch(err => {
@@ -175,7 +165,7 @@ export function createPanelController(opts: PanelControllerOptions): PanelContro
       opts.disposeSurface(panelWebview);
       opts.editorChatPanels.delete(panel);
       if (opts.getChatPanel() === panel) {
-        let replacement: vscode.WebviewPanel | undefined;
+        let replacement: ChatPanel | undefined;
         for (const existingPanel of opts.editorChatPanels) {
           replacement = existingPanel;
         }
@@ -225,7 +215,7 @@ export function createPanelController(opts: PanelControllerOptions): PanelContro
 
   async function ensureExecutorPanelForSession(
     sessionId: string,
-  ): Promise<{ webview: vscode.Webview; newlyCreated: boolean } | undefined> {
+  ): Promise<{ webview: ChatSurface; newlyCreated: boolean } | undefined> {
     const existing = findPanelForSession(sessionId);
     if (existing) {
       return { webview: existing, newlyCreated: false };
@@ -235,7 +225,7 @@ export function createPanelController(opts: PanelControllerOptions): PanelContro
     return webview ? { webview, newlyCreated: true } : undefined;
   }
 
-  function findPanelForSession(sessionId: string): vscode.Webview | undefined {
+  function findPanelForSession(sessionId: string): ChatSurface | undefined {
     const wanted = (sessionId || "").trim();
     if (!wanted) {
       return undefined;
@@ -249,7 +239,7 @@ export function createPanelController(opts: PanelControllerOptions): PanelContro
   }
 
   /** Bring the editor tab already showing this session to the front, if one is open. */
-  function revealPanelForSession(sessionId: string): vscode.Webview | undefined {
+  function revealPanelForSession(sessionId: string): ChatSurface | undefined {
     const panelWebview = findPanelForSession(sessionId);
     if (!panelWebview) {
       return undefined;
@@ -259,7 +249,7 @@ export function createPanelController(opts: PanelControllerOptions): PanelContro
       return undefined;
     }
     opts.setChatPanel(panel);
-    panel.reveal(panel.viewColumn, false);
+    panel.reveal();
     return panelWebview;
   }
 

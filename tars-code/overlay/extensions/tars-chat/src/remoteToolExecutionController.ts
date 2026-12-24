@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import type { ChatSurface } from "./host";
 import { randomUUID } from "crypto";
 import { ExecutorContextRegistry, RetryableExecutionPolicyError } from "./executorContext";
 import { executionDigest, startupExecutionPolicy, validateExecutionAuthorization, type ExecutionAuthorization } from "./executionPolicy";
@@ -13,7 +13,7 @@ import { isReadOnlyToolBatch } from "./remoteToolExecutionWatchdog";
 import { claimToolExecutionLeases, renewToolExecutionLeases, isRetryableToolLeaseClaimError, isRetryableToolResultsError, normalizeToolExecutionTurnId, postToolDispatchReceipt, postToolResults, startToolExecutionLeaseHeartbeat, type ToolResultPayload } from "./toolResultsTransport";
 
 interface CreateRemoteToolExecutionControllerOptions {
-  currentToolExecutionSessionId: (webview?: vscode.Webview) => string;
+  currentToolExecutionSessionId: (webview?: ChatSurface) => string;
   repositoryPathForSession: (sessionId: string) => string | undefined;
   executeToolBatchLocally: (
     batch: Array<{ call_id: string; name: string; args: Record<string, unknown> }>,
@@ -25,8 +25,8 @@ interface CreateRemoteToolExecutionControllerOptions {
       isCurrent?: () => boolean;
     },
   ) => Promise<ToolResultPayload[]>;
-  requestHeaders: (webview?: vscode.Webview) => Record<string, string>;
-  updateCookie: (res: Response, webview?: vscode.Webview) => void;
+  requestHeaders: (webview?: ChatSurface) => Record<string, string>;
+  updateCookie: (res: Response, webview?: ChatSurface) => void;
   nodeFetch: typeof globalThis.fetch;
   serverUrl: () => string;
   tarsDiagLine: (message: string) => void;
@@ -40,7 +40,7 @@ interface ActiveDispatch {
   observerId: string;
   receiptAccepted: boolean;
   receiptInFlight?: Promise<void>;
-  progressTarget: { webview: vscode.Webview; isCurrent?: () => boolean };
+  progressTarget: { webview: ChatSurface; isCurrent?: () => boolean };
 }
 
 export function formatError(err: unknown): string {
@@ -68,7 +68,7 @@ function formatToolCallIds(ids: string[]): string {
 }
 
 function reportRetryableToolResultDeliveryExhausted(
-  webview: vscode.Webview,
+  webview: ChatSurface,
   sid: string,
   err: unknown,
   tarsDiagLine: (message: string) => void,
@@ -79,7 +79,7 @@ function reportRetryableToolResultDeliveryExhausted(
 }
 
 function emitRemoteToolProgress(
-  webview: vscode.Webview,
+  webview: ChatSurface,
   sid: string,
   tarsDiagLine: (message: string) => void,
   message: string,
@@ -90,7 +90,7 @@ function emitRemoteToolProgress(
 }
 
 function reportUndeliverableToolResults(
-  webview: vscode.Webview,
+  webview: ChatSurface,
   sid: string,
   err: unknown,
   tarsDiagLine: (message: string) => void,
@@ -146,7 +146,7 @@ export function createHandleRemoteToolExecute(opts: CreateRemoteToolExecutionCon
   }
 
   return async function handleRemoteToolExecute(
-    webview: vscode.Webview,
+    webview: ChatSurface,
     base: string,
     sid: string | undefined,
     eventData: string,
@@ -204,7 +204,7 @@ export function createHandleRemoteToolExecute(opts: CreateRemoteToolExecutionCon
   };
 
   async function executeDispatch(
-    webview: vscode.Webview,
+    webview: ChatSurface,
     base: string,
     resolvedSid: string,
     td: { batch: Array<{ call_id: string; name: string; args: Record<string, unknown> }>; browserBlock?: string },

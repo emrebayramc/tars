@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import { host, type ChatSurface } from "./host";
 
 import { backendScopeId } from "./backendSessionScope";
 import { registerSelectedExecutionRoot, type RepositoryRemoteReport } from "./repositoryContext";
@@ -6,26 +6,26 @@ import { registerSelectedExecutionRoot, type RepositoryRemoteReport } from "./re
 export interface RepositoryDirectoryControllerOptions {
   serverUrl: () => string;
   nodeFetch: typeof globalThis.fetch;
-  requestHeaders: (webview?: vscode.Webview) => Record<string, string>;
+  requestHeaders: (webview?: ChatSurface) => Record<string, string>;
   knownRepositoryRemotes: () => RepositoryRemoteReport[];
   repositoryRemote: (repositoryPath: string) => string | undefined;
   hydrateSessionRepository: (sessionId: string | undefined, repositoryPath: string | undefined) => void;
   registerBackendRepository: (backendRepositoryId: string | undefined, repositoryPath: string | undefined) => void;
-  initPanel: (webview: vscode.Webview) => Promise<void>;
+  initPanel: (webview: ChatSurface) => Promise<void>;
   tarsDiagLine: (line: string) => void;
 }
 
 export interface RepositoryDirectoryController {
-  reportRepositoryRemotes(webview: vscode.Webview): Promise<void>;
-  addRepository(webview: vscode.Webview): Promise<void>;
-  setRepositoryHidden(webview: vscode.Webview, repositoryId: string, hidden: boolean): Promise<void>;
+  reportRepositoryRemotes(webview: ChatSurface): Promise<void>;
+  addRepository(webview: ChatSurface): Promise<void>;
+  setRepositoryHidden(webview: ChatSurface, repositoryId: string, hidden: boolean): Promise<void>;
 }
 
 export function createRepositoryDirectoryController(
   opts: RepositoryDirectoryControllerOptions,
 ): RepositoryDirectoryController {
   async function postJson(
-    webview: vscode.Webview,
+    webview: ChatSurface,
     route: string,
     body: unknown,
   ): Promise<Response | undefined> {
@@ -45,7 +45,7 @@ export function createRepositoryDirectoryController(
     }
   }
 
-  async function reportRepositoryRemotes(webview: vscode.Webview): Promise<void> {
+  async function reportRepositoryRemotes(webview: ChatSurface): Promise<void> {
     const repositories = opts.knownRepositoryRemotes();
     if (repositories.length === 0) {
       return;
@@ -53,14 +53,8 @@ export function createRepositoryDirectoryController(
     await postJson(webview, "/api/repositories/identities", { repositories });
   }
 
-  async function addRepository(webview: vscode.Webview): Promise<void> {
-    const picked = await vscode.window.showOpenDialog({
-      canSelectFiles: false,
-      canSelectFolders: true,
-      canSelectMany: false,
-      openLabel: "Add Repository",
-    });
-    const repositoryPath = picked?.[0]?.fsPath;
+  async function addRepository(webview: ChatSurface): Promise<void> {
+    const repositoryPath = await host().ui.selectFolder("Add Repository");
     if (!repositoryPath) {
       return;
     }
@@ -72,7 +66,7 @@ export function createRepositoryDirectoryController(
     });
     if (scope !== backendScopeId(opts.serverUrl())) return;
     if (!response?.ok) {
-      vscode.window.showWarningMessage(`tars-chat: could not add "${repositoryPath}".`);
+      host().ui.warn(`tars-chat: could not add "${repositoryPath}".`);
       return;
     }
     const added = (await response.json().catch(() => undefined)) as
@@ -84,7 +78,7 @@ export function createRepositoryDirectoryController(
   }
 
   async function setRepositoryHidden(
-    webview: vscode.Webview,
+    webview: ChatSurface,
     repositoryId: string,
     hidden: boolean,
   ): Promise<void> {
@@ -99,7 +93,7 @@ export function createRepositoryDirectoryController(
     );
     if (scope !== backendScopeId(opts.serverUrl())) return;
     if (!response?.ok) {
-      vscode.window.showWarningMessage("tars-chat: could not update the repository list.");
+      host().ui.warn("tars-chat: could not update the repository list.");
       return;
     }
     await opts.initPanel(webview);

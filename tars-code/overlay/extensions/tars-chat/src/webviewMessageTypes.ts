@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import type { ChatSurface } from "./host";
 
 import type {
   FileAttachment,
@@ -24,7 +24,7 @@ export interface CopyContext {
 
 export interface WebviewMessageControllerOptions {
   handleChat: (
-    webview: vscode.Webview,
+    webview: ChatSurface,
     text: string,
     files?: FileAttachment[],
     mode?: string,
@@ -34,55 +34,55 @@ export interface WebviewMessageControllerOptions {
     queueOriginId?: string,
     selectedNextActionSource?: string,
   ) => Promise<void>;
-  cancelChat: (webview: vscode.Webview) => void;
-  injectIntoTurn: (webview: vscode.Webview, text: string, files?: FileAttachment[], messageId?: string, sessionId?: string) => Promise<void>;
-  initPanel: (webview: vscode.Webview, background?: boolean) => Promise<void>;
+  cancelChat: (webview: ChatSurface) => void;
+  injectIntoTurn: (webview: ChatSurface, text: string, files?: FileAttachment[], messageId?: string, sessionId?: string) => Promise<void>;
+  initPanel: (webview: ChatSurface, background?: boolean) => Promise<void>;
   startBackend: () => Promise<void>;
-  checkHealth: (webview: vscode.Webview) => Promise<void>;
-  loadSettings: (webview: vscode.Webview) => Promise<void>;
-  saveSettings: (webview: vscode.Webview, settings: Record<string, string>) => Promise<void>;
-  loadUserRules: (webview: vscode.Webview) => Promise<void>;
-  saveUserRules: (webview: vscode.Webview, text: string) => Promise<void>;
+  checkHealth: (webview: ChatSurface) => Promise<void>;
+  loadSettings: (webview: ChatSurface) => Promise<void>;
+  saveSettings: (webview: ChatSurface, settings: Record<string, string>) => Promise<void>;
+  loadUserRules: (webview: ChatSurface) => Promise<void>;
+  saveUserRules: (webview: ChatSurface, text: string) => Promise<void>;
   nodeFetch: typeof globalThis.fetch;
-  requestHeaders: (webview?: vscode.Webview) => Record<string, string>;
-  providerHeaders: (webview: vscode.Webview) => Promise<Record<string, string>>;
+  requestHeaders: (webview?: ChatSurface) => Record<string, string>;
+  providerHeaders: (webview: ChatSurface) => Promise<Record<string, string>>;
   configureQwen: () => Promise<boolean>;
   serverUrl: () => string;
-  getDashboardWebview: () => vscode.Webview | undefined;
-  getChatPanelWebview: () => vscode.Webview | undefined;
+  getDashboardWebview: () => ChatSurface | undefined;
+  getChatPanelWebview: () => ChatSurface | undefined;
   broadcastToWebviews: (message: Record<string, unknown>) => void;
-  setSurfaceSession: (webview: vscode.Webview, sessionId: string) => void;
-  surfaceState: (webview: vscode.Webview) => SurfaceState;
-  stopWatchStream: (webview?: vscode.Webview) => void;
-  setWatchResumeCursor: (webview: vscode.Webview, snapshot?: SessionStatePayload["live_stream"] | null) => void;
-  startWatchStream: (webview: vscode.Webview) => void;
+  setSurfaceSession: (webview: ChatSurface, sessionId: string) => void;
+  surfaceState: (webview: ChatSurface) => SurfaceState;
+  stopWatchStream: (webview?: ChatSurface) => void;
+  setWatchResumeCursor: (webview: ChatSurface, snapshot?: SessionStatePayload["live_stream"] | null) => void;
+  startWatchStream: (webview: ChatSurface) => void;
   emptyLoadSessionMessage: (sessionId: string, sessions: SessionSummary[], preserveProgress?: boolean) => Record<string, unknown>;
   getLastKnownSessions: () => SessionSummary[];
-  setLastKnownHistoryLength: (webview: vscode.Webview, value: number) => void;
+  setLastKnownHistoryLength: (webview: ChatSurface, value: number) => void;
   openTarsPanel: (options?: OpenTarsPanelOptions) => Promise<void>;
-  revealPanelForSession: (sessionId: string) => vscode.Webview | undefined;
-  syncChatPanel: (source: vscode.Webview) => Promise<void>;
-  syncDashboardSessionFromChatWebview: (sourceWebview: vscode.Webview, sessionId?: string) => Promise<void>;
-  newSession: (webview: vscode.Webview, repositoryPath?: string, model?: string) => Promise<Record<string, unknown> | undefined>;
-  selectSession: (webview: vscode.Webview, sessionId: string, restoredFromDom?: boolean) => Promise<Record<string, unknown> | undefined>;
-  adoptSessionMessage: (target: vscode.Webview, source: vscode.Webview, loadMessage: Record<string, unknown>) => void;
-  exportSession: (webview: vscode.Webview, sessionId: string) => Promise<void>;
-  fetchSessionDebugLogs: (webview: vscode.Webview, sessionId: string, tailLines?: number) => Promise<void>;
-  importSession: (webview: vscode.Webview) => Promise<void>;
-  deleteSession: (webview: vscode.Webview, sessionId: string) => Promise<void>;
+  revealPanelForSession: (sessionId: string) => ChatSurface | undefined;
+  syncChatPanel: (source: ChatSurface) => Promise<void>;
+  syncDashboardSessionFromChatWebview: (sourceWebview: ChatSurface, sessionId?: string) => Promise<void>;
+  newSession: (webview: ChatSurface, repositoryPath?: string, model?: string) => Promise<Record<string, unknown> | undefined>;
+  selectSession: (webview: ChatSurface, sessionId: string, restoredFromDom?: boolean) => Promise<Record<string, unknown> | undefined>;
+  adoptSessionMessage: (target: ChatSurface, source: ChatSurface, loadMessage: Record<string, unknown>) => void;
+  exportSession: (webview: ChatSurface, sessionId: string) => Promise<void>;
+  fetchSessionDebugLogs: (webview: ChatSurface, sessionId: string, tailLines?: number) => Promise<void>;
+  importSession: (webview: ChatSurface) => Promise<void>;
+  deleteSession: (webview: ChatSurface, sessionId: string) => Promise<void>;
   clearDeletedSessionState: (sessionIds: string[]) => void;
-  requestRenameSession: (webview: vscode.Webview, sessionId: string, currentTitle?: string) => Promise<void>;
-  renameSession: (webview: vscode.Webview, sessionId: string, title: string) => Promise<void>;
+  requestRenameSession: (webview: ChatSurface, sessionId: string, currentTitle?: string) => Promise<void>;
+  renameSession: (webview: ChatSurface, sessionId: string, title: string) => Promise<void>;
   repositoryPathForSession: (sessionId: string | undefined) => string | undefined;
   repositoryPathForId: (repositoryId: string | undefined) => string | undefined;
   registerBackendRepository: (backendRepositoryId: string | undefined, repositoryPath: string | undefined) => void;
-  addRepository: (webview: vscode.Webview) => Promise<void>;
-  setRepositoryHidden: (webview: vscode.Webview, repositoryId: string, hidden: boolean) => Promise<void>;
+  addRepository: (webview: ChatSurface) => Promise<void>;
+  setRepositoryHidden: (webview: ChatSurface, repositoryId: string, hidden: boolean) => Promise<void>;
   toggleRepositoryTerminalForSession: (sessionId: string) => void;
   getLastCopyContext: () => CopyContext | undefined;
   tarsDiagLine: (line: string) => void;
 }
 
 export interface WebviewMessageController {
-  handleWebviewMessage(webview: vscode.Webview, msg: unknown): Promise<void>;
+  handleWebviewMessage(webview: ChatSurface, msg: unknown): Promise<void>;
 }

@@ -10,6 +10,8 @@ import { ExecutorContextRegistry, RetryableExecutionPolicyError } from './execut
 import { executeBash } from './toolBashExecution';
 import { githubEnvPolicy, githubEnvProfile } from './githubExecutionProfile';
 import { toolCheckoutCommand } from './checkoutCommandTool';
+import { setHost, type EditorHost } from './host';
+import { executeToolBatchLocally } from './toolExecutor';
 import { EventEmitter } from 'events';
 import { PassThrough } from 'stream';
 import * as childProcess from 'child_process';
@@ -168,18 +170,9 @@ suite('authenticated execution descriptor authority', () => {
         { sessionId: failed.context.session_id, callId: 'failed', authorization: failed,
           onReceipt: receipt => failureReceipts.push(receipt) }, { write: () => undefined }), /\(exit code: 7\)/);
       assert.deepStrictEqual(failureReceipts, [{ state: 'exited', code: 7, output_truncated: false }]);
-      const Module = require('module') as { _load: (name: string, parent: unknown, isMain: boolean) => unknown };
-      const load = Module._load;
-      Module._load = function (name, parent, isMain) { return name === 'vscode' ? {
-        EventEmitter: class { event = () => ({ dispose: () => undefined }); fire() { } },
-        window: { createTerminal: () => ({ show: () => undefined }),
-          onDidCloseTerminal: () => ({ dispose: () => undefined }) },
-      } : load.call(this, name, parent, isMain); };
-      let execute: typeof import('./toolExecutor').executeToolBatchLocally;
-      try { execute = (require('./toolExecutor') as typeof import('./toolExecutor')).executeToolBatchLocally; }
-      finally { Module._load = load; }
+      setHost({ terminals: { openOutput: () => undefined } } as unknown as EditorHost);
       const batchAuth = authorization(root, { call_id: 'batch-failed' });
-      const batch = await execute([{ call_id: 'batch-failed', name: 'Shell', args: batchAuth.descriptor.args }], root,
+      const batch = await executeToolBatchLocally([{ call_id: 'batch-failed', name: 'Shell', args: batchAuth.descriptor.args }], root,
         { sessionId: batchAuth.context.session_id, authorizations: new Map([['batch-failed', batchAuth]]) });
       assert.deepStrictEqual(batch[0].shell_execution, { state: 'exited', code: 7, output_truncated: false }, JSON.stringify(batch[0]));
     } finally { (childProcessModule as { spawn: unknown }).spawn = spawn; }

@@ -1,6 +1,6 @@
 import { buildTaskUpdateMessage } from './taskUpdateMessage';
 import { backendScopeId } from './backendSessionScope';
-import type * as vscode from 'vscode';
+import type { ChatSurface } from './host';
 import { shouldWatchHandleToolExecute, takeOverForWatchToolExecute } from './watchStreamToolTakeover';
 import { installStreamLivenessWatchdog } from './streamLiveness';
 import { dispatchRemoteToolExecute } from './streamToolExecution';
@@ -28,24 +28,24 @@ import {
 } from './liveTurnState';
 
 export interface CreateWatchStreamControllerOptions {
-  surfaceState: (webview: vscode.Webview) => SurfaceState;
-  isSurfaceDisposed: (webview: vscode.Webview) => boolean;
-  allOpenWebviews: () => vscode.Webview[];
-  activeChatWebview: () => vscode.Webview | undefined;
+  surfaceState: (webview: ChatSurface) => SurfaceState;
+  isSurfaceDisposed: (webview: ChatSurface) => boolean;
+  allOpenWebviews: () => ChatSurface[];
+  activeChatWebview: () => ChatSurface | undefined;
   getCurrentSessionId: () => string | undefined;
   getGlobalWatchRetryTimer: () => ReturnType<typeof setTimeout> | undefined;
   setGlobalWatchRetryTimer: (timer: ReturnType<typeof setTimeout> | undefined) => void;
   getGlobalWatchAbort: () => AbortController | undefined;
   setGlobalWatchAbort: (abort: AbortController | undefined) => void;
-  requestHeaders: (webview?: vscode.Webview) => Record<string, string>;
+  requestHeaders: (webview?: ChatSurface) => Record<string, string>;
   modelHeaders?: (origin: string, scope: string) => Promise<Record<string, string>>;
   nodeFetch: typeof globalThis.fetch;
   serverUrl: () => string;
-  initPanel: (webview: vscode.Webview, preserveStreaming?: boolean) => Promise<void>;
+  initPanel: (webview: ChatSurface, preserveStreaming?: boolean) => Promise<void>;
   formatError: (err: unknown) => string;
   tarsDiagLine: (line: string) => void;
   handleRemoteToolExecute: (
-    webview: vscode.Webview,
+    webview: ChatSurface,
     base: string,
     sid: string | undefined,
     eventData: string,
@@ -53,24 +53,24 @@ export interface CreateWatchStreamControllerOptions {
     isCurrent?: () => boolean,
   ) => Promise<void>;
   broadcastToWebviews: (message: Record<string, unknown>) => void;
-  getSidebarWebview: () => vscode.Webview | undefined;
-  getChatPanelWebview: () => vscode.Webview | undefined;
+  getSidebarWebview: () => ChatSurface | undefined;
+  getChatPanelWebview: () => ChatSurface | undefined;
   getActiveAbort: (sid: string) => AbortController | undefined;
   /** Test seam for exercising the controller's liveness timeout wiring. */
   installLivenessWatchdog?: typeof installStreamLivenessWatchdog;
 }
 
 export interface WatchStreamController {
-  stopWatchStream(webview?: vscode.Webview): void;
-  reconnectAfterChatStreamDrop(webview: vscode.Webview, chatSessionId: string): Promise<void>;
-  scheduleWatchReconnect(webview: vscode.Webview, sid: string, delayMs?: number): void;
-  setWatchResumeCursor(webview: vscode.Webview, snapshot?: LiveStreamSnapshot | null): void;
-  advanceWatchResumeCursor(webview: vscode.Webview, eventType: string, charCount?: number): void;
-  startWatchStream(webviewOrTakeover?: vscode.Webview | boolean, maybeTakeover?: boolean): void;
+  stopWatchStream(webview?: ChatSurface): void;
+  reconnectAfterChatStreamDrop(webview: ChatSurface, chatSessionId: string): Promise<void>;
+  scheduleWatchReconnect(webview: ChatSurface, sid: string, delayMs?: number): void;
+  setWatchResumeCursor(webview: ChatSurface, snapshot?: LiveStreamSnapshot | null): void;
+  advanceWatchResumeCursor(webview: ChatSurface, eventType: string, charCount?: number): void;
+  startWatchStream(webviewOrTakeover?: ChatSurface | boolean, maybeTakeover?: boolean): void;
 }
 
 export function createWatchStreamController(opts: CreateWatchStreamControllerOptions): WatchStreamController {
-  function stopWatchStream(webview?: vscode.Webview) {
+  function stopWatchStream(webview?: ChatSurface) {
     if (!webview) {
       for (const wv of opts.allOpenWebviews()) {
         stopWatchStream(wv);
@@ -104,7 +104,7 @@ export function createWatchStreamController(opts: CreateWatchStreamControllerOpt
     }
   }
 
-  async function reconnectAfterChatStreamDrop(webview: vscode.Webview, chatSessionId: string): Promise<void> {
+  async function reconnectAfterChatStreamDrop(webview: ChatSurface, chatSessionId: string): Promise<void> {
     const state = opts.surfaceState(webview);
     if (state.currentSessionId !== chatSessionId) {
       return;
@@ -115,7 +115,7 @@ export function createWatchStreamController(opts: CreateWatchStreamControllerOpt
     await opts.initPanel(webview, true);
   }
 
-  function scheduleWatchReconnect(webview: vscode.Webview, sid: string, delayMs = 3000): void {
+  function scheduleWatchReconnect(webview: ChatSurface, sid: string, delayMs = 3000): void {
     if (opts.isSurfaceDisposed(webview)) {
       opts.tarsDiagLine(`watch stream ${sid}: surface closed; not scheduling reconnect`);
       return;
@@ -147,19 +147,19 @@ export function createWatchStreamController(opts: CreateWatchStreamControllerOpt
     }, delayMs);
   }
 
-  function setWatchResumeCursor(webview: vscode.Webview, snapshot?: LiveStreamSnapshot | null): void {
+  function setWatchResumeCursor(webview: ChatSurface, snapshot?: LiveStreamSnapshot | null): void {
     const state = opts.surfaceState(webview);
     state.watchResumeCursor = watchCursorFromSnapshot(snapshot);
   }
 
-  function advanceWatchResumeCursor(webview: vscode.Webview, eventType: string, charCount = 0): void {
+  function advanceWatchResumeCursor(webview: ChatSurface, eventType: string, charCount = 0): void {
     const cursor = opts.surfaceState(webview).watchResumeCursor;
     if (eventType === 'progress' || eventType === 'text_delta' || eventType === 'reasoning_delta' || eventType === 'commentary' || eventType === 'fileChanged') {
       advanceWatchResumeCursorForEvent(cursor, eventType, charCount);
     }
   }
 
-  function startWatchStream(webviewOrTakeover?: vscode.Webview | boolean, maybeTakeover = false) {
+  function startWatchStream(webviewOrTakeover?: ChatSurface | boolean, maybeTakeover = false) {
     const webview = typeof webviewOrTakeover === 'object' ? webviewOrTakeover : opts.activeChatWebview();
     const takeover = typeof webviewOrTakeover === 'boolean' ? webviewOrTakeover : maybeTakeover;
     if (!webview) {

@@ -1,18 +1,18 @@
-import type * as vscode from "vscode";
+import type { ChatSurface } from "./host";
 
 import type { SurfaceState } from "./watchState";
 
 export interface ExtensionConnectionOptions {
   getSessionCookie: () => string | undefined;
   getCurrentSessionId: () => string | undefined;
-  surfaceState: (webview: vscode.Webview) => SurfaceState;
+  surfaceState: (webview: ChatSurface) => SurfaceState;
   setGlobalSession: (cookie: string, sessionId: string) => void;
   persistLastSessionId: (sessionId: string) => void;
   resolveApiKey: () => string | undefined;
 }
 
 export function createExtensionConnection(options: ExtensionConnectionOptions) {
-  function requestHeaders(webview?: vscode.Webview): Record<string, string> {
+  function requestHeaders(webview?: ChatSurface): Record<string, string> {
     const headers: Record<string, string> = {};
     const cookie = webview ? options.surfaceState(webview).sessionCookie : options.getSessionCookie();
     if (cookie) headers.Cookie = cookie;
@@ -39,7 +39,7 @@ export function createExtensionConnection(options: ExtensionConnectionOptions) {
     return headers;
   }
 
-  function currentToolExecutionSessionId(webview?: vscode.Webview): string {
+  function currentToolExecutionSessionId(webview?: ChatSurface): string {
     const state = webview ? options.surfaceState(webview) : undefined;
     const sessionId = ((state?.currentSessionId ?? options.getCurrentSessionId()) || "").trim();
     if (sessionId) return sessionId;
@@ -47,7 +47,7 @@ export function createExtensionConnection(options: ExtensionConnectionOptions) {
     return cookie.match(/tars_session=([^;]+)/)?.[1] || "";
   }
 
-  function updateCookie(response: Response, webview?: vscode.Webview): void {
+  function updateCookie(response: Response, webview?: ChatSurface): void {
     const setCookie = response.headers.get("set-cookie");
     const sessionId = setCookie?.match(/tars_session=([^;]+)/)?.[1];
     if (!setCookie || !sessionId) return;

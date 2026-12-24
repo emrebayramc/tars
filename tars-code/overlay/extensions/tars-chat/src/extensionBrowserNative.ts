@@ -5,7 +5,7 @@ import { createServer, type Server, type Socket } from "net";
 import { homedir } from "os";
 import { join } from "path";
 import { TextDecoder } from "util";
-import * as vscode from "vscode";
+import { host } from "./host";
 
 import { exactKeys, managedPageScope } from "./extensionBrowserHttp";
 
@@ -16,7 +16,7 @@ export interface NativePairingScope {
 
 export function nativeBrowserPairingEnabled(): boolean {
   // Read only local process state, never remote hosts or workspace configuration.
-  if (process.platform !== "darwin" || vscode.env.remoteName || vscode.env.uiKind !== vscode.UIKind.Desktop) {
+  if (process.platform !== "darwin" || !host().isLocalDesktop) {
     return false;
   }
   const override = process.env.TARS_CHROME_PAIRING_UI;

@@ -2,7 +2,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import { replaceFilesContent } from "./editorFileEdits";
+import { host } from "./host";
 export { resolveRepositoryFilePath as resolvePath } from "./repositoryFileAccess";
 import { resolveRepositoryFilePath as resolvePath } from "./repositoryFileAccess";
 
@@ -322,7 +322,7 @@ export async function toolWriteFile(
 	}
 
 	if (isEdit) {
-		await replaceFilesContent(new Map([[filePath, content]]), new Map([[filePath, originalContent!]]));
+		await host().files.replaceContents(new Map([[filePath, content]]), new Map([[filePath, originalContent!]]));
 	} else {
 		await fs.promises.writeFile(filePath, content, "utf-8");
 	}

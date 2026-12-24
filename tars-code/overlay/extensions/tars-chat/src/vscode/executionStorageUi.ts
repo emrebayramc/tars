@@ -1,6 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import { availableStorageBytes, prepareExecutionStorage, releaseRecoveryReserve } from "./executionStorage";
+import { availableStorageBytes, prepareExecutionStorage, releaseRecoveryReserve } from "../executionStorage";
 
 export function registerExecutionStorage(context: vscode.ExtensionContext, report: (text: string) => void): void {
 	const warned = new Set<string>();

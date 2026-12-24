@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import type { ChatPanel, ChatSurface } from "./host";
 
 import { updatePanelTitleForSession } from "./panelController";
 import type { SessionSummary } from "./sessionMessages";
@@ -15,8 +15,8 @@ export function resolveSessionTitle(sessions: SessionSummary[], sessionId: strin
 }
 
 export function refreshEditorChatPanelTitles(options: {
-  editorChatPanels: Set<vscode.WebviewPanel>;
-  surfaceState: (webview: vscode.Webview) => SurfaceState;
+  editorChatPanels: Set<ChatPanel>;
+  surfaceState: (webview: ChatSurface) => SurfaceState;
   sessionTitleForId: (sessionId: string) => string | undefined;
 }): void {
   for (const panel of options.editorChatPanels) {

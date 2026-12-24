@@ -1,7 +1,7 @@
 /* eslint-disable local/code-no-unexternalized-strings */
 import * as fs from "fs";
 
-import { replaceFilesContent } from "./editorFileEdits";
+import { host } from "./host";
 import {
 	largeFileGrowthBlockForArgs,
 	largeFileGrowthNotice,
@@ -105,7 +105,7 @@ export async function toolMultiFileBulkStrReplace(args: Record<string, any>, cwd
 		staged.push(result);
 	}
 	if (failures.length) { return `${failures.join("\n")}\nNo files were written.`; }
-	await replaceFilesContent(
+	await host().files.replaceContents(
 		new Map(staged.map(file => [file.filePath, file.after])),
 		new Map(staged.map(file => [file.filePath, file.before])),
 	);

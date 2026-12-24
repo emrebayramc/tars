@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import type { Disposable } from "./host";
 import { backendScopeId } from "./backendSessionScope";
 
 const POLL_INTERVAL_MS = 3000;
@@ -19,7 +19,7 @@ function sameMembers(left: string[], right: string[]): boolean {
 	return left.every((value, index) => value === right[index]);
 }
 
-export function startSessionActivityPolling(opts: SessionActivityPollerOptions): vscode.Disposable {
+export function startSessionActivityPolling(opts: SessionActivityPollerOptions): Disposable {
 	let lastActive: string[] = [];
 	let lastScope = "";
 	let inFlight = false;

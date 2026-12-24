@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import type { ChatSurface } from "./host";
 
 export interface QuestionAnswerSubmission {
   question_id: string;
@@ -51,7 +51,7 @@ interface PendingQueueState {
 }
 
 const RETRY_DELAY_MS = 5_000;
-const pendingByWebview = new WeakMap<vscode.Webview, PendingQueueState>();
+const pendingByWebview = new WeakMap<ChatSurface, PendingQueueState>();
 
 export function isBackendUnavailableResponse(status: number): boolean {
   return status === 502 || status === 503 || status === 504;
@@ -122,7 +122,7 @@ export function sanitizeHttpError(status: number, body: string): string {
   return `HTTP ${status}${plain ? `: ${plain}` : ""}`;
 }
 
-function ensureQueueState(webview: vscode.Webview): PendingQueueState {
+function ensureQueueState(webview: ChatSurface): PendingQueueState {
   const existing = pendingByWebview.get(webview);
   if (existing) return existing;
   const created: PendingQueueState = { requests: [], polling: false };
@@ -131,7 +131,7 @@ function ensureQueueState(webview: vscode.Webview): PendingQueueState {
 }
 
 function schedulePoll(
-  webview: vscode.Webview,
+  webview: ChatSurface,
   baseUrl: string,
   deps: QueueDeps,
 ): void {
@@ -143,7 +143,7 @@ function schedulePoll(
 }
 
 async function pollQueue(
-  webview: vscode.Webview,
+  webview: ChatSurface,
   baseUrl: string,
   deps: QueueDeps,
 ): Promise<void> {
@@ -226,7 +226,7 @@ async function pollQueue(
 }
 
 export function queueChatUntilBackendReady(
-  webview: vscode.Webview,
+  webview: ChatSurface,
   baseUrl: string,
   request: QueuedChatRequest,
   deps: QueueDeps,
@@ -247,14 +247,14 @@ export function queueChatUntilBackendReady(
   schedulePoll(webview, baseUrl, deps);
 }
 
-export function clearQueuedChatForBackend(webview: vscode.Webview): number {
+export function clearQueuedChatForBackend(webview: ChatSurface): number {
   const existing = pendingByWebview.get(webview);
   if (existing?.timer) clearTimeout(existing.timer);
   pendingByWebview.delete(webview);
   return existing?.requests.length || 0;
 }
 
-export function cancelQueuedChatForSession(webview: vscode.Webview, sessionId: string | undefined): void {
+export function cancelQueuedChatForSession(webview: ChatSurface, sessionId: string | undefined): void {
   if (!sessionId) return;
   const state = pendingByWebview.get(webview);
   if (!state) return;

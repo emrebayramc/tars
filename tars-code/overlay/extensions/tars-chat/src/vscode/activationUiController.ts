@@ -1,9 +1,9 @@
 import * as vscode from "vscode";
 
-import { RETAIN_HIDDEN_DASHBOARD_CONTEXT } from "./webviewLifecyclePolicy";
+import type { CopyContext } from "../webviewMessageTypes";
+import { RETAIN_HIDDEN_DASHBOARD_CONTEXT } from "../webviewLifecyclePolicy";
 
 interface RegisterActivationUiOptions {
-  extensionUri: vscode.Uri;
   getWorkspaceRoot: () => string | undefined;
   trackRecentlyViewed: (path: string, workspaceRoot?: string) => void;
   resolveConflict: (filePath: string) => Promise<void>;
@@ -14,8 +14,8 @@ interface RegisterActivationUiOptions {
   installAvailableTarsUpdate: () => void;
   runManualUpdateCheck: () => Promise<void>;
   openRuntimeLog: () => void;
-  registerCopyContextTracking: (context: vscode.ExtensionContext, onChange: (value: unknown) => void) => void;
-  onCopyContext: (value: unknown) => void;
+  registerCopyContextTracking: (context: vscode.ExtensionContext, onChange: (value: CopyContext) => void) => void;
+  onCopyContext: (value: CopyContext) => void;
   viewType: string;
   createViewProvider: () => vscode.WebviewViewProvider;
 }

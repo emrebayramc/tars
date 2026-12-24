@@ -1,6 +1,6 @@
 import { buildTaskUpdateMessage } from "./taskUpdateMessage";
 import * as crypto from "crypto";
-import * as vscode from "vscode";
+import type { ChatSurface } from "./host";
 import { startHealthPollForStream } from "./streamHealth";
 import { installStreamLivenessWatchdog } from "./streamLiveness";
 import { dispatchRemoteToolExecute } from "./streamToolExecution";
@@ -34,24 +34,24 @@ export interface FileAttachment {
 }
 
 interface ChatStreamControllerOptions {
-  surfaceState: (webview: vscode.Webview) => SurfaceState;
-  setSurfaceSession: (webview: vscode.Webview, sessionId: string) => void;
+  surfaceState: (webview: ChatSurface) => SurfaceState;
+  setSurfaceSession: (webview: ChatSurface, sessionId: string) => void;
   activeAborts: Map<string, AbortController>;
-  stopWatchStream: (webview: vscode.Webview) => void;
-  setWatchResumeCursor: (webview: vscode.Webview, snapshot?: LiveStreamSnapshot | null) => void;
-  advanceWatchResumeCursor: (webview: vscode.Webview, eventType: string, charCount?: number) => void;
-  reconnectAfterChatStreamDrop: (webview: vscode.Webview, chatSessionId: string) => Promise<void>;
-  startWatchStream: (webview: vscode.Webview) => void;
-  requestHeaders: (webview: vscode.Webview) => Record<string, string>;
-  providerHeaders: (webview: vscode.Webview) => Promise<Record<string, string>>;
+  stopWatchStream: (webview: ChatSurface) => void;
+  setWatchResumeCursor: (webview: ChatSurface, snapshot?: LiveStreamSnapshot | null) => void;
+  advanceWatchResumeCursor: (webview: ChatSurface, eventType: string, charCount?: number) => void;
+  reconnectAfterChatStreamDrop: (webview: ChatSurface, chatSessionId: string) => Promise<void>;
+  startWatchStream: (webview: ChatSurface) => void;
+  requestHeaders: (webview: ChatSurface) => Record<string, string>;
+  providerHeaders: (webview: ChatSurface) => Promise<Record<string, string>>;
   nodeFetch: typeof globalThis.fetch;
   serverUrl: () => string;
-  updateCookie: (res: Response, webview?: vscode.Webview) => void;
-  initPanel: (webview: vscode.Webview, preserveStreaming?: boolean) => Promise<void>;
+  updateCookie: (res: Response, webview?: ChatSurface) => void;
+  initPanel: (webview: ChatSurface, preserveStreaming?: boolean) => Promise<void>;
   formatError: (err: unknown) => string;
   tarsDiagLine: (line: string) => void;
   handleRemoteToolExecute: (
-    webview: vscode.Webview,
+    webview: ChatSurface,
     base: string,
     sid: string | undefined,
     eventData: string,
@@ -63,13 +63,13 @@ interface ChatStreamControllerOptions {
   gatherLocalProjectSkills: (wsFolder: string) => string | undefined;
   collectIdeContext: (wsFolder: string | undefined) => string | undefined;
   ensureSessionRepository: (sessionId: string) => string | undefined;
-  prepareExecutionContext?: (webview: vscode.Webview, sessionId: string, workspaceDir: string) => Promise<void>;
-  createExecutionSession?: (webview: vscode.Webview) => Promise<string>;
+  prepareExecutionContext?: (webview: ChatSurface, sessionId: string, workspaceDir: string) => Promise<void>;
+  createExecutionSession?: (webview: ChatSurface) => Promise<string>;
 }
 
 export interface ChatStreamController {
   handleChat(
-    webview: vscode.Webview,
+    webview: ChatSurface,
     text: string,
     files?: FileAttachment[],
     mode?: string,
@@ -79,7 +79,7 @@ export interface ChatStreamController {
     queueOriginId?: string,
     selectedNextActionSource?: string,
   ): Promise<void>;
-  retryQueuedChat(webview: vscode.Webview, request: QueuedChatRequest): Promise<void>;
+  retryQueuedChat(webview: ChatSurface, request: QueuedChatRequest): Promise<void>;
 }
 
 const VALID_CHAT_MODES = new Set(["auto", "execute", "plan", "investigate", "video"]);
@@ -87,7 +87,7 @@ const CONNECT_NOTICE_MS = 3_000;
 const CONNECT_TIMEOUT_MS = 120_000;
 export function createChatStreamController(opts: ChatStreamControllerOptions): ChatStreamController {
   async function handleChat(
-    webview: vscode.Webview,
+    webview: ChatSurface,
     text: string,
     files?: FileAttachment[],
     mode?: string,
@@ -496,7 +496,7 @@ export function createChatStreamController(opts: ChatStreamControllerOptions): C
     }
   }
 
-  async function retryQueuedChat(webview: vscode.Webview, request: QueuedChatRequest): Promise<void> {
+  async function retryQueuedChat(webview: ChatSurface, request: QueuedChatRequest): Promise<void> {
     if (opts.surfaceState(webview).currentSessionId !== request.sessionId ||
         (request.backendUrl && opts.serverUrl() !== request.backendUrl)) {
       throw new Error('Queued chat session or backend is no longer selected');

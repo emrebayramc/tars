@@ -7,13 +7,11 @@ export interface RepositoryTerminalIdentity {
 }
 
 export interface RepositoryTerminalManager extends vscode.Disposable {
-	toggleForSession(sessionId: string): void;
+	toggle(repository: RepositoryTerminalIdentity): void;
 }
 
 /** Keeps one interactive native terminal alive for each canonical repository identity. */
-export function createRepositoryTerminalManager(
-	repositoryForSession: (sessionId: string) => RepositoryTerminalIdentity | undefined,
-): RepositoryTerminalManager {
+export function createRepositoryTerminalManager(): RepositoryTerminalManager {
 	const terminals = new Map<string, vscode.Terminal>();
 	let shownRepositoryId: string | undefined;
 
@@ -61,11 +59,7 @@ export function createRepositoryTerminalManager(
 		return terminal;
 	}
 
-	function toggleForSession(sessionId: string): void {
-		const repository = repositoryForSession(sessionId);
-		if (!repository) {
-			return;
-		}
+	function toggle(repository: RepositoryTerminalIdentity): void {
 		if (shownRepositoryId === repository.id) {
 			shownRepositoryId = undefined;
 			void vscode.commands.executeCommand("workbench.action.closePanel");
@@ -76,7 +70,7 @@ export function createRepositoryTerminalManager(
 	}
 
 	return {
-		toggleForSession,
+		toggle,
 		dispose: () => {
 			closeListener.dispose();
 			activeListener.dispose();

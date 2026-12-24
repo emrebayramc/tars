@@ -1,15 +1,15 @@
-import * as vscode from "vscode";
+import type { ChatSurface } from "./host";
 
 import { backendScopeId } from "./backendSessionScope";
 
 export function createExecutionSessionStarter(options: {
   defaultRepositoryPath: () => string | undefined;
   serverUrl: () => string;
-  requestHeaders: (webview: vscode.Webview) => Record<string, string>;
+  requestHeaders: (webview: ChatSurface) => Record<string, string>;
   nodeFetch: typeof fetch;
-  updateCookie: (response: Response, webview: vscode.Webview) => void;
+  updateCookie: (response: Response, webview: ChatSurface) => void;
   hydrateSessionRepository: (sessionId: string, path: string) => void;
-}): (webview: vscode.Webview) => Promise<string> {
+}): (webview: ChatSurface) => Promise<string> {
   return async webview => {
     const root = options.defaultRepositoryPath();
     if (!root) throw new Error("BLOCKED: select a local repository first");

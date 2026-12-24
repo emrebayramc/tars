@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import * as vscode from "vscode";
+import type { PageResources } from "./host";
 
 import { buildChatSurfaceBody } from "./chatSurfaceMarkup";
 
@@ -358,56 +358,55 @@ ${buildChatSurfaceBody(surface)}
 }
 
 export function buildChatSurfaceHtmlForWebview(
-	webview: vscode.Webview,
-	extensionUri: vscode.Uri,
+	page: PageResources,
 	surface: TarsChatSurface,
 ): string {
-	const questionCardUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "questionCard.js"));
-	const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "chat.js"));
+	const questionCardUri = page.mediaUri("questionCard.js");
+	const scriptUri = page.mediaUri("chat.js");
 	const chatModuleUris = ["backendScopeCompatibility.js", "chatResourceSyntax.js", "chatArtifacts.js", "chatSessionUi.js", "backendQueueScope.js", "chatTurnFlow.js", "chatComposer.js", "chatDeliveryProgress.js", "chatCommentary.js", "chatMessages.js", "chatBackendScope.js", "chatSettings.js"]
-		.map(name => String(webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", name))));
-	const sessionLoadRefreshUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "sessionLoadRefresh.js"));
-	const sessionPickerUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "sessionPicker.js"));
-	const chatModesUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "chatModes.js"));
-	const tabCacheDiagnosticsUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "tabCacheDiagnostics.js"));
-	const tabSessionCacheUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "tabSessionCache.js"));
-	const queuedMessagesUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "queuedMessages.js"));
-	const usageWidgetUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "usageWidget.js"));
-	const statusWidgetsUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "statusWidgets.js"));
-	const objectiveTreeWidgetUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "objectiveTreeWidget.js"));
-	const markedUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "marked.min.js"));
-	const tarsSoundsUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "tarsSounds.js"));
-	const liveTurnWatchdogUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "liveTurnWatchdog.js"));
-	const nextActionControlsUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "nextActionControls.js"));
-	const workspaceHubUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "workspaceHub.js"));
-	const repositoryDeletionUiUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "repositoryDeletionUi.js"));
-	const composerDraftUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "composerDraft.js"));
-	const repositoryBarUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "repositoryBar.js"));
-	const turnIdsUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "turnIds.js"));
-	const turnInjectionUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "media", "turnInjection.js"));
+		.map(name => page.mediaUri(name));
+	const sessionLoadRefreshUri = page.mediaUri("sessionLoadRefresh.js");
+	const sessionPickerUri = page.mediaUri("sessionPicker.js");
+	const chatModesUri = page.mediaUri("chatModes.js");
+	const tabCacheDiagnosticsUri = page.mediaUri("tabCacheDiagnostics.js");
+	const tabSessionCacheUri = page.mediaUri("tabSessionCache.js");
+	const queuedMessagesUri = page.mediaUri("queuedMessages.js");
+	const usageWidgetUri = page.mediaUri("usageWidget.js");
+	const statusWidgetsUri = page.mediaUri("statusWidgets.js");
+	const objectiveTreeWidgetUri = page.mediaUri("objectiveTreeWidget.js");
+	const markedUri = page.mediaUri("marked.min.js");
+	const tarsSoundsUri = page.mediaUri("tarsSounds.js");
+	const liveTurnWatchdogUri = page.mediaUri("liveTurnWatchdog.js");
+	const nextActionControlsUri = page.mediaUri("nextActionControls.js");
+	const workspaceHubUri = page.mediaUri("workspaceHub.js");
+	const repositoryDeletionUiUri = page.mediaUri("repositoryDeletionUi.js");
+	const composerDraftUri = page.mediaUri("composerDraft.js");
+	const repositoryBarUri = page.mediaUri("repositoryBar.js");
+	const turnIdsUri = page.mediaUri("turnIds.js");
+	const turnInjectionUri = page.mediaUri("turnInjection.js");
 	return buildChatSurfaceHtml(surface, {
 		nonce: randomBytes(18).toString("hex"),
-		chatModesUri: String(chatModesUri),
-		tabCacheDiagnosticsUri: String(tabCacheDiagnosticsUri),
-		tabSessionCacheUri: String(tabSessionCacheUri),
-		queuedMessagesUri: String(queuedMessagesUri),
-		liveTurnWatchdogUri: String(liveTurnWatchdogUri),
-		markedUri: String(markedUri),
-		nextActionControlsUri: String(nextActionControlsUri),
-		questionCardUri: String(questionCardUri),
-		repositoryBarUri: String(repositoryBarUri),
-		scriptUri: String(scriptUri),
+		chatModesUri,
+		tabCacheDiagnosticsUri,
+		tabSessionCacheUri,
+		queuedMessagesUri,
+		liveTurnWatchdogUri,
+		markedUri,
+		nextActionControlsUri,
+		questionCardUri,
+		repositoryBarUri,
+		scriptUri,
 		chatModuleUris,
-		sessionLoadRefreshUri: String(sessionLoadRefreshUri),
-		sessionPickerUri: String(sessionPickerUri),
-		turnIdsUri: String(turnIdsUri),
-		turnInjectionUri: String(turnInjectionUri),
-		usageWidgetUri: String(usageWidgetUri),
-		statusWidgetsUri: String(statusWidgetsUri),
-		objectiveTreeWidgetUri: String(objectiveTreeWidgetUri),
-		workspaceHubUri: String(workspaceHubUri),
-		repositoryDeletionUiUri: String(repositoryDeletionUiUri),
-		composerDraftUri: String(composerDraftUri),
-		tarsSoundsUri: String(tarsSoundsUri),
-	}, webview.cspSource);
+		sessionLoadRefreshUri,
+		sessionPickerUri,
+		turnIdsUri,
+		turnInjectionUri,
+		usageWidgetUri,
+		statusWidgetsUri,
+		objectiveTreeWidgetUri,
+		workspaceHubUri,
+		repositoryDeletionUiUri,
+		composerDraftUri,
+		tarsSoundsUri,
+	}, page.cspSource);
 }

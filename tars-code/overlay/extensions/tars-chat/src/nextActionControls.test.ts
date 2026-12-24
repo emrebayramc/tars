@@ -2,7 +2,7 @@ import { strict as assert } from "assert";
 import * as fs from "fs";
 import * as path from "path";
 import * as vm from "vm";
-import * as vscode from "vscode";
+import type { ChatSurface } from "./host";
 import { deliverDoneEventToWebview } from "./liveTurnState";
 import type { SurfaceState } from "./watchState";
 
@@ -55,7 +55,7 @@ suite("Next action control", () => {
       next_action: { kind: "execute" as const, scope: "continuation" as const, text: "Run `pytest`." },
     };
     deliverDoneEventToWebview({
-      webview: { postMessage: (message: Record<string, unknown>) => posted.push(message) } as unknown as vscode.Webview,
+      webview: { postMessage: (message: Record<string, unknown>) => posted.push(message) } as unknown as ChatSurface,
       sessionId: "session", state: { watchDeliveredTerminalKeys: [] } as unknown as SurfaceState,
       payload,
     });

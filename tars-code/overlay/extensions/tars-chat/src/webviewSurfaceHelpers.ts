@@ -1,24 +1,24 @@
-import * as vscode from "vscode";
+import { host, type ChatPanel, type ChatSurface } from "./host";
 
 export function allOpenWebviews(
-  dashboardWebview: vscode.Webview | undefined,
-  editorChatPanels: Set<vscode.WebviewPanel>,
-): vscode.Webview[] {
-  const out: vscode.Webview[] = [];
+  dashboardWebview: ChatSurface | undefined,
+  editorChatPanels: Set<ChatPanel>,
+): ChatSurface[] {
+  const out: ChatSurface[] = [];
   if (dashboardWebview) out.push(dashboardWebview);
   for (const panel of editorChatPanels) out.push(panel.webview);
   return out;
 }
 
 export function activeChatWebview(
-  chatPanelWebview: vscode.Webview | undefined,
-  dashboardWebview: vscode.Webview | undefined,
-): vscode.Webview | undefined {
+  chatPanelWebview: ChatSurface | undefined,
+  dashboardWebview: ChatSurface | undefined,
+): ChatSurface | undefined {
   return chatPanelWebview ?? dashboardWebview;
 }
 
 export function broadcastToWebviews(
-  webviews: vscode.Webview[],
+  webviews: ChatSurface[],
   message: Record<string, unknown>,
 ): void {
   for (const webview of webviews) {
@@ -34,11 +34,11 @@ export function logConnectionConfig(
   tarsDiagLine: (message: string) => void,
   serverUrl: () => string,
 ): void {
-  const folders = vscode.workspace.workspaceFolders ?? [];
+  const folders = host().workspace.folders();
   tarsDiagLine(`workspace folder count: ${folders.length}`);
   for (const wf of folders) {
-    const scoped = vscode.workspace.getConfiguration("tars", wf.uri).get<string | undefined>("serverUrl");
-    tarsDiagLine(`  folder "${wf.name}" (${wf.uri.fsPath}) tars.serverUrl=${scoped === undefined || scoped === "" ? "(inherit)" : scoped}`);
+    const scoped = host().settings.get<string>("serverUrl");
+    tarsDiagLine(`  folder "${wf.name}" (${wf.path}) tars.serverUrl=${scoped === undefined || scoped === "" ? "(inherit)" : scoped}`);
   }
   tarsDiagLine(`resolved serverUrl() used for fetch: ${serverUrl()}`);
 }

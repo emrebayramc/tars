@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import { host } from "./host";
 
 export interface WebSearchConfig {
 	provider: string;
@@ -10,13 +10,13 @@ export interface WebSearchConfig {
 // User settings, then the environment the editor was launched with. Workspace
 // files are not read: they must not choose where queries and keys are sent.
 export function readWebSearchConfig(): WebSearchConfig {
-	const cfg = vscode.workspace.getConfiguration("tars.webSearch");
-	const settingsEndpoint = String(cfg.get("endpoint") || "").trim();
+	const { settings } = host();
+	const settingsEndpoint = String(settings.get("webSearch.endpoint") || "").trim();
 	if (settingsEndpoint) {
 		return {
-			provider: String(cfg.get("provider") || "").trim(),
+			provider: String(settings.get("webSearch.provider") || "").trim(),
 			endpoint: settingsEndpoint,
-			apiKey: String(cfg.get("apiKey") || "").trim(),
+			apiKey: String(settings.get("webSearch.apiKey") || "").trim(),
 			source: "TARS settings (tars.webSearch.*)",
 		};
 	}

@@ -1,9 +1,9 @@
-import * as vscode from "vscode";
+import { host, type PickItem } from "./host";
 import { backendScopeId } from "./backendSessionScope";
 
 const QWEN_PREFIX = "qwencloud/";
 
-interface SessionModelPick extends vscode.QuickPickItem {
+interface SessionModelPick extends PickItem {
   model?: string;
 }
 
@@ -46,7 +46,7 @@ export async function pickSessionModel(
         ? payload.models.filter(model => !model.startsWith(QWEN_PREFIX))
         : payload.models;
     } catch (error) {
-      vscode.window.showErrorMessage(`TARS could not load available session models: ${String(error)}`);
+      host().ui.error(`TARS could not load available session models: ${String(error)}`);
       return undefined;
     }
   }
@@ -60,10 +60,10 @@ export async function pickSessionModel(
     choices.push({ label: "QwenCloud", description: "Set up your QwenCloud credentials" });
   }
   if (!choices.length) {
-    vscode.window.showErrorMessage("TARS has no available session models on this backend.");
+    host().ui.error("TARS has no available session models on this backend.");
     return undefined;
   }
-  const picked = await vscode.window.showQuickPick(choices, {
+  const picked = await host().ui.pick(choices, {
     title,
     placeHolder: "Choose the model for this session.",
     ignoreFocusOut: true,
@@ -73,7 +73,7 @@ export async function pickSessionModel(
   const refreshed = await availableModels();
   if (!refreshed) return undefined;
   if (!refreshed.some(model => model.startsWith(QWEN_PREFIX))) {
-    vscode.window.showWarningMessage("QwenCloud is not available on this backend with the saved credentials.");
+    host().ui.warn("QwenCloud is not available on this backend with the saved credentials.");
     return undefined;
   }
   return pickSessionModel(title, source, currentModel);

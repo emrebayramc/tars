@@ -1,4 +1,4 @@
-import * as vscode from "vscode";
+import type { ChatSurface } from "./host";
 import type { SurfaceState } from "./watchState";
 import type { SessionSummary } from "./sessionMessages";
 
@@ -11,9 +11,9 @@ export function clearDeletedSessionState(
     persistLastSessionId: (id: string) => void;
     getLastKnownSessions: () => SessionSummary[];
     setLastKnownSessions: (sessions: SessionSummary[]) => void;
-    allOpenWebviews: () => vscode.Webview[];
-    surfaceState: (webview: vscode.Webview) => SurfaceState;
-    stopWatchStream: (webview: vscode.Webview) => void;
+    allOpenWebviews: () => ChatSurface[];
+    surfaceState: (webview: ChatSurface) => SurfaceState;
+    stopWatchStream: (webview: ChatSurface) => void;
   },
 ): void {
   if (options.currentSessionId() && ids.includes(options.currentSessionId()!)) options.clearGlobal();
