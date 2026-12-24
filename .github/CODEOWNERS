@@ -1,0 +1,40 @@
+# Code owners for TARS. See GOVERNANCE.md.
+#
+# Changes to these paths need a review from their owner in addition to the
+# usual approving review. They cover CI and release, credentials,
+# authentication, command execution and the project's own rules.
+# Later lines take precedence over earlier ones.
+
+# CI, release and distribution
+/.github/                                      @emrebayramc
+/scripts/bump_distribution_version.py          @emrebayramc
+/scripts/validate_release_artifacts.py         @emrebayramc
+/scripts/write_release_manifest.py             @emrebayramc
+/infra/                                        @emrebayramc
+/Dockerfile                                    @emrebayramc
+/docker-compose.yml                            @emrebayramc
+
+# Dependencies
+/pyproject.toml                                @emrebayramc
+/uv.lock                                       @emrebayramc
+
+# Credentials and authentication
+/src/tars/model_provider.py                    @emrebayramc
+/src/tars/credential_redaction.py              @emrebayramc
+/src/tars/server/auth.py                       @emrebayramc
+/src/tars/server/client_provider_credentials.py @emrebayramc
+
+# Command execution and approval
+/src/tars/execution_policy.py                  @emrebayramc
+/src/tars/execution_approval.py                @emrebayramc
+/src/tars/execution_readonly.py                @emrebayramc
+
+# Project rules, licensing and security policy
+/AGENTS.md                                     @emrebayramc
+/GOVERNANCE.md                                 @emrebayramc
+/MAINTAINERS.md                                @emrebayramc
+/SECURITY.md                                   @emrebayramc
+/CODE_OF_CONDUCT.md                            @emrebayramc
+/LICENSE                                       @emrebayramc
+/NOTICE                                        @emrebayramc
+/THIRD_PARTY_NOTICES.md                        @emrebayramc
