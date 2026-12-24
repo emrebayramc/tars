@@ -6,8 +6,6 @@ import asyncio
 import concurrent.futures
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
-from time import monotonic
 from typing import Any
 
 from tars.runtime_context import turn_resources
@@ -25,42 +23,6 @@ from tars.server.turn_journal import has_terminal_assistant_message
 from tars.turn_steering import steering_lock
 
 _log = logging.getLogger("tars.server")
-
-
-class TurnDeadlineExceededError(TimeoutError):
-    """An explicitly configured server turn deadline expired."""
-
-
-@dataclass(frozen=True)
-class TimedTurnOutcome:
-    finished_at: float
-    error: Exception | None = None
-
-
-def run_timed_turn(run: Callable[[], None]) -> TimedTurnOutcome:
-    try:
-        run()
-    except Exception as exc:
-        return TimedTurnOutcome(monotonic(), exc)
-    return TimedTurnOutcome(monotonic())
-
-
-async def await_turn_result(
-    worker: concurrent.futures.Future[TimedTurnOutcome], deadline_at: float | None,
-) -> None:
-    future = asyncio.wrap_future(worker)
-    if deadline_at is None:
-        outcome = await asyncio.shield(future)
-    else:
-        await asyncio.wait((future,), timeout=max(0, deadline_at - monotonic()))
-        # The producer can finish before the event loop receives the handoff.
-        if not worker.done():
-            raise TurnDeadlineExceededError("Configured turn deadline exceeded")
-        outcome = worker.result()
-        if outcome.finished_at > deadline_at:
-            raise TurnDeadlineExceededError("Configured turn deadline exceeded") from outcome.error
-    if outcome.error is not None:
-        raise outcome.error
 
 
 def _run_finalizer_step(session_id: str, step: str, action: Callable[[], None]) -> None:

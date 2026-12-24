@@ -98,7 +98,7 @@ def _assert_stale_checkpoint_cannot_replace_live_session(tmp_path, monkeypatch) 
     assert "_session_persistence_binding" not in load_session(
         working_dir=str(tmp_path), session_id=session_id,
     )
-    context = ServerContext(working_dir=str(tmp_path), tracer=None)
+    context = ServerContext(working_dir=str(tmp_path))
     context.sessions[session_id] = old
     attach_session_checkpoint(context, session_id, old)
     path = session_path(working_dir=str(tmp_path), session_id=session_id)

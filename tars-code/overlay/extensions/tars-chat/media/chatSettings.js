@@ -37,12 +37,6 @@ var SETTINGS_SCHEMA = [
       { key: 'TARS_CODING_MODEL', label: 'Coding Agent', placeholder: 'defaults to Default Model' },
       { key: 'TARS_MEMORY_MODEL', label: 'Memory', placeholder: 'azure/<deployment> or openai/<model>' }
     ]
-  },
-  {
-    section: 'Timeouts',
-    fields: [
-      { key: 'TARS_TURN_TIMEOUT', label: 'Chat Turn (seconds)', placeholder: '300' }
-    ]
   }
 ];
 

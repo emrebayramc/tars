@@ -38,7 +38,7 @@ from tars.server.server_auth import auth_middleware_class
 from tars.server.server_context import ServerContext
 from tars.server.session_listing import migrate_persisted_session_identities
 from tars.server.workspace_registry import ManagedWorkspaceStore
-from tars.telemetry import get_tracer, setup_otel
+from tars.telemetry import setup_otel
 
 _log = logging.getLogger("tars.server")
 
@@ -55,7 +55,7 @@ def build_app(
     configure_identity_store(working_dir=working_dir)
 
     channel_mgr = ChannelManager(working_dir=working_dir)
-    ctx = ServerContext(working_dir=working_dir, tracer=get_tracer())
+    ctx = ServerContext(working_dir=working_dir)
     from tars.agentic.objective.objective_storage import objective_storage
 
     ctx.objective_storage = objective_storage()
