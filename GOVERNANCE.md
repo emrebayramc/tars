@@ -73,6 +73,11 @@ design calls. Maintainers are listed in `MAINTAINERS.md` with their area.
   "It works" is necessary but not sufficient.
 - Prefer squash merges with a clear, imperative commit message.
 
+While the project lead is the only committer, they may merge their own pull
+requests once CI passes, and code-owner review does not apply to them. This
+exception ends when the first committer joins; from then on, the project
+lead's pull requests need a review like anyone else's.
+
 ## Decisions
 
 Most decisions happen in pull requests and issues, by **lazy consensus**: a
