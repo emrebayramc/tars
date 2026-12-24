@@ -15,7 +15,8 @@ app.includeStandardAdditions = true;
 const message = 'Remember this Chrome profile for automatic connection to authorized local TARS sessions?'
   + '\n\nExact extension ID:\n' + scope.extensionId
   + '\n\nAll HTTPS websites (default port 443, no credentials)'
-  + '\n\nAuto-run clicks, typing, Enter and navigation without prompts: ' + (scope.autoActions ? 'ALLOW' : 'DO NOT ALLOW')
+  + '\n\nAuto-run clicks, typing, Enter and navigation without prompts: '
+  + (scope.autoActions ? 'ALLOW' : 'DO NOT ALLOW')
   + '\n\nSensitive actions and fields remain blocked. TARS tool policy still applies.'
   + '\nUse Forget in the extension to remove this remembered consent.';
 const result = app.displayDialog(message, {
