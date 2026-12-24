@@ -194,6 +194,9 @@ def attach_session_checkpoint(
     state["_session_summary_allowed"] = session_summary_allowed
     state["_session_journal"] = journal
     state["_remote_tool_dispatch_allowed"] = remote_tool_dispatch_allowed
+    from tars.server.session_messaging import attach_session_messaging
+
+    attach_session_messaging(ctx, sid, state)
 
 
 def get_session_event(ctx: ServerContext, sid: str) -> asyncio.Event:

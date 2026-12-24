@@ -120,6 +120,7 @@ def with_runtime_context(
     from tars.agentic.evidence.evidence_delta import prepare_evidence_update
     from tars.agentic.evidence.evidence_packet import format_replay_evidence_packet
     from tars.agentic.subagents.background_delivery import prepare_background_delivery
+    from tars.agentic.tools.session_messages import prepare_session_messages
 
     result = list(input_items)
     if chained is not True:
@@ -131,6 +132,9 @@ def with_runtime_context(
     background = prepare_background_delivery(state, replay=handoff or chained is False)
     if background:
         result.append({"role": "developer", "content": background})
+    session_messages = prepare_session_messages(state, replay=handoff or chained is False)
+    if session_messages:
+        result.append({"role": "developer", "content": session_messages})
     update = ""
     full_context = handoff or chained is not True
     new_user_message = turn_scratch(state).get("_response_chaining_next_input") == "user_message"
