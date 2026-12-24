@@ -7,7 +7,6 @@ from tars import model_provider
 from tars.agentic.turn.turn_outcome import record_execution_event
 from tars.runtime_context import turn_resources
 
-
 _VERBOSITY = ("low", "medium", "high")
 
 

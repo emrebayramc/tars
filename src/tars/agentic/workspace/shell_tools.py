@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 from typing import Any
 
 _SHELL_RECEIPT_PREFIX = "\x1eTARS_SHELL_RECEIPT\n"
@@ -18,6 +19,22 @@ def local_shell_context(state: dict[str, Any] | None) -> str:
     if SHELL_NAME is None or remote_tools_for_state(state) is not None:
         return ""
     return f"Shell runs commands in {SHELL_NAME} on Windows; write PowerShell syntax."
+
+
+def _login_shell_argv(command: str) -> list[str]:
+    """Run ``command`` in a login zsh that keeps the PATH TARS was started with.
+
+    A login shell rebuilds PATH from the system and user profiles (macOS's
+    path_helper, Homebrew's shellenv), which pushes an activated virtualenv
+    or toolchain behind the system's. Put the inherited PATH back in front,
+    keeping anything the profiles added after it.
+    """
+    from tars.local_processes import shell_argv
+
+    inherited = os.environ.get("PATH")
+    if inherited and os.name != "nt":
+        command = f'export PATH={shlex.quote(inherited)}"${{PATH:+:$PATH}}"\n{command}'
+    return shell_argv(command, ("/bin/zsh", "-lc"))
 
 
 def _shell_failure_receipt(message: str) -> str:
@@ -42,12 +59,12 @@ def _exec_bash(
     if policy_denial:
         return _shell_failure_receipt(policy_denial)
     timeout = execution_plan["timeout_seconds"] if execution_plan else effective_timeout
-    from tars.local_processes import collect_local_process, shell_argv, start_local_process
+    from tars.local_processes import collect_local_process, start_local_process
 
     process_state = state if state is not None else {}
     turn_ref = process_state.get("_turn_token") if turn_ref is None else turn_ref
     managed = start_local_process(
-        execution_plan["argv"] if execution_plan else shell_argv(command, ("/bin/zsh", "-lc")),
+        execution_plan["argv"] if execution_plan else _login_shell_argv(command),
         cwd, process_state, turn_ref, call_id,
         **({"env": execution_plan["env"]} if execution_plan else {}),
     )
