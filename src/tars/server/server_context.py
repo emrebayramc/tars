@@ -4,7 +4,6 @@ import asyncio
 import re
 import secrets
 import threading
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -53,7 +52,6 @@ def _completed_startup_reconcile_event() -> threading.Event:
 @dataclass
 class ServerContext:
     working_dir: str
-    tracer: Any
     sessions: dict[str, dict[str, Any]] = field(default_factory=dict)
     locks: dict[str, asyncio.Lock] = field(default_factory=dict)
     session_update_events: dict[str, asyncio.Event] = field(default_factory=dict)
@@ -107,7 +105,6 @@ def signal_session_update(ctx: ServerContext, sid: str) -> None:
 
 def attach_session_checkpoint(
     ctx: ServerContext, sid: str, state: dict[str, Any],
-    *, execution_revoked: Callable[[], bool] | None = None,
 ) -> None:
     from tars.llm_request_capture import bind_request_capture
 
@@ -121,12 +118,9 @@ def attach_session_checkpoint(
     def session_live() -> bool:
         return not state.get("_session_deleted") and ctx.sessions.get(sid) is state
 
-    def turn_live() -> bool:
-        return session_live() and (execution_revoked is None or not execution_revoked())
-
     bind_policy(
         state, ctx.execution_policy, runtime=ctx._execution_policy_runtime,
-        live=turn_live,
+        live=session_live,
     )
 
     def objective_provider():
@@ -141,7 +135,7 @@ def attach_session_checkpoint(
     def remote_tool_dispatch_allowed() -> bool:
         """Refuse client dispatches once this state is no longer a live session."""
         return (
-            turn_live()
+            session_live()
             and not state.get("_objective_recovery_pending")
             and not ctx.objective_storage_error
             and _session_path(working_dir=ctx.working_dir, session_id=sid).exists()

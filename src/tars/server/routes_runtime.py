@@ -20,7 +20,6 @@ from tars.server.remote_tool_lease import (
 from tars.server.remote_tool_lease_journal import commit_remote_tool_lease_change, lease_turn_allows_execution
 from tars.server.remote_tool_result_commit import commit_remote_tool_results
 from tars.server.routes_remote_tool_receipt import register_remote_tool_receipt_route
-from tars.server.routes_turn import register_turn_route
 from tars.server.routes_watch import register_watch_route
 from tars.server.server_context import (
     ServerContext,
@@ -368,5 +367,3 @@ def register_runtime_routes(app: FastAPI, ctx: ServerContext) -> None:
     @app.post("/api/sessions/{session_id}/cancel")
     async def api_session_cancel(session_id: str, request: Request) -> JSONResponse:
         return await _cancel_session_turn(request, session_id)
-
-    register_turn_route(app, ctx)

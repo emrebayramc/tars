@@ -33,7 +33,7 @@ def test_recovery_reconstructs_original_turn_and_never_retries_unknown_write(bou
     from tars.server import session_recovery
     from tars.server.server_context import ServerContext
 
-    ctx = ServerContext(working_dir="/workspace", tracer=None)
+    ctx = ServerContext(working_dir="/workspace")
     ctx.objective_storage = ObjectiveStorage(store, journal)
     state.update({
         "_turn_in_flight": True, "_pending_user_text": "original",

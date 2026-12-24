@@ -89,16 +89,6 @@ def concise_exception(tb: str) -> str:
     return "\n".join(meaningful) if meaningful else tb[:500]
 
 
-def exception_summary(tb: str) -> str:
-    lines = [ln.strip() for ln in (tb or "").splitlines() if ln.strip()]
-    if not lines:
-        return "Unexpected error"
-    last = lines[-1]
-    if last.startswith("Traceback "):
-        return "Unexpected error"
-    return last
-
-
 def run_turn(
     state: dict[str, Any], user_text: str, *, expected_turn: tuple[str, str] | None = None,
 ) -> OrchestratorDecision | None:
