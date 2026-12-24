@@ -46,6 +46,52 @@ npx tsc -p . && npm test
   match the code instead of bending them to pass.
 - Use clear, imperative commit messages.
 
+Every pull request needs one approving review from a committer or maintainer
+other than its author. Some paths also need their code owner's review; see
+[`.github/CODEOWNERS`](.github/CODEOWNERS). For how reviews, decisions and
+roles work, see [`GOVERNANCE.md`](GOVERNANCE.md).
+
+## Sign off your commits
+
+TARS uses the [Developer Certificate of Origin](https://developercertificate.org/)
+(DCO). By signing off a commit, you certify that you wrote the change or have
+the right to submit it under the project's MIT license.
+
+Sign off by adding `-s` when you commit:
+
+```bash
+git commit -s -m "Fix the session export path"
+```
+
+This adds a line with your name and email to the commit message:
+
+```text
+Signed-off-by: Your Name <you@example.com>
+```
+
+Use your real name or a name you are known by. A GitHub noreply address is
+fine. A check on each pull request fails if a commit is not signed off. To fix
+earlier commits on your branch, run `git rebase --signoff main` and force-push
+the branch.
+
+## Changes written with AI agents
+
+AI coding agents are welcome, and [`AGENTS.md`](AGENTS.md) is written for
+them. The person who opens the pull request is its author and is responsible
+for it:
+
+- Say in the pull request description when an agent wrote a substantial part
+  of the change, and which one.
+- Read and understand every line before asking for review. You should be able
+  to explain any part of it to a reviewer without asking the agent.
+- Run the checks above yourself.
+- Your sign-off covers the agent's output too. Do not submit code you do not
+  have the right to submit.
+- Do not let an agent open pull requests or post review comments on its own.
+  Pull requests with no human author engaged may be closed without review.
+
+Agent-written changes get the same review as any other change.
+
 ## Secrets
 
 - Never commit `.env`, API keys, tokens, private keys, or local runtime state
