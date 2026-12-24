@@ -295,6 +295,9 @@ Start at [`docs/README.md`](docs/README.md). Release builds are described in
 ## Contributing and security
 
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): setup, checks, pull requests.
+- [`GOVERNANCE.md`](GOVERNANCE.md): roles, reviews, decisions, and how to
+  become a committer or maintainer. Current ones are in
+  [`MAINTAINERS.md`](MAINTAINERS.md).
 - [`AGENTS.md`](AGENTS.md): design rules, written as instructions for AI coding
   agents working on this repository.
 - [`SECURITY.md`](SECURITY.md): report vulnerabilities privately.
