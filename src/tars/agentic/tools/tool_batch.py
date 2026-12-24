@@ -180,6 +180,8 @@ def _execute_tool_batch_impl(
             "ManageEvidence",
             "PrReviewFixDelivery",
             "NewPrDelivery",
+            "ListSessions",
+            "SendSessionMessage",
         }:
             result = _tool_dispatch.execute_tool(
                 fn_name, fn_args, cwd, state, call_id=tc_id, turn_ref=turn_ref,

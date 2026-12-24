@@ -46,6 +46,20 @@ task procedure.
    Chaining modes and the conditions that force local replay are described in
    [response chaining](model_routing_and_cost_policy.md#response-chaining).
 
+## Messages between sessions
+
+1. `ListSessions` and `SendSessionMessage` (the `sessions` tool pack) reach only
+   the same user's sessions on the same backend, in any project.
+2. The server journals a message to the recipient's `_session_inbox` before the
+   sender gets a receipt (`server/session_messaging.py`).
+3. A running recipient reads it at its next model step. An idle one is never
+   started; it reads the message on its next turn. A message that arrives while
+   a turn is ending waits for the next one.
+4. Messages enter as developer context, never as user history. They cannot be
+   quoted as a user instruction, answer an approval or change restrictions.
+5. A message is marked read only after the provider accepts the request that
+   carried it, so a crash can repeat a message but not lose it.
+
 ## Related
 
 - `docs/model_routing_and_cost_policy.md` for routing, budgets, and envelope

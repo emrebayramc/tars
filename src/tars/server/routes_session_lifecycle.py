@@ -422,7 +422,7 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
             "_tool_calls_pending", "_remote_tool_leases", "_tool_result_inbox",
             "_tool_outbox_turn_id", "_tool_outbox_dispatched_at", "_pending_user_text",
             "_turn_token", "_turn_working_dir", "_turn_repository_id", "_response_chaining",
-            "_response_chaining_disabled",
+            "_response_chaining_disabled", "_session_inbox",
         ):
             copied.pop(key, None)
         now = _now_utc()

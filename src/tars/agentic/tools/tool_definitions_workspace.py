@@ -28,7 +28,7 @@ WORKSPACE_TOOL_DEFINITIONS = [
                         "type": "string",
                         "enum": [
                             "editing", "planning", "web", "project",
-                            "browser", "media", "mcp", "all",
+                            "browser", "media", "mcp", "sessions", "all",
                         ],
                         "description": "Optional tool pack to hydrate with full schemas.",
                     },

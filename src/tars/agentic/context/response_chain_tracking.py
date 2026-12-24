@@ -76,10 +76,12 @@ def record_submitted_input(
 ) -> None:
     from tars.agentic.evidence.evidence_delta import accept_evidence_update
     from tars.agentic.subagents.background_delivery import accept_background_delivery
+    from tars.agentic.tools.session_messages import accept_session_messages
     from tars.turn_steering import accept_steering_input
 
     items = prepared.items
     accept_background_delivery(state, items)
+    accept_session_messages(state, items)
     accept_evidence_update(state, items)
     if acknowledge_steering:
         accept_steering_input(state, prepared.steering_ids)

@@ -13,6 +13,7 @@ from ..objective.objective_runtime import OBSERVATION_TOOLS
 from ..objective.objective_tool_contract import UPDATE_OBJECTIVE_TREE_DEFINITION
 from ..objective.objective_work_tool import LIST_OBJECTIVE_WORK_DEFINITION
 from ..pull_requests.pr_file_tool import GET_PULL_REQUEST_FILE_DEFINITION
+from .session_messages import SESSION_MESSAGE_TOOL_DEFINITIONS, SESSION_MESSAGE_TOOLS
 from .tool_definitions_session import SESSION_TOOL_DEFINITIONS
 from .tool_definitions_workspace import WORKSPACE_TOOL_DEFINITIONS
 
@@ -23,6 +24,7 @@ TOOL_DEFINITIONS = [
     VERIFY_OBJECTIVE_EVIDENCE_DEFINITION, LIST_OBJECTIVE_WORK_DEFINITION,
     LIST_INVOCATION_EVIDENCE_DEFINITION,
     GET_PULL_REQUEST_FILE_DEFINITION, READ_CHAT_ATTACHMENT_DEFINITION, QUERY_CHAT_ATTACHMENT_DEFINITION,
+    *SESSION_MESSAGE_TOOL_DEFINITIONS,
 ]
 _WEB_TOOL_NAMES = frozenset({"WebSearch", "WebFetch"})
 _PROJECT_TOOL_NAMES = frozenset({"SaveRule", "SaveProjectContext", "GetUsageStats"})
@@ -71,6 +73,8 @@ def _tool_pack_rank(name: str) -> tuple[int, str]:
         return (6, name)
     if name in _MCP_TOOL_NAMES:
         return (7, name)
+    if name in SESSION_MESSAGE_TOOLS:
+        return (8, name)
     if name in _STABLE_OBSERVATION_TOOLS:
         return (0, name)
     if name == "ListInvocationEvidence":

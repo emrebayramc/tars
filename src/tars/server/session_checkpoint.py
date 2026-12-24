@@ -184,7 +184,7 @@ def append_checkpoint_journal(
             kind = event.get("kind")
             incremental = kind in {
                 "turn_started", "turn_progress", "turn_steering",
-                "background_delivery", "pr_work_scope",
+                "background_delivery", "pr_work_scope", "session_message",
                 "remote_dispatch", "remote_results", "remote_tool_leases",
                 "remote_tool_lease_renewal", "remote_tool_dispatch_observation",
                 "objective_result_dispatch",
@@ -285,7 +285,7 @@ def append_checkpoint_journal(
                     if (
                         event.get(APPROVAL_STARTED_UID) or state.get("_objective_result_origins")
                         or str(kind or "").startswith("objective_result_")
-                        or kind in {"background_delivery", "turn_steering", "pr_work_scope",
+                        or kind in {"background_delivery", "turn_steering", "pr_work_scope", "session_message",
                                     "remote_dispatch", "remote_tool_leases", "remote_results"}
                     ):
                         os.fsync(handle.fileno())
@@ -386,6 +386,9 @@ def replay_checkpoint_journal(
             if (changes := pr_scope_event_changes(event)) is not None:
                 apply_pr_scope_changes(state, changes)
         apply_steering_event(state, event)
+        from tars.server.session_messaging import apply_session_message_event
+
+        apply_session_message_event(state, event)
         if isinstance(event, dict) and event.get(APPROVAL_STARTED_UID) and (
             event[APPROVAL_STARTED_UID] == unstarted_approval_uid(state)
         ):
