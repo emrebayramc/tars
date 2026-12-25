@@ -1,0 +1,35 @@
+<body class="chat-main">
+  <div id="banner">
+    <span>The TARS backend isn’t running.</span>
+    <button id="btnStart">Start it</button>
+    <button id="btnRetry">Try again</button>
+  </div>
+  <div id="log" tabindex="0" role="log" aria-label="Conversation"></div>
+  <div id="taskWidget" hidden aria-label="Tasks"></div>
+  <div id="bar">
+    <div id="thumbs"></div>
+    <textarea id="input" placeholder="Reply to TARS" aria-label="Message" rows="1"></textarea>
+    <div id="barrow">
+      <button id="attach" title="Attach an image, PDF, or CSV" aria-label="Attach a file"></button>
+      <button id="queueForLater" title="Send this message after the current turn">Queue</button>
+      <button id="send">Send</button>
+    </div>
+  </div>
+  <div id="repositoryBar" aria-label="Repository">
+    <span id="repositoryBarLabel"></span>
+    <div id="repositoryPullRequests" aria-label="Open pull requests"></div>
+  </div>
+  <div hidden>
+    <button id="newChatBtn"></button><select id="sessionSelect"></select>
+    <button id="exportBtn"></button><button id="importBtn"></button><button id="logsBtn"></button>
+    <button id="renameBtn"></button><button id="deleteBtn"></button>
+    <button id="llmRequestsBtn"></button>
+    <button id="repositoryOpenFileBtn"></button><button id="repositoryTerminalBtn"></button>
+    <input type="file" id="fileInput" accept="image/*,.pdf,application/pdf,.csv,text/csv" multiple>
+    <input type="hidden" id="modePicker" value="auto">
+    <div id="sessionIdBar"><code id="sessionIdText"></code><button type="button" id="sessionIdCopyBtn"></button></div>
+    <div id="tabbar"></div>
+    <div id="contextWidget"></div>
+    <div id="usageWidget"></div>
+  </div>
+</body>

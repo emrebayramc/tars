@@ -1,6 +1,6 @@
 # Distribution
 
-TARS ships a local Python package, desktop editor builds published as GitHub
+TARS ships a local Python package, desktop app builds published as GitHub
 Releases by `.github/workflows/distribute.yml`, and a separate Chrome extension.
 
 ## Chrome extension
@@ -52,8 +52,7 @@ Actions tab or with `gh workflow run distribute.yml`. It has two modes:
   gh workflow run distribute.yml --ref main -f publish=true -f version=0.3.0
   ```
 
-Optional inputs: `build_id` (backend/editor compatibility id, defaults to the
-version) and `prerelease`.
+Optional input: `prerelease`.
 
 ### Artifacts
 
@@ -61,27 +60,30 @@ version) and `prerelease`.
 | --- | --- | --- |
 | macOS (Apple Silicon) | `tars-macos-arm64.zip` | `TARS.app`; Developer ID signed and notarized when the macOS secrets are set, otherwise ad-hoc signed |
 | Windows x64 | `tars-setup-windows-x64.exe` | Per-user installer; installer and binaries signed when the Windows secrets are set |
-| Linux x64 | `tars-linux-x64.deb` | Debian/Ubuntu package; installs `/usr/share/tars`, `tars.desktop` and the icon |
+| Linux x64 | `tars-linux-x64.deb` | Debian/Ubuntu package; installs `/opt/TARS`, `tars.desktop` and the icon |
 | Linux x64 | `tars-linux-x64.rpm` | Fedora/RHEL/openSUSE package with the same layout |
-| Linux x64 | `tars-linux-x64.tar.gz` | Portable archive; run `tars-linux-x64/bin/tars` |
+| Linux x64 | `tars-linux-x64.tar.gz` | Portable archive; run `tars-linux-x64/tars` |
 
-The editor runs stock Electron from Electron's GitHub releases. Its version is
-the `target` in `tars-code/patches/18-electron-43.patch` (`.npmrc`), and
-downloads are checked against `build/checksums/electron.txt` in the same patch,
-copied from that release's `SHASUMS256.txt`.
+[electron-builder](https://www.electron.build) makes the packages from
+`tars-code/electron-builder.cjs`, with the Electron version pinned in
+`tars-code/package.json`. To build the packages for your own system:
 
-Linux native modules are built against upstream's glibc 2.28 sysroot, as in
-Code - OSS. Linux packages are not signed. Every release also carries
-`SHA256SUMS.txt` and `releases.json` (`scripts/write_release_manifest.py`).
-`scripts/validate_release_artifacts.py` rejects a release whose files are
-missing, unexpected, or contain secrets, source maps, or source files.
+```bash
+cd tars-code && npm ci && npm run package
+```
+
+The Linux terminal module is compiled on the Ubuntu 22.04 runner, so Linux
+packages need glibc 2.35 or newer. Linux packages are not signed. Every release
+also carries `SHA256SUMS.txt` and `releases.json`
+(`scripts/write_release_manifest.py`). `scripts/validate_release_artifacts.py`
+rejects a release whose files are missing, unexpected, or contain secrets,
+source maps, or source files.
 
 ### Code signing
 
 Signing turns on by itself when its secrets are set (Settings > Secrets and
 variables > Actions). Without them the build stays unsigned and the job log
-shows a notice. Secrets are only passed to the steps that use them; the
-temporary macOS keychain and key files are deleted at the end of the job.
+shows a notice. Secrets are only passed to the steps that use them.
 
 **macOS (Developer ID + notarization).** Needs an Apple Developer Program
 membership.
@@ -90,9 +92,6 @@ membership.
   with its private key, exported from Keychain Access as `.p12`, then
   `base64 -i cert.p12 | pbcopy`.
 - `MACOS_CERTIFICATE_PASSWORD`: the `.p12` export password.
-- `MACOS_CODESIGN_IDENTITY` (optional): the identity name, for example
-  `Developer ID Application: Jane Doe (TEAMID1234)`. Found automatically when
-  unset.
 - Notarization, either an App Store Connect API key (preferred; App Store
   Connect > Users and Access > Integrations > Team Keys, role Developer):
   `APPLE_API_KEY_P8_BASE64` (`base64 -i AuthKey_XXXX.p8`), `APPLE_API_KEY_ID`,
@@ -100,9 +99,8 @@ membership.
   or an Apple ID: `APPLE_ID`, `APPLE_TEAM_ID`, and `APPLE_APP_PASSWORD` (an
   app-specific password from account.apple.com).
 
-The app is signed with hardened runtime and the upstream entitlements in
-`build/azure-pipelines/darwin/` (via `build/darwin/sign.ts`), submitted with
-`xcrun notarytool`, and stapled. With a certificate but no notarization
+electron-builder signs the app with hardened runtime, submits it with
+`notarytool`, and staples it. With a certificate but no notarization
 credentials, the app is signed but not notarized.
 
 **Windows (Azure Artifact Signing, formerly Trusted Signing).** Code-signing
@@ -120,8 +118,8 @@ with the *Certificate Profile Signer* role (named "Trusted Signing" or
 - `AZURE_ARTIFACT_SIGNING_PROFILE`: the certificate profile name.
 
 All `.exe`, `.dll` and `.node` files in the app are signed before the
-installer is built, then the installer itself. The Inno Setup uninstaller is
-not signed.
+installer is built, then the installer itself. The uninstaller is not
+signed.
 
 ### Repository settings the workflow needs
 
@@ -137,15 +135,15 @@ not signed.
 
 ## Update notifications
 
-The editor checks for new builds only if the `tars.releaseManifestUrl` setting
-is set. To follow official releases, set it to:
+The app checks for a newer release at startup and every six hours, and links to
+the download for your system. It does not install updates itself. It reads:
 
 ```
 https://github.com/emrebayramc/tars/releases/latest/download/releases.json
 ```
 
-Forks can point it at their own release, or leave it empty to turn the check
-off.
+`tars.releaseManifestUrl` in the app's `settings.json` changes the address.
+Forks can point it at their own release; an empty value turns the check off.
 
 ## Licenses and SBOM
 
@@ -154,9 +152,8 @@ Run it manually to also produce Python and npm license reports
 (`scripts/generate_license_report.sh`). Neither is attached to releases
 automatically; attach them by hand if you need them.
 
-The Code - OSS packaging step bundles `LICENSE.txt` and `ThirdPartyNotices.txt`
-from the generated `tars-code/vscode/` tree into the editor. The root `LICENSE`
-and `THIRD_PARTY_NOTICES.md` cover the rest of the repository.
+Packages include the root `LICENSE` and `THIRD_PARTY_NOTICES.md`, the license
+file of each bundled npm package, and Electron's and Chromium's notices.
 
 ## Known gaps
 

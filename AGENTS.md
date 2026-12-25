@@ -80,7 +80,7 @@ explicit user request.
 ## Repository
 
 - `src/tars/`: agent runtime and tools.
-- `tars-code/`: IDE integration; follow its `AGENTS.md`.
+- `tars-code/`: desktop app; follow its `AGENTS.md`.
 
 When TARS behavior fails, fix the reusable cause in code or a focused skill.
 Done means the user intent is met and the result is coherent and verifiable.

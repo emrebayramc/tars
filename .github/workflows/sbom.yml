@@ -47,7 +47,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: tars-code/overlay/package-lock.json
+          cache-dependency-path: tars-code/package-lock.json
 
       - name: Install license tools
         run: |
@@ -57,9 +57,8 @@ jobs:
 
       - name: Install project dependencies
         run: |
-          ./tars-code/prepare.sh
           python -m pip install '.[all]'
-          npm ci --ignore-scripts --prefix tars-code/vscode
+          npm ci --ignore-scripts --prefix tars-code
 
       - name: Generate license reports
         run: ./scripts/generate_license_report.sh

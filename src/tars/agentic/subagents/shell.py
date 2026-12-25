@@ -48,10 +48,10 @@ _SHELL_SYSTEM = (
 )
 
 
-# Subagent tool names MUST match the main-agent / IDE schema (PascalCase).
+# Subagent tool names MUST match the main-agent / desktop app schema (PascalCase).
 # `execute_tool` in `tars.agentic.tools.tool_dispatch` dispatches by exact name and
-# `toolExecutor.ts` in the VS Code extension switches on the same names —
-# snake_case (`bash`, `read_file`, ...) used to silently fall to the IDE's
+# `toolExecutor.ts` in the desktop app switches on the same names —
+# snake_case (`bash`, `read_file`, ...) used to silently fall to the app's
 # `default:` branch returning `Tool "X" is not supported in remote execution
 # mode` (or `raise RuntimeError("Unknown tool: X")` locally). Session
 # `04940d2d-...` hit the remote variant on 2026-05-20 from a `Task` call.

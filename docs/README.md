@@ -8,12 +8,12 @@ Design notes for contributors. Setup and usage are in the
 - `src/tars/agentic/`: turn loop, prompt, tools, replay.
 - `src/tars/server/`: HTTP/session backend.
 - `src/tars/skills/`: on-demand operational guidance.
-- `tars-code/overlay/extensions/tars-chat/`: IDE integration.
+- `tars-code/`: desktop app.
 - `mobile/android/`: experimental Android client for a self-hosted backend.
 - `tests/`: focused regression coverage.
 
 Local entry points are `./scripts/tars-text.sh` (terminal) and
-`./scripts/tars-ui.sh` (desktop editor with a local backend). To reconstruct a
+`./scripts/tars-ui.sh` (desktop app with a local backend). To reconstruct a
 turn, start with `GET /api/sessions/export/<session_id>`; use `/api/state` or
 the watch endpoint for live state. Logs and local session files are secondary.
 
@@ -25,7 +25,7 @@ these docs hold design. Do not duplicate guidance across those layers.
 
 | Document | What it covers |
 | --- | --- |
-| [`local_development.md`](local_development.md) | Running the backend, terminal client and editor locally with one model key; checks; where local state is written. |
+| [`local_development.md`](local_development.md) | Running the backend, terminal client and desktop app locally with one model key; checks; where local state is written. |
 | [`glossary.md`](glossary.md) | Short definitions of the terms used in the code (turn, Objective Tree, fence, receipt, lease, skill, and more). |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | The implemented system: entry points, turn loop, tools, Objective Tree, storage, interfaces. |
 | [`agentic/README.md`](../src/tars/agentic/README.md) | Map of the `src/tars/agentic/` subpackages, with the modules to open first. |
@@ -35,7 +35,7 @@ these docs hold design. Do not duplicate guidance across those layers.
 
 | Document | What it covers |
 | --- | --- |
-| [`adding_a_tool.md`](adding_a_tool.md) | End-to-end steps to add a model-facing tool, traced through `Glob`: schema, pack, dispatch, policy, editor executor, tests. |
+| [`adding_a_tool.md`](adding_a_tool.md) | End-to-end steps to add a model-facing tool, traced through `Glob`: schema, pack, dispatch, policy, desktop executor, tests. |
 | [`execution_permissions.md`](execution_permissions.md) | Model-requested approval (`approval_required`), the opt-in operator execution policy (`TARS_EXECUTION_POLICY`), allowlists, and approvals. |
 | [`execution-contract.md`](execution-contract.md) | Main-loop execution contract: stage owners, stopping conditions, in-turn steering, process, invocation, and file ownership. |
 | [`remote-executor-contract.md`](remote-executor-contract.md) | Result schema a remote tool executor must return, in-turn messages during remote waits, and wait continuations. |

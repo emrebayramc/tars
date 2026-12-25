@@ -49,4 +49,22 @@ PY
   fi
 fi
 
-exec "$ROOT/tars-code/run.sh" ${@:+"$@"}
+HEALTH_URL="http://127.0.0.1:8787/api/health"
+if ! curl -fsS "$HEALTH_URL" >/dev/null 2>&1; then
+  tars serve --host 127.0.0.1 --port 8787 &
+  server=$!
+  trap 'kill "$server" 2>/dev/null || true' EXIT
+  until curl -fsS "$HEALTH_URL" >/dev/null 2>&1; do
+    if ! kill -0 "$server" 2>/dev/null; then
+      echo "tars serve stopped before it was ready." >&2
+      exit 1
+    fi
+    sleep 0.5
+  done
+fi
+
+cd tars-code
+if [[ ! -d node_modules ]]; then
+  npm ci
+fi
+npm start -- ${@:+"$@"}

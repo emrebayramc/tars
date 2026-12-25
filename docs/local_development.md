@@ -42,7 +42,7 @@ Check the setup:
 
 ```bash
 tars-doctor            # Python, git, node, gh, and the model settings
-tars-doctor --editor   # also require the Node version the editor needs
+tars-doctor --desktop  # also require the Node version the desktop app needs
 ```
 
 `tars-doctor` (`src/tars/doctor.py`) reads `.env` but never prints secret
@@ -72,8 +72,8 @@ What differs from macOS and Linux:
 - The `Shell` tool runs commands in PowerShell 7 (`pwsh`) when it is on `PATH`,
   otherwise in the built-in Windows PowerShell 5.1, with `-NoProfile`
   (`shell_argv` in `src/tars/local_processes.py`). The model is told which
-  shell it has. Commands sent to the editor executor run on the editor's
-  machine instead.
+  shell it has. Commands sent to the desktop app run on its machine
+  instead.
 - Cancelling or timing out a command kills its process tree with
   `taskkill /T /F` right away; Windows has no graceful stop for a console
   tree. A child that outlived its parent command is not reached.
@@ -82,7 +82,7 @@ What differs from macOS and Linux:
 - PR delivery validation commands run through `sh -lc`. To use them, put Git
   for Windows' `bin` directory (for example `C:\Program Files\Git\bin`) on
   `PATH`.
-- The `scripts/*.sh` and `tars-code/*.sh` launchers need bash. Without bash,
+- The `scripts/*.sh` launchers need bash. Without bash,
   run `tars serve` and `tars text` from the repository root; both load `.env`
   from the current directory. For web search, start SearXNG yourself with
   `docker compose up -d searxng`.
@@ -176,49 +176,36 @@ Then run `tars text` in a second terminal. Other `tars` commands are `status`,
 `metrics`, `version`, `project`, `memory`, `soul` and `skill` (`src/tars/cli.py`).
 
 Local browser tools (`browser` pack) work directly from the backend and terminal
-client without the desktop editor: `browser_connect(source="workspace")` launches
+client without the desktop app: `browser_connect(source="workspace")` launches
 an isolated headless Chrome/Chromium instance over CDP and `browser_screenshot`
 returns both the saved PNG path and a model-visible image. Set
 `TARS_BROWSER_EXECUTABLE` if your Chrome/Chromium binary is in a non-standard path.
 
-## Connect the desktop editor
+## Connect the desktop app
 
-The editor is a Code - OSS build with the `tars-chat` extension. It needs the
-Node version in `tars-code/vscode/.nvmrc` (Node 22, available after
-`./tars-code/prepare.sh` generates the tree) through `nvm`, plus the Code - OSS
-native build tools. See [`tars-code/README.md`](../tars-code/README.md).
+The desktop app needs Node.js 22 or newer. See
+[`tars-code/README.md`](../tars-code/README.md).
 
 ```bash
-./tars-code/run.sh         # or ./scripts/tars-ui.sh, which also activates .venv and loads .env
+./scripts/tars-ui.sh
 ```
 
-`run.sh` installs editor dependencies on first run and offers to install `nvm`
-and Node if they are missing. Then, unless `TARS_REMOTE_URL` is set, it:
-
-1. stops the process listening on port `TARS_SERVE_PORT` (default 8787),
-   including a `tars serve` you started yourself;
-2. starts `.venv/bin/tars serve` from the repository root, logging to a new
-   `tars-backend.*` file under `$TMPDIR` (the path is printed);
-3. waits for `/api/health`, then launches the editor.
-
-To keep your own backend running instead, set
-`TARS_REMOTE_URL=http://127.0.0.1:8787`. `run.sh` then only health-checks it.
-The extension's `tars.serverUrl` setting already defaults to that address
-(`tars-code/overlay/extensions/tars-chat/src/backendConfig.ts`).
+The script activates `.venv`, loads `.env`, and starts `tars serve` on
+`127.0.0.1:8787` unless a backend already answers there. It then installs the
+app's packages on first run and opens it. A backend it started stops when the
+app quits. To open the app on its own, run `npm start` in `tars-code/`.
 
 ### Who executes tools
 
-- **Without an API key** (the local default), the extension does not declare
-  itself a tool executor. The backend runs tools itself.
-- **With an API key set** in the editor, the extension sends
-  `X-Tool-Execution: remote` and the list of tools it supports
-  (`extensionConnection.ts`). The backend then sends tool calls to the editor,
-  which runs them in the open workspace (`src/tars/server/stream_state.py`).
+- **Without an API key** (the local default), the app does not declare itself
+  a tool executor. The backend runs tools itself.
+- **With an API key set** in the app, it sends `X-Tool-Execution: remote` and
+  the list of tools it supports (`tars-code/src/extensionConnection.ts`). The
+  backend then sends tool calls to the app, which runs them in the session's
+  repository (`src/tars/server/stream_state.py`). MCP servers need this mode.
 
-To test the editor executor path against a local backend, set the same key as
-`TARS_API_KEY` in `.env` and as the API key in the editor's TARS settings.
-`./tars-code/tarside.sh` writes `tars.serverUrl` and `tars.apiKey` from
-`TARS_REMOTE_URL` and `TARS_API_KEY` into the editor's user settings for you.
+To test the app's executor against a local backend, set the same key as
+`TARS_API_KEY` in `.env` and as the access key in the app's settings.
 
 If neither `TARS_API_KEY` nor `TARS_USER_KEYS` is set, the backend accepts
 unauthenticated requests. Keep it on `127.0.0.1`.
@@ -237,8 +224,8 @@ It needs Docker.
 3. Run `docker compose up -d searxng`.
 
 `./scripts/tars-text.sh` runs step 3 for you through
-`scripts/searxng_startup.py`. `./scripts/tars-ui.sh` and `./tars-code/run.sh`
-do not, so start the container yourself when you use the editor.
+`scripts/searxng_startup.py`. `./scripts/tars-ui.sh` does not, so
+start the container yourself when you use the desktop app.
 
 ## Checks to run
 
@@ -261,7 +248,7 @@ Three scripts rebuild what TARS sent to the model from a session export
 
 Paths are relative to the backend's working directory: the directory you run
 `tars serve` or `tars text` from (`TARS_UI_WORKING_DIR` overrides it for the
-server). For `run.sh`, that is the repository root. All of these are ignored by
+server). For `tars-ui.sh`, that is the repository root. All of these are ignored by
 git; never commit them.
 
 | Path | What | Code |

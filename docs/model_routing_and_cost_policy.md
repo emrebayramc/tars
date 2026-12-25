@@ -15,8 +15,8 @@ are in the always-on core prompt (`<cost>` in
   Shell, SQL, Bazel/Starlark, IaC, data, and docs never trigger the advisory
   or the growth notice.
 - The guard runs in two places: `src/tars/agentic/workspace/file_safety.py`
-  (backend) and `tars-code/overlay/extensions/tars-chat/src/fileTools.ts`
-  (editor). Keep their extension sets and generated-file detection identical,
+  (backend) and `tars-code/src/fileTools.ts`
+  (desktop app). Keep their extension sets and generated-file detection identical,
   and keep automatic extraction for non-generated oversized files.
 
 ## Turn routing

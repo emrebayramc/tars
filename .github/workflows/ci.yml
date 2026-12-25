@@ -78,8 +78,11 @@ jobs:
           cat serve.log
           exit 1
 
-  extension-checks:
+  desktop-app:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tars-code
     steps:
       - uses: actions/checkout@v4
 
@@ -87,33 +90,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: tars-code/package-lock.json
 
-      - name: Generate editor source
-        run: ./tars-code/prepare.sh
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Install focused extension test dependencies
-        run: |
-          npm install --prefix .ci-extension-deps --ignore-scripts --no-audit --no-fund \
-            typescript@6.0.0-dev.20260130 mocha@11.7.6 playwright-core@1.62.0 \
-            @types/node@22.18.13 @types/mocha@10.0.10
-          ln -s "$GITHUB_WORKSPACE/.ci-extension-deps/node_modules" tars-code/vscode/node_modules
-
-      - name: Compile extension and tests
-        run: |
-          npm --prefix tars-code/vscode/extensions/tars-chat run compile
-          npm --prefix tars-code/vscode/extensions/tars-chat run compile-tests
-
-      - name: Focused extension tests
-        run: >-
-          node tars-code/vscode/node_modules/mocha/bin/mocha --ui tdd
-          tars-code/vscode/extensions/tars-chat/out/nextActionControls.test.js
-          tars-code/vscode/extensions/tars-chat/out/chatRetryQueue.test.js
-          tars-code/vscode/extensions/tars-chat/out/remoteToolExecutionController.test.js
-          tars-code/vscode/extensions/tars-chat/out/remoteToolCoordinator.test.js
-          tars-code/vscode/extensions/tars-chat/out/checkoutCommandTool.test.js
-          tars-code/vscode/extensions/tars-chat/out/operationJournal.test.js
-          tars-code/vscode/extensions/tars-chat/out/executionPolicy.test.js
-          tars-code/vscode/extensions/tars-chat/out/editorFileEdits.test.js
-          tars-code/vscode/extensions/tars-chat/out/sessionHistoryReconcile.test.js
-          tars-code/vscode/extensions/tars-chat/out/streamToolExecution.test.js
-          tars-code/vscode/extensions/tars-chat/out/pullRequestFileTool.test.js
+      - name: Type check and test
+        run: npm test

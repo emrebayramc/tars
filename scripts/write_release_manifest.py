@@ -5,7 +5,7 @@ import argparse
 import json
 from pathlib import Path
 
-# Keyed by file-name suffix. The editor's update notice links the first
+# Keyed by file-name suffix. The app's update notice links the first
 # download listed for its platform, so the Linux .deb (sorted first) wins there.
 DOWNLOAD_DETAILS = {
     "macos-arm64.zip": ("macOS", "Apple Silicon ZIP", "Download macOS ZIP"),
@@ -17,12 +17,12 @@ DOWNLOAD_DETAILS = {
 
 NOTES = {
     ".zip": (
-        "Developer ZIP build for the TARS desktop app. Unzip it, move "
+        "ZIP build of the TARS desktop app. Unzip it, move "
         "TARS.app to Applications, then open it."
     ),
     ".gz": (
         "Portable archive of the TARS desktop app. Extract it and run "
-        "tars-linux-x64/bin/tars."
+        "tars-linux-x64/tars."
     ),
 }
 
@@ -44,7 +44,7 @@ def build_manifest(version: str, url_map: dict[str, str]) -> dict:
         platform, arch, label = details
         notes = NOTES.get(
             Path(file_name).suffix,
-            "Native installer for the TARS desktop app and setup assistant.",
+            "Native installer for the TARS desktop app.",
         )
         downloads.append(
             {

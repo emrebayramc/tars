@@ -126,11 +126,11 @@ from command text. Approval requests are published by
 [`execution_permissions.md`](execution_permissions.md).
 
 **Remote executor.** A client that runs tools in the user's workspace instead
-of on the backend, normally the editor extension. It declares itself with
+of on the backend, normally the desktop app. It declares itself with
 `X-Tool-Execution: remote` and lists the tools it supports
 (`remote_execution_capabilities.py`). Tool calls reach it through
 `server/remote_tool_inbox.py` and results come back on `POST /api/tool-results`.
-The executor is `tars-code/overlay/extensions/tars-chat/src/toolExecutor.ts`.
+The executor is `tars-code/src/toolExecutor.ts`.
 
 **Lease.** A short-lived claim a remote executor takes on a tool call before
 running it, so two executors cannot run the same call. When an operator policy
