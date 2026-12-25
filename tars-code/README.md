@@ -1,118 +1,54 @@
-# TARS Code (desktop editor)
+# TARS desktop app
 
-This folder contains the TARS desktop editor: [Code - OSS](https://github.com/microsoft/vscode)
-at a pinned commit, a small set of patches, and a built-in `tars-chat`
-extension that talks to a TARS backend.
+An Electron app that talks to a TARS backend: sessions by repository on the
+left, one conversation in the middle, and changes, files, terminals and tasks
+in a side panel.
 
-Code - OSS is copyright Microsoft Corporation and MIT licensed; its license and
-third-party notices are in `vscode/LICENSE.txt` and
-`vscode/ThirdPartyNotices.txt` once the tree is generated. TARS is not Visual
-Studio Code and is not affiliated with or endorsed by Microsoft.
+## Run from source
+
+Needs Node.js 22 or newer.
+
+```bash
+npm install
+npm start
+```
+
+The app connects to `http://127.0.0.1:8787`. If no backend runs there, "Start
+it" launches one from the `.venv` at the repository root, or from the TARS
+folder chosen in Settings. `./scripts/tars-ui.sh`, run from the repository
+root, starts both.
+
+`npm test` checks types and runs the tests. `npm run package` builds the
+release package for your system in `release/`; see
+[`docs/DISTRIBUTION.md`](../docs/DISTRIBUTION.md).
 
 ## Layout
 
-- `upstream.conf`: Code - OSS repository and pinned commit
-- `dropped-paths.txt`: upstream paths TARS does not ship
-- `patches/`: TARS changes to upstream files, applied in order
-- `overlay/`: TARS-owned files copied on top, including
-  `overlay/extensions/tars-chat/` (the chat extension) and
-  `overlay/product.json` (product name, identifiers, and defaults)
-- `prepare.sh`: generates `vscode/` from the pieces above
-- `vscode/`: generated source tree (git-ignored)
-- `run.sh`: prepare, build, and launch the editor with a local backend
-- `tarside.sh`: prepare, build, and launch the editor against a remote backend
-
-No extension marketplace, update server, settings sync, or telemetry endpoint is
-configured in `product.json`.
-
-## Generate the source tree
-
-```bash
-./tars-code/prepare.sh
-```
-
-The first run fetches the pinned commit (needs network and `git`). Re-running
-is safe: unchanged files are not rewritten, and `node_modules` and build outputs
-are kept. `run.sh` and `tarside.sh` run it for you.
-
-`vscode/` is its own git repository with upstream checked out and the TARS
-changes staged, so inside it `git diff --cached` shows all TARS changes and
-`git diff` shows your local edits. To keep a local edit, carry it back:
-
-- upstream file: regenerate the patch that owns the file, for example
-  `git -C tars-code/vscode diff HEAD -- src/main.ts src/commandLineConfiguration.ts`
-  for `patches/08-argv-config-module.patch` (keep its one-line description)
-- TARS-owned file: edit it under `overlay/`
-- removed upstream path: add it to `dropped-paths.txt`
-
-`prepare.sh` (and so `run.sh` and `tarside.sh`) stops while tracked files in
-`vscode/` have edits that are not carried back. To discard them and
-regenerate, run it with `TARS_DISCARD_LOCAL_EDITS=1`.
-
-To move to a newer Code - OSS, change the commit in `upstream.conf`, run
-`prepare.sh`, and refresh any patch that no longer applies.
-
-## Run with a local backend (macOS/Linux)
-
-Prerequisites: the TARS Python package installed in `.venv` at the repository
-root (see the root `README.md`), `nvm`, and the native build tools Code - OSS
-needs.
-
-```bash
-./tars-code/run.sh
-```
-
-The script selects the Node version from `vscode/.nvmrc`, installs npm
-dependencies, compiles the editor and the `tars-chat` extension, starts
-`tars serve` on `127.0.0.1:8787` (override the port with `TARS_SERVE_PORT`),
-and launches the editor. Pass `--recompile` to force a core rebuild. If
-`TARS_REMOTE_URL` is set, the script uses that backend and does not start a
-local one.
-
-## Run against a remote backend
-
-```bash
-TARS_REMOTE_URL=https://tars-backend.example.com \
-TARS_API_KEY=<your-key> \
-./tars-code/tarside.sh
-```
-
-This writes `tars.serverUrl` and `tars.apiKey` into the user settings of a
-separate profile directory (`~/.tars-code`, override with `TARS_USER_DATA_DIR`).
-On startup the extension moves the key into the editor's secure storage and
-clears `tars.apiKey`.
-
-## Manual build
-
-Run `./tars-code/prepare.sh`, then from `tars-code/vscode`:
-
-```bash
-nvm install && nvm use
-npm i
-npm run compile
-npx tsc -p extensions/tars-chat/tsconfig.json
-./scripts/code.sh
-```
-
-Start a backend separately with `tars serve --host 127.0.0.1 --port 8787`.
+- `src/app/`: the window, side panel, terminals, settings and MCP
+- `src/`: sessions, streaming and local tools; reaches the app through
+  `src/host.ts`
+- `media/`: scripts of the chat page and sidebar
+- `pages/`: layout and styles, and the window's own scripts
+- `resources/`: icons
 
 ## Settings
 
-- `tars.serverUrl`: backend URL (default `http://127.0.0.1:8787`)
-- `tars.apiKey`: API key for a remote backend (empty for local). Set it in the
-  TARS settings panel or `TARS: Set Backend URL and Key`; it is kept in secure
-  storage, not in `settings.json`
-- `tars.rootPath`: TARS checkout (with its `.venv`) used to start the backend
-  and local SearXNG; defaults to the checkout the editor was built from
-- `tars.webSearch.provider`, `tars.webSearch.endpoint`,
-  `tars.webSearch.apiKey`: web search for the backend the editor starts;
-  override the matching `TARS_WEB_SEARCH_*` variables
-- `tars.oauthBrowserApp`, `tars.oauthChromeProfileDirectory`,
-  `tars.oauthChromeUserDataDir`: optional browser and Chrome profile for OAuth
-  sign-in windows
-- `tars.releaseManifestUrl`: optional release manifest for update notices;
-  update checks are off when it is empty
+Settings (`Cmd+,` or `Ctrl+,`) covers where TARS runs, models, MCP servers,
+your rules, web search and the command for "Open in my editor". The backend
+stores the model settings and your rules. The rest is in `settings.json` in the
+`TARS Desktop` folder of the system's application data; the access key,
+QwenCloud key and sign-ins are encrypted separately. Pass
+`--user-data-dir=<folder>` to use another folder.
 
-These are user settings; workspace settings cannot override them.
+`tars.releaseManifestUrl`, set only in that file, is where the app looks for
+new versions. Empty turns the check off. Restart the app after editing the file.
 
-In the editor, open the **TARS** activity bar icon or run `TARS: Open Chat`.
+## MCP servers
+
+Servers come from `.tars/mcp.json` in each repository. TARS can use them only
+when the app has an access key, because the app runs the tools then. The app asks
+before it runs a repository's servers for the first time, and again when their
+configuration changes. A server that needs a sign-in opens it in your browser
+and returns to `http://localhost:33418/`. If the server does not register
+clients itself, the app asks for a client ID;
+Slack is one of these.

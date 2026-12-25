@@ -2,9 +2,9 @@
 
 A tool is a JSON schema the model sees, a dispatch branch that runs it, and a
 few classification tables that decide whether it is read-only, which pack it
-belongs to, and whether the editor can run it. This page follows the existing
+belongs to, and whether the desktop app can run it. This page follows the existing
 `Glob` tool through each step. `Glob` is read-only and is executed either by
-the backend or by the editor, so it touches every layer a new tool may need.
+the backend or by the desktop app, so it touches every layer a new tool may need.
 
 Read [`ARCHITECTURE.md`](ARCHITECTURE.md) ("Tools and execution boundary")
 first. Before adding a tool, check that an existing tool or a skill cannot do
@@ -19,7 +19,7 @@ the job: the project keeps tools focused and few (see [`AGENTS.md`](../AGENTS.md
    (`agentic/tools/tool_argument_admission.py`).
 3. The batch goes through `agentic/tools/tool_batch_entry.py` `execute_tool_batch`
    (policy check, result fencing) into `agentic/tools/tool_batch.py`.
-4. If the editor is the executor, the call is published to it through
+4. If the desktop app is the executor, the call is published to it through
    `src/tars/server/remote_tool_inbox.py` and the turn waits in
    `agentic/tools/remote_tool_bridge.py`. Otherwise `agentic/tools/tool_batch_local.py`
    calls `agentic/tools/tool_runtime.py` `_execute_single_tool`, which calls
@@ -115,7 +115,7 @@ them.
 `execute_tool` runs `policy_block` before your branch, so do not add a second
 approval check inside the tool.
 
-Some tools run on the backend even when the editor is the executor, because
+Some tools run on the backend even when the desktop app is the executor, because
 they read backend state (`ReadSkill`, `RequestToolPack`, `Task`, the objective
 tools, and others). They are listed in `_execute_tool_batch_impl` in
 `agentic/tools/tool_batch.py`. Add a new backend-only tool there.
@@ -143,39 +143,38 @@ When you trace an approved call, follow the same grant through server
 admission, the remote descriptor, and the executor; do not add a second veto
 (`AGENTS.md`, "Working rules").
 
-## Step 5: let the editor run it (if it should)
+## Step 5: let the desktop app run it (if it should)
 
-Skip this step for backend-only tools. `tars-chat/src/` below means
-`tars-code/overlay/extensions/tars-chat/src/`.
+Skip this step for backend-only tools.
 
 1. **Inventory.** Add the name to `REMOTE_EXECUTOR_TOOLS` in
-   `src/tars/remote_execution_capabilities.py`. The editor sends the tools it
+   `src/tars/remote_execution_capabilities.py`. The app sends the tools it
    supports in the `X-Tars-Remote-Tools` header; the list is in
-   `tars-chat/src/extensionConnection.ts` and must
+   `tars-code/src/extensionConnection.ts` and must
    be a subset of `REMOTE_EXECUTOR_TOOLS`, or the server rejects the request.
    `_executor_available_tools` in `tool_schema.py` hides a tool the connected
-   editor did not declare. If a backend tool really needs another remote
+   app did not declare. If a backend tool really needs another remote
    capability, map it in `required_remote_tool`.
 2. **Timeout.** Add a default to `REMOTE_TOOL_DEFAULT_TIMEOUTS_S` in
    `agentic/tools/tool_timeout.py` (`Glob`: 45 s), and the matching entry in
-   `tars-chat/src/remoteToolExecutionWatchdog.ts`.
-3. **Lease and descriptor.** No per-tool code is needed. The editor claims a
+   `tars-code/src/remoteToolExecutionWatchdog.ts`.
+3. **Lease and descriptor.** No per-tool code is needed. The app claims a
    lease for each call (`POST /api/tool-execution-leases`,
    `src/tars/server/remote_tool_lease.py`). When an operator policy is
    configured, the lease carries an execution descriptor built from the
    policy's frozen invocation (`remote_execution_descriptor` in
    `src/tars/server/repository_context.py`).
 4. **Executor leaf.** Add a `case` to the switch in
-   `tars-chat/src/toolExecutor.ts` and implement it. `Glob` calls `toolGlob`,
+   `tars-code/src/toolExecutor.ts` and implement it. `Glob` calls `toolGlob`,
    which rejects absolute patterns and `..`, and caps results.
-5. **Editor policy.** If the tool is read-only, add it to `READ_TOOLS` in
-   `tars-chat/src/executionPolicy.ts`, which mirrors `_READ_TOOLS` on the
+5. **App policy.** If the tool is read-only, add it to `READ_TOOLS` in
+   `tars-code/src/executionPolicy.ts`, which mirrors `_READ_TOOLS` on the
    server.
 6. **Progress label (optional).** `_progress_label` in `agentic/tools/tool_runtime.py`
    and `toolProgressLabel` in `toolExecutor.ts` produce the one-line status
    shown while the tool runs.
 
-The result schema the editor must return is in
+The result schema the app must return is in
 [`remote-executor-contract.md`](remote-executor-contract.md).
 
 ## Step 6: optional tuning tables
@@ -204,9 +203,9 @@ coverage:
 | `tests/test_objective_tool.py` | `UpdateObjectiveTree` dispatch and when its schema is advertised. |
 | `tests/test_session_export_import.py` | Session export/import: prompt opt-in and selected-turn evidence. |
 
-On the editor side, see `executionPolicy.test.ts`,
+On the app side, see `executionPolicy.test.ts`,
 `remoteToolExecutionController.test.ts`, `remoteToolCoordinator.test.ts` and
-`streamToolExecution.test.ts` in `tars-code/overlay/extensions/tars-chat/src/`.
+`streamToolExecution.test.ts` in `tars-code/src/`.
 
 ## Checklist
 

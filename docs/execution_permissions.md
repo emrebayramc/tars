@@ -28,7 +28,7 @@ Windows it blocks local `Shell` commands instead of running them.
 ### Operator launch configuration
 
 Set `TARS_EXECUTION_POLICY` in the environment of the operator-launched backend and
-IDE extension host, before either starts. The value is a strict JSON object with
+the desktop app, before either starts. The value is a strict JSON object with
 exactly two literal, non-escaped keys:
 
 ```sh

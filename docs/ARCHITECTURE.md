@@ -2,16 +2,16 @@
 
 This document describes the implementation in this repository, not a proposed
 design. TARS is a Python coding-agent runtime exposed through a FastAPI server,
-a terminal client, and an editor based on Code - OSS. The backend owns sessions,
+a terminal client, and a desktop app. The backend owns sessions,
 model calls, turns, and the Objective Tree. Depending on the execution context,
-tools run in the backend checkout or are dispatched to the editor for execution
-in the user's workspace. The editor is a client and tool executor, not a second
+tools run in the backend checkout or are dispatched to the app for execution
+in the user's workspace. The app is a client and tool executor, not a second
 hidden agent loop.
 
 ## System at a glance
 
 ```text
- Terminal / Android app    TARS editor extension + webview       Slack / Telegram
+ Terminal / Android app            Desktop app                 Slack / Telegram
          |                        |                                   |
          |                        | HTTP + SSE                         |
          +------------------------+-----------------------------------+
@@ -27,7 +27,7 @@ hidden agent loop.
                       |                        |
         model_provider.py (Responses)     tool dispatch / policy
                                            |                |
-                                    backend tools     editor executor
+                                    backend tools     desktop executor
                                            |                |
                                       workspace / MCP / web
 
@@ -44,7 +44,7 @@ from a cached session summary when Objective Tree storage is enabled.
 
 | Area | Principal files | Responsibility |
 | --- | --- | --- |
-| Installation and launch | [`pyproject.toml`](../pyproject.toml), [`cli.py`](../src/tars/cli.py), [`run.sh`](../tars-code/run.sh) | Python console commands, server/text-mode launch, editor launch. |
+| Installation and launch | [`pyproject.toml`](../pyproject.toml), [`cli.py`](../src/tars/cli.py), [`tars-ui.sh`](../scripts/tars-ui.sh) | Python console commands, server/text-mode launch, desktop launch. |
 | HTTP application | [`server.py`](../src/tars/server/server.py), [`app_setup.py`](../src/tars/server/app_setup.py), [`server_routes.py`](../src/tars/server/server_routes.py) | Startup policy, app lifespan, middleware, `/api/chat/stream`, route registration. |
 | Session transport | [`turn_jobs.py`](../src/tars/server/turn_jobs.py), [`routes_watch.py`](../src/tars/server/routes_watch.py), [`routes_runtime.py`](../src/tars/server/routes_runtime.py) | Submit turns, follow SSE streams, cancel, approve, recover, and publish updates. |
 | Turn boundary | [`turn.py`](../src/tars/turn.py), [`turn_lifecycle.py`](../src/tars/turn_lifecycle.py), [`turn_workspace_context.py`](../src/tars/turn_workspace_context.py) | Prepare context, handle typed approval/cancel commands, invoke the agent, run post-turn work. |
@@ -52,7 +52,7 @@ from a cached session summary when Objective Tree storage is enabled.
 | Model input | [`turn_loop_instructions.py`](../src/tars/agentic/turn/turn_loop_instructions.py), [`iteration_input.py`](../src/tars/agentic/context/iteration_input.py) | Instructions, conversation history, evidence replay and compaction. |
 | Tools | [`tool_schema.py`](../src/tars/agentic/tools/tool_schema.py), [`tool_runtime.py`](../src/tars/agentic/tools/tool_runtime.py), [`tool_dispatch.py`](../src/tars/agentic/tools/tool_dispatch.py) | Tool catalog, function schemas, batch execution, routing to implementations. |
 | Objective authority | [`objective_state.py`](../src/tars/agentic/objective/objective_state.py), [`objective_reducer.py`](../src/tars/agentic/objective/objective_reducer.py), [`objective_checkpoint_runtime.py`](../src/tars/agentic/objective/objective_checkpoint_runtime.py) | Typed tree operations, validated commits, checkpoints, evidence and delivery. |
-| Editor | [`tars-chat/src`](../tars-code/overlay/extensions/tars-chat/src/), [`tars-chat/media`](../tars-code/overlay/extensions/tars-chat/media/) | Extension host, webview, session/watch clients and local tool execution. |
+| Desktop app | [`src`](../tars-code/src/), [`src/app`](../tars-code/src/app/), [`media`](../tars-code/media/), [`pages`](../tars-code/pages/) | Session/watch clients and local tool execution; the Electron window, terminals, settings and MCP; page scripts and layout. |
 | Other interfaces | [`channels`](../src/tars/channels/), [`slack`](../src/tars/slack/), [`text_mode.py`](../src/tars/text_mode.py), [`mobile/android`](../mobile/android/) | Telegram/Slack adapters, terminal interaction, and an experimental Android client that talks to the backend's HTTP API directly. |
 | Model providers | [`model_provider.py`](../src/tars/model_provider.py), [`anthropic_responses.py`](../src/tars/anthropic_responses.py) | One connection path for `openai/`, `azure/`, `qwencloud/` and `local/` models through the OpenAI SDK's Responses API; `anthropic/` models are translated to and from the Messages API. |
 
@@ -146,18 +146,18 @@ resumed only after a typed approval. The Objective Tree adds a separate semantic
 gate for executable work; neither a model-generated argument nor stale session
 JSON grants authority by itself. See [`execution_permissions.md`](execution_permissions.md).
 
-For a remote editor checkout, calls are dispatched to the extension rather
+For a checkout on the user's machine, calls are dispatched to the app rather
 than assuming the backend can read its filesystem. The server exposes pending
-calls on the stream/watch state; the extension claims execution leases,
+calls on the stream/watch state; the app claims execution leases,
 performs supported operations against the selected repository, and POSTs
 results to `/api/tool-results`. The server's result broker/inbox matches call
 IDs and turn identities, journals dispatch/results for recovery, and wakes the
 waiting worker. `remote_tool_lease.py` prevents duplicate executors from
 claiming the same work. Result delivery, lease renewal and restart-resume
 handling are in `routes_runtime.py`, `remote_tool_inbox.py` and
-`restart_resume_recovery.py`. The extension-side pieces include
+`restart_resume_recovery.py`. The app-side pieces include
 `remoteToolExecutionController.ts`, `extensionRemoteToolResults.ts`,
-`fileTools.ts`, `repositoryTerminalManager.ts` and `mcpTools.ts`.
+`fileTools.ts`, `app/terminals.ts` and `mcpTools.ts`.
 
 ## Session state and recovery
 
@@ -181,8 +181,8 @@ are exposed by `routes_session_portability.py`. These exports are useful for
 debugging, but are not the Objective Tree's authoritative store.
 
 The SSE chat response and independent watch endpoint expose progress,
-reasoning/text deltas, tool requests and terminal state. The editor's
-`sessionController.ts`, `watchStreamController.ts` and webview controllers
+reasoning/text deltas, tool requests and terminal state. The app's
+`sessionController.ts`, `watchStreamController.ts` and page scripts
 reconcile reconnects with server state using offsets/cursors. Reconnecting
 should not create a second model loop. The user may queue a subsequent
 message while a turn finishes; `turn_jobs.py` starts it after cleanup.
@@ -294,12 +294,10 @@ worktree support lives with the subagent workspace helpers.
 
 ## Interfaces, deployment and observability
 
-The desktop shell, Code - OSS generated by `tars-code/prepare.sh`, embeds the
-`tars-chat` extension.
-The extension host communicates with FastAPI over authenticated HTTP/SSE;
-the webview renders chat and sends UI actions to the extension host. Backend
+The desktop app is an Electron app. Its main process communicates with FastAPI
+over authenticated HTTP/SSE; the pages render chat and send UI actions to it. Backend
 configuration, repository identity and execution context are resolved by
-the extension rather than inferred from the webview alone. The Python text
+the main process rather than inferred from a page alone. The Python text
 client uses the same `run_turn` boundary. The optional channel manager starts
 Telegram and Slack adapters based on environment settings; the standalone
 `tars-slack` entry point is also available.
@@ -308,7 +306,7 @@ Telegram and Slack adapters based on environment settings; the standalone
 request-origin checks; repository context is pinned for a turn in
 `repository_context.py`. `routes_health.py` exposes readiness/health. The
 backend runs locally via `scripts/tars-ui.sh` or in a hosted/container setup
-(`Dockerfile`, `infra/`); editor artifacts have a separate build/release path
+(`Dockerfile`, `infra/`); desktop artifacts have a separate build/release path
 (`tars-code/`, `.github/workflows/distribute.yml`). Packaging and distribution
 details are in [`DISTRIBUTION.md`](DISTRIBUTION.md).
 
@@ -327,14 +325,14 @@ exports and traces as in the session itself.
 - Change model/tool sequencing in `agentic/turn/turn_loop.py` and its focused
   helpers; change provider request/retry behavior in `turn_llm.py`.
 - Add a tool by defining its schema/pack, implementing its dispatch and
-  accounting for backend **and** editor execution where applicable.
+  accounting for backend **and** desktop execution where applicable.
 - Change user intent or completion semantics through typed Objective Tree
   operations/reducer/checkpoint code, not by rewriting cached session fields.
-- Change editor behavior in the `tars-chat` extension host/webview boundary;
-  the editor subtree has its own `AGENTS.md` instructions.
+- Change desktop behavior in `tars-code/`, which has its own `AGENTS.md`
+  instructions.
 - Test across the relevant boundary: `tests/` covers backend turn, storage,
-  tool and recovery behavior; the extension's `*.test.ts` files cover client
-  watch, execution, webview and reconnect behavior.
+  tool and recovery behavior; the app's `*.test.ts` files cover client
+  watch, execution and reconnect behavior.
 
 This map intentionally keeps mechanisms distinct: a successful HTTP stream
 is not proof of completed objective work, a completed tool call is not proof

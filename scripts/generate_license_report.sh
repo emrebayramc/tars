@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/generate_license_report.sh
 # Simple helper to generate license reports for Python and npm dependencies.
-# Run this from a clean environment (fresh clone, virtualenv, and node_modules installed under tars-code/vscode by tars-code/prepare.sh and npm ci).
+# Run this from a clean environment (fresh clone, virtualenv, and node_modules installed under tars-code by npm ci).
 
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,9 +15,9 @@ else
   echo "pip-licenses not found. Install with: pip install pip-licenses"
 fi
 
-if [ -d "$ROOT_DIR/tars-code/vscode" ]; then
-  echo "Generating npm license report for tars-code/vscode..."
-  pushd "$ROOT_DIR/tars-code/vscode" >/dev/null
+if [ -d "$ROOT_DIR/tars-code/node_modules" ]; then
+  echo "Generating npm license report for tars-code..."
+  pushd "$ROOT_DIR/tars-code" >/dev/null
   if command -v license-checker >/dev/null 2>&1; then
     npm_report="$OUT_DIR/npm_license_report.json"
     tmp_npm_report="${npm_report}.tmp"
@@ -31,7 +31,7 @@ if [ -d "$ROOT_DIR/tars-code/vscode" ]; then
   fi
   popd >/dev/null
 else
-  echo "No tars-code/vscode directory found; skipping npm license report."
+  echo "No tars-code/node_modules directory found; skipping npm license report."
 fi
 
 echo "License report generation complete. Reports are in: $OUT_DIR"

@@ -13,7 +13,7 @@ cp .env.example .env   # fill in local values only
 ```
 
 See the [README](README.md) for model configuration and running modes. For the
-desktop editor, also read [`tars-code/README.md`](tars-code/README.md) and
+desktop app, also read [`tars-code/README.md`](tars-code/README.md) and
 [`tars-code/AGENTS.md`](tars-code/AGENTS.md).
 
 ## Checks
@@ -28,13 +28,10 @@ ruff check src tests
 python -m pytest -q  # pytest.ini adds the offline guard and test env
 ```
 
-The editor extension has its own `*.test.ts` files under
-`tars-code/overlay/extensions/tars-chat/src/`. After `./tars-code/prepare.sh`
-and `npm i` in the generated tree, run them from
-`tars-code/vscode/extensions/tars-chat`:
+The desktop app has its own `*.test.ts` files under `tars-code/src/`:
 
 ```bash
-npx tsc -p . && npm test
+cd tars-code && npm ci && npm test
 ```
 
 ## Pull requests

@@ -25,6 +25,9 @@ app = typer.Typer(
 )
 
 
+DESKTOP_NODE_VERSION = "22"
+
+
 @dataclass(frozen=True)
 class CheckResult:
     name: str
@@ -142,15 +145,6 @@ def _command_result(name: str, *, required: bool) -> CheckResult:
     return CheckResult(name, status, detail, required)
 
 
-def _node_requirement(working_dir: Path) -> str:
-    nvmrc = working_dir / "tars-code" / "vscode" / ".nvmrc"
-    try:
-        value = nvmrc.read_text(encoding="utf-8").strip()
-    except OSError:
-        value = ""
-    return value or "22"
-
-
 def _semantic_version(value: str) -> tuple[int, int, int] | None:
     match = re.search(r"v?(\d+)(?:\.(\d+))?(?:\.(\d+))?", value)
     if not match:
@@ -169,7 +163,7 @@ def _node_check(*, required: bool, expected: str) -> CheckResult:
         return CheckResult(
             "node",
             status,
-            f"{check.detail}; expected Node {expected}+ for the VS Code workspace",
+            f"{check.detail}; expected Node {expected}+ for the desktop app",
             required,
         )
     return CheckResult("node", "ok", f"{check.detail}; expected Node {expected}+", required)
@@ -219,7 +213,7 @@ def inspect_environment(
     working_dir: Path,
     env_file: Path,
     remote_url: str = "",
-    check_editor: bool = False,
+    check_desktop: bool = False,
     timeout: float = 3.0,
 ) -> dict[str, Any]:
     """Build a machine-readable readiness report without modifying environment state."""
@@ -236,7 +230,7 @@ def inspect_environment(
             True,
         ),
         _command_result("git", required=True),
-        _node_check(required=check_editor, expected=_node_requirement(working_dir)),
+        _node_check(required=check_desktop, expected=DESKTOP_NODE_VERSION),
     ]
     checks.append(_command_result("gh", required=False))
 
@@ -338,8 +332,8 @@ def main(
     remote_url: str = typer.Option(
         "", "--remote-url", help="Backend URL to check instead of configured URLs."
     ),
-    editor: bool = typer.Option(
-        False, "--editor", help="Require the Node version needed by the VS Code workspace."
+    desktop: bool = typer.Option(
+        False, "--desktop", help="Require the Node version needed to run the desktop app from source."
     ),
     timeout: float = typer.Option(
         3.0, "--timeout", min=0.1, max=30.0, help="Remote check timeout in seconds."
@@ -353,7 +347,7 @@ def main(
         working_dir=Path.cwd(),
         env_file=env_file,
         remote_url=remote_url,
-        check_editor=editor,
+        check_desktop=desktop,
         timeout=timeout,
     )
     rendered = json.dumps(report, indent=2, sort_keys=True) if json_output else _render_text(report)

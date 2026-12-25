@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; frame-src tars:">
+  <title>TARS</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="xterm.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <aside id="sidebar"><div class="drag"></div></aside>
+  <div id="resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar"></div>
+  <main>
+    <header>
+      <button id="toggleSidebar" class="icon" title="Toggle sidebar" aria-label="Toggle sidebar">
+        <svg viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M6 2.75v10.5"/></svg>
+      </button>
+      <button id="sessionMenu" title="Session menu" hidden><span></span><svg viewBox="0 0 16 16"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button>
+      <h1 id="pageTitle" hidden></h1>
+      <button id="closePage" class="icon" title="Close" aria-label="Close" hidden><svg viewBox="0 0 16 16"><path d="m4 4 8 8m0-8-8 8"/></svg></button>
+      <button id="togglePanel" class="icon" title="Changes, files, terminal, and tasks" aria-label="Side panel">
+        <svg viewBox="0 0 16 16"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M10 2.75v10.5"/></svg>
+      </button>
+    </header>
+    <section id="home">
+      <div class="column">
+        <h2>What’s next?</h2>
+        <div id="offline" hidden>
+          <span></span>
+          <button data-action="start-backend">Start it</button>
+          <button data-action="check-backend">Try again</button>
+        </div>
+        <form id="composer">
+          <div id="attachments"></div>
+          <textarea id="message" rows="3" placeholder="Describe a task or ask a question" aria-label="Message"></textarea>
+          <div class="controls">
+            <button type="button" id="attach" class="icon" title="Attach an image, PDF, or CSV" aria-label="Attach a file"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
+            <input id="files" type="file" accept="image/*,.pdf,.csv" multiple hidden>
+            <button type="button" class="chip" id="model" data-action="pick-model"></button>
+            <button id="submit" class="send" title="Start session" aria-label="Start session" disabled><svg viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg></button>
+          </div>
+        </form>
+        <div class="context">
+          <button class="chip" id="repository" data-action="pick-repository"></button>
+          <button class="chip" id="backend" data-action="connection" title="Where TARS runs"></button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div id="panelResizer" role="separator" aria-orientation="vertical" aria-label="Resize side panel"></div>
+  <aside id="panel" aria-label="Side panel">
+    <nav role="tablist">
+      <button role="tab" data-tab="changes">Changes</button>
+      <button role="tab" data-tab="files">Files</button>
+      <button role="tab" data-tab="terminal">Terminal</button>
+      <button role="tab" data-tab="tasks">Tasks</button>
+    </nav>
+    <section id="changesTab">
+      <div class="bar">
+        <div id="changeScope" class="choice" hidden><button value="work">Uncommitted</button><button value="branch"></button></div>
+        <span id="changeTotal"></span>
+      </div>
+      <div id="changeList"></div>
+    </section>
+    <section id="filesTab">
+      <div id="fileBrowser">
+        <div class="bar"><input id="fileFilter" placeholder="Find a file" aria-label="Find a file"></div>
+        <div id="fileList"></div>
+      </div>
+      <div id="fileView"></div>
+    </section>
+    <section id="terminalTab">
+      <div class="bar">
+        <div id="terminalList" class="choice"></div>
+        <button id="newTerminal" class="icon" title="New terminal" aria-label="New terminal"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
+      </div>
+      <div id="screens"></div>
+    </section>
+    <section id="tasksTab"></section>
+  </aside>
+  <div id="notices" role="status"></div>
+  <dialog id="dialog"></dialog>
+  <script src="xterm.js"></script>
+  <script src="addon-fit.js"></script>
+  <script src="shell.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>

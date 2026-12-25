@@ -49,4 +49,30 @@ PY
   fi
 fi
 
-exec "$ROOT/tars-code/run.sh" ${@:+"$@"}
+# A .env with only a remote server and no model cannot run a local one.
+if [[ -n "${TARS_REMOTE_URL:-}" && -z "${TARS_AGENTIC_MODEL:-}" ]]; then
+  echo "Using a remote TARS server. The first time, enter its address and access key in the app: $TARS_REMOTE_URL"
+  LOCAL_BACKEND=false
+else
+  LOCAL_BACKEND=true
+fi
+
+HEALTH_URL="http://127.0.0.1:8787/api/health"
+if $LOCAL_BACKEND && ! curl -fsS "$HEALTH_URL" >/dev/null 2>&1; then
+  tars serve --host 127.0.0.1 --port 8787 &
+  server=$!
+  trap 'kill "$server" 2>/dev/null || true' EXIT
+  until curl -fsS "$HEALTH_URL" >/dev/null 2>&1; do
+    if ! kill -0 "$server" 2>/dev/null; then
+      echo "tars serve stopped before it was ready." >&2
+      exit 1
+    fi
+    sleep 0.5
+  done
+fi
+
+cd tars-code
+if [[ ! -d node_modules ]]; then
+  npm ci
+fi
+npm start -- ${@:+"$@"}

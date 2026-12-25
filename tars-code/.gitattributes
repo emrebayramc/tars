@@ -1,4 +1,0 @@
-patches/*.patch -text
-dropped-paths.txt -text
-upstream.conf -text
-*.sh text eol=lf

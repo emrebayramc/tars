@@ -3,19 +3,21 @@
 TARS is licensed under the MIT License (see `LICENSE`). Parts of this
 repository are derived from other projects and keep their own licenses.
 
-## Code - OSS (`tars-code`)
+## Desktop app dependencies (`tars-code`)
 
-The editor is built from Code - OSS (https://github.com/microsoft/vscode),
-Copyright (c) Microsoft Corporation, licensed under the MIT License. The
-repository pins an upstream commit in `tars-code/upstream.conf` and carries
-changes to it in `tars-code/patches/`. See `tars-code/LICENSE.Code-OSS.txt`
-for the license. `tars-code/prepare.sh` generates the full source tree in
-`tars-code/vscode/`, which includes upstream `ThirdPartyNotices.txt` for the
-components the editor bundles. Release builds ship the Code - OSS license and
-`ThirdPartyNotices.txt`, and `prepare.sh` adds TARS's own `LICENSE` and
-`NOTICE` as `TARS-LICENSE.txt` and `TARS-NOTICE.txt`.
+The desktop app runs on Electron (https://github.com/electron/electron), MIT
+licensed, and includes the npm packages listed under `dependencies` in
+`tars-code/package.json`. Packaged builds keep each package's license file next
+to its code, and ship Electron's and Chromium's notices.
 
-## marked (`tars-code/overlay/extensions/tars-chat/media/marked.min.js`)
+## Codicons (`tars-code/src/requestInspectorIcons.ts`)
+
+The request inspector's icons come from
+https://github.com/microsoft/vscode-codicons, Copyright (c) Microsoft
+Corporation, licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/).
+
+## marked (`tars-code/media/marked.min.js`)
 
 marked v15.0.7 (https://github.com/markedjs/marked), Copyright (c) 2011-2025
 Christopher Jeffrey, licensed under the MIT License. The license notice is kept

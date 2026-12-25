@@ -59,5 +59,6 @@ license-report/
 /mobile/android/app/build/
 local.properties
 
-# Generated editor source tree (tars-code/prepare.sh)
-/tars-code/vscode/
+# Desktop app build outputs
+/tars-code/out/
+/tars-code/release/

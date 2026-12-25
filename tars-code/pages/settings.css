@@ -1,0 +1,39 @@
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+main { display: flex; flex-direction: column; gap: 36px; width: min(680px, 100%); margin: 0 auto; padding: 20px 28px 64px; }
+form section + section { margin-top: 32px; }
+h2 { margin-bottom: 4px; font-size: 16px; font-weight: 600; }
+p { color: var(--muted); font-size: 13px; }
+button, input, textarea { color: inherit; font: inherit; }
+button { padding: 6px 13px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--raised); font-size: 13px; }
+button:hover:not(:disabled) { background: var(--hover); }
+button:disabled { opacity: .5; }
+button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.primary { border-color: transparent; background: var(--primary); color: var(--on-primary); }
+.primary:hover:not(:disabled) { background: var(--primary-hover); }
+.field { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 2px 14px; margin-top: 12px; }
+.field small { grid-column: 2; color: var(--muted); font-size: 12px; }
+.field .remove { grid-column: 2; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.field .remove input { width: auto; }
+input, textarea { width: 100%; padding: 8px 11px; border: 1px solid var(--border-strong); border-radius: 9px; outline: 0; background: var(--raised); }
+input:focus, textarea:focus { border-color: var(--accent); }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: .8; }
+textarea { margin-top: 12px; resize: vertical; font: 13px/1.5 var(--mono); }
+details { margin-top: 14px; }
+summary { width: max-content; color: var(--muted); font-size: 13px; }
+summary:hover, details[open] > summary { color: var(--text); }
+footer { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+footer span { color: var(--muted); font-size: 13px; }
+.problem, footer span.problem { color: var(--bad); overflow-wrap: anywhere; }
+#tarsProblem { margin-bottom: 18px; }
+#mcpProblem { margin-top: 10px; }
+.server { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.server div { flex: 1; min-width: 0; }
+.server b { display: block; font-weight: 550; }
+.server small { display: block; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+.server::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
+.server.connected::before { background: var(--good); }
+.server.failed::before { background: var(--bad); }
+.server.sign-in::before { background: var(--warn); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

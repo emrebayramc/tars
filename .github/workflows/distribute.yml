@@ -12,10 +12,6 @@ on:
         description: "Release version, for example 0.2.0. Required when publishing."
         required: false
         default: ""
-      build_id:
-        description: "Backend/editor compatibility build id. Defaults to version."
-        required: false
-        default: ""
       prerelease:
         description: "Mark GitHub release as prerelease"
         type: boolean
@@ -31,7 +27,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  PYTHON_VERSION: "3.11"
   NODE_VERSION: "22"
 
 jobs:
@@ -40,7 +35,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.resolve.outputs.version }}
-      build_id: ${{ steps.resolve.outputs.build_id }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,7 +43,6 @@ jobs:
         env:
           PUBLISH: ${{ inputs.publish }}
           INPUT_VERSION: ${{ inputs.version }}
-          INPUT_BUILD_ID: ${{ inputs.build_id }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
@@ -71,10 +64,7 @@ jobs:
             version="${INPUT_VERSION:-0.0.0-dryrun.$RUN_NUMBER}"
             echo "::notice title=Dry run::Building $version from $GITHUB_SHA without a version commit, tag, or release."
           fi
-          {
-            echo "version=$version"
-            echo "build_id=${INPUT_BUILD_ID:-$version}"
-          } >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   desktop:
     name: Build ${{ matrix.name }}
@@ -86,21 +76,23 @@ jobs:
         include:
           - name: macOS Apple Silicon
             os: macos-latest
-            gulp_target: vscode-darwin-arm64-min
-            out_dir: ../VSCode-darwin-arm64
-            artifact: tars-macos-arm64
+            platform: mac
+            app_dir: mac-arm64
           - name: Windows x64
             os: windows-2022
-            gulp_target: vscode-win32-x64-min
-            out_dir: ../VSCode-win32-x64
-            artifact: tars-windows-x64
+            platform: win
+            app_dir: win-unpacked
           - name: Linux x64
             os: ubuntu-22.04
-            gulp_target: vscode-linux-x64-min
-            out_dir: ../VSCode-linux-x64
-            artifact: tars-linux-x64
+            platform: linux
+            app_dir: linux-unpacked
+    defaults:
+      run:
+        shell: bash
+        working-directory: tars-code
     env:
       VERSION: ${{ needs.version.outputs.version }}
+      APP_DIR: release/${{ matrix.app_dir }}
       # Signing runs only on main with its secrets configured; other builds stay unsigned (ad-hoc on macOS).
       MACOS_SIGNING: ${{ github.ref == 'refs/heads/main' && secrets.MACOS_CERTIFICATE_P12_BASE64 != '' && secrets.MACOS_CERTIFICATE_PASSWORD != '' }}
       WINDOWS_SIGNING: ${{ github.ref == 'refs/heads/main' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_CLIENT_SECRET != '' && secrets.AZURE_ARTIFACT_SIGNING_ENDPOINT != '' && secrets.AZURE_ARTIFACT_SIGNING_ACCOUNT != '' && secrets.AZURE_ARTIFACT_SIGNING_PROFILE != '' }}
@@ -109,265 +101,71 @@ jobs:
 
       # The release job commits the same markers to main once every build passes.
       - name: Apply version markers
-        shell: bash
-        env:
-          BUILD_ID: ${{ needs.version.outputs.build_id }}
-        run: python3 scripts/bump_distribution_version.py "$VERSION" --build-id "$BUILD_ID"
-
-      - name: Export build commit
-        shell: bash
-        run: echo "BUILD_SOURCEVERSION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-
-      - name: Generate editor source
-        shell: bash
-        run: ./tars-code/prepare.sh
+        run: python3 ../scripts/bump_distribution_version.py "$VERSION"
 
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-          cache-dependency-path: tars-code/overlay/package-lock.json
+          cache-dependency-path: tars-code/package-lock.json
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Install Linux packaging dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev fakeroot rpm dpkg-dev
-
-      - name: Install editor dependencies
-        if: runner.os != 'Linux'
-        working-directory: tars-code/vscode
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - name: Install dependencies
         run: npm ci
 
-      # Native modules are built with upstream's glibc 2.28 sysroot and its GCC toolchain
-      # (the setup upstream uses for arm64), so the packages run on the same distributions
-      # as Code - OSS. Upstream's x64 clang/libc++ setup needs Microsoft's Electron build.
-      - name: Install editor dependencies (Linux sysroot)
-        if: runner.os == 'Linux'
-        working-directory: tars-code/vscode
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          VSCODE_ARCH: x64
-          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
-        run: |
-          set -eo pipefail
-          (cd build && npm ci)
-          source ./build/azure-pipelines/linux/setup-env.sh
-          toolchain="$VSCODE_CLIENT_SYSROOT_DIR/x86_64-linux-gnu"
-          sysroot="$toolchain/x86_64-linux-gnu/sysroot"
-          export CC="$toolchain/bin/x86_64-linux-gnu-gcc"
-          export CXX="$toolchain/bin/x86_64-linux-gnu-g++"
-          export CXXFLAGS="--sysroot=$sysroot"
-          export LDFLAGS="--sysroot=$sysroot -L$sysroot/usr/lib/x86_64-linux-gnu -L$sysroot/lib/x86_64-linux-gnu"
-          test -x "$CC" && test -x "$CXX"
-          node build/npm/preinstall.ts
-          npm ci
-
-      - name: Compile TARS Chat extension
-        working-directory: tars-code/vscode
-        run: npx tsc -p extensions/tars-chat/tsconfig.json
-
-      - name: Build desktop bundle
-        shell: bash
-        working-directory: tars-code/vscode
-        run: npm run gulp ${{ matrix.gulp_target }}
-
-      - name: Remove release source maps
-        shell: bash
-        working-directory: tars-code/vscode
-        run: |
-          set -euo pipefail
-          find "${{ matrix.out_dir }}" -type f -name '*.map' -delete
-          find "${{ matrix.out_dir }}" -path '*/node_modules/*' -type f \
-            \( -name '*.ts' -o -name '*.tsx' -o -name '*.py' -o -name '*.pyc' \) \
-            -delete
-          find "${{ matrix.out_dir }}" -type f -name '.npmrc' -delete
-          find "${{ matrix.out_dir }}" -path '*/extensions/tars-chat/src' -type d -prune -exec rm -rf {} +
-
-      - name: Audit desktop bundle before installer
-        shell: bash
-        working-directory: tars-code/vscode
-        run: |
-          set -euo pipefail
-          forbidden="$(find "${{ matrix.out_dir }}" \
-            \( -name '.env' \
-              -o -name '.git' \
-              -o -name '.github' \
-              -o -name '.azure' \
-              -o -name '.ssh' \
-              -o -name '*.pem' \
-              -o -name '*.p12' \
-              -o -name '*.pfx' \
-              -o -name '*.key' \
-              -o -name 'id_rsa' \
-              -o -name 'id_ed25519' \
-              -o -path '*/Resources/app/src/*' \
-              -o -path '*/resources/app/src/*' \
-              -o -path '*/.venv/*' \
-              -o -path '*/__pycache__/*' \) \
-            -print -quit)"
-          if [ -n "$forbidden" ]; then
-            echo "Forbidden release payload path found: $forbidden"
-            exit 1
-          fi
-          # grep exits 0 on a match, 1 on none, and 2 on an error, which must fail the step.
-          scan_status=0
-          secret_match="$(grep -RIlE --exclude='*.asar' --exclude='*.node' --exclude='*.dll' --exclude='*.dylib' --exclude='*.so' \
-            -e '-----BEGIN (RSA |DSA |EC |OPENSSH )?PRIVATE KEY-----|(^|[^A-Za-z0-9_])(OPENAI_API_KEY|AZURE_CLIENT_SECRET|TARS_API_KEY)[[:space:]]*[:=][[:space:]]*['"'"'\"'"'"']?[A-Za-z0-9_./+=-]{16,}' \
-            -- "${{ matrix.out_dir }}")" || scan_status=$?
-          if [ "$scan_status" -gt 1 ]; then
-            echo "::error::Secret scan failed (grep exit $scan_status)."
-            exit 1
-          fi
-          if [ -n "$secret_match" ]; then
-            echo "Secret-like text found in release payload:"
-            echo "$secret_match"
-            exit 1
-          fi
-
-      # macOS: Developer ID signing and notarization when secrets are set, ad-hoc otherwise.
-      - name: Sign macOS app bundle
+      # electron-builder signs with the certificate and, given Apple credentials, notarizes and staples.
+      - name: Build macOS app
         if: runner.os == 'macOS'
-        shell: bash
-        working-directory: tars-code/vscode
         env:
           MACOS_CERTIFICATE_P12_BASE64: ${{ env.MACOS_SIGNING == 'true' && secrets.MACOS_CERTIFICATE_P12_BASE64 || '' }}
           MACOS_CERTIFICATE_PASSWORD: ${{ env.MACOS_SIGNING == 'true' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
-          MACOS_CODESIGN_IDENTITY: ${{ env.MACOS_SIGNING == 'true' && secrets.MACOS_CODESIGN_IDENTITY || '' }}
+          NOTARY_KEY_P8_BASE64: ${{ env.MACOS_SIGNING == 'true' && secrets.APPLE_API_KEY_P8_BASE64 || '' }}
+          NOTARY_KEY_ID: ${{ env.MACOS_SIGNING == 'true' && secrets.APPLE_API_KEY_ID || '' }}
+          NOTARY_ISSUER_ID: ${{ env.MACOS_SIGNING == 'true' && secrets.APPLE_API_ISSUER_ID || '' }}
+          NOTARY_APPLE_ID: ${{ env.MACOS_SIGNING == 'true' && secrets.APPLE_ID || '' }}
+          NOTARY_TEAM_ID: ${{ env.MACOS_SIGNING == 'true' && secrets.APPLE_TEAM_ID || '' }}
+          NOTARY_PASSWORD: ${{ env.MACOS_SIGNING == 'true' && secrets.APPLE_APP_PASSWORD || '' }}
         run: |
           set -euo pipefail
-          app="${{ matrix.out_dir }}/TARS.app"
           if [ "$MACOS_SIGNING" != "true" ]; then
             echo "::notice title=macOS build is not signed::Signing runs only on main with MACOS_CERTIFICATE_P12_BASE64 and MACOS_CERTIFICATE_PASSWORD set; TARS.app is ad-hoc signed and not notarized."
-            codesign --force --deep --sign - "$app"
-            codesign --verify --deep --strict --verbose=4 "$app"
-            exit 0
-          fi
-          keychain="$RUNNER_TEMP/buildagent.keychain"
-          keychain_password="$(openssl rand -hex 24)"
-          echo "::add-mask::$keychain_password"
-          cert="$RUNNER_TEMP/developer-id.p12"
-          printf '%s' "$MACOS_CERTIFICATE_P12_BASE64" | base64 --decode > "$cert"
-          security create-keychain -p "$keychain_password" "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
-          security unlock-keychain -p "$keychain_password" "$keychain"
-          security import "$cert" -k "$keychain" -f pkcs12 -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          rm -f "$cert"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          identity="$MACOS_CODESIGN_IDENTITY"
-          if [ -z "$identity" ]; then
-            identity="$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/ { print $2; exit }')"
-          fi
-          if [ -z "$identity" ]; then
-            echo "::error::The imported certificate has no Developer ID Application identity."
-            exit 1
-          fi
-          # Upstream signer: hardened runtime with build/azure-pipelines/darwin/*-entitlements.plist.
-          AGENT_TEMPDIRECTORY="$RUNNER_TEMP" VSCODE_ARCH=arm64 CODESIGN_IDENTITY="$identity" \
-            node build/darwin/sign.ts "$(cd .. && pwd)"
-          codesign --verify --deep --strict --verbose=2 "$app"
-
-      - name: Notarize macOS app bundle
-        if: runner.os == 'macOS' && env.MACOS_SIGNING == 'true'
-        shell: bash
-        working-directory: tars-code/vscode
-        env:
-          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-        run: |
-          set -euo pipefail
-          app="${{ matrix.out_dir }}/TARS.app"
-          if [ -n "$APPLE_API_KEY_P8_BASE64" ] && [ -n "$APPLE_API_KEY_ID" ] && [ -n "$APPLE_API_ISSUER_ID" ]; then
-            key="$RUNNER_TEMP/notary-api-key.p8"
-            printf '%s' "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$key"
-            auth=(--key "$key" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID")
-          elif [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_APP_PASSWORD" ]; then
-            auth=(--apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD")
           else
-            echo "::notice title=macOS build is not notarized::Set APPLE_API_KEY_P8_BASE64, APPLE_API_KEY_ID and APPLE_API_ISSUER_ID (or APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD) to notarize."
-            exit 0
-          fi
-          submission="$RUNNER_TEMP/notarize.zip"
-          ditto -c -k --keepParent "$app" "$submission"
-          xcrun notarytool submit "$submission" "${auth[@]}" --wait --timeout 1h --output-format json > "$RUNNER_TEMP/notary.json"
-          status="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("status", ""))' "$RUNNER_TEMP/notary.json")"
-          if [ "$status" != "Accepted" ]; then
-            submission_id="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("id", ""))' "$RUNNER_TEMP/notary.json")"
-            echo "::error::Notarization finished with status '$status'."
-            if [ -n "$submission_id" ]; then
-              xcrun notarytool log "$submission_id" "${auth[@]}" || true
+            export CSC_LINK="$MACOS_CERTIFICATE_P12_BASE64" CSC_KEY_PASSWORD="$MACOS_CERTIFICATE_PASSWORD"
+            if [ -n "$NOTARY_KEY_P8_BASE64" ] && [ -n "$NOTARY_KEY_ID" ] && [ -n "$NOTARY_ISSUER_ID" ]; then
+              trap 'rm -f "$RUNNER_TEMP/notary-api-key.p8"' EXIT
+              printf '%s' "$NOTARY_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/notary-api-key.p8"
+              export APPLE_API_KEY="$RUNNER_TEMP/notary-api-key.p8" APPLE_API_KEY_ID="$NOTARY_KEY_ID" APPLE_API_ISSUER="$NOTARY_ISSUER_ID"
+              echo "MACOS_NOTARIZED=true" >> "$GITHUB_ENV"
+            elif [ -n "$NOTARY_APPLE_ID" ] && [ -n "$NOTARY_TEAM_ID" ] && [ -n "$NOTARY_PASSWORD" ]; then
+              export APPLE_ID="$NOTARY_APPLE_ID" APPLE_TEAM_ID="$NOTARY_TEAM_ID" APPLE_APP_SPECIFIC_PASSWORD="$NOTARY_PASSWORD"
+              echo "MACOS_NOTARIZED=true" >> "$GITHUB_ENV"
+            else
+              echo "::notice title=macOS build is not notarized::Set APPLE_API_KEY_P8_BASE64, APPLE_API_KEY_ID and APPLE_API_ISSUER_ID (or APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD) to notarize."
             fi
-            exit 1
           fi
-          rm -f "$submission"
-          xcrun stapler staple "$app"
-          xcrun stapler validate "$app"
-          spctl --assess --type execute --verbose=4 "$app"
-          echo "MACOS_NOTARIZED=true" >> "$GITHUB_ENV"
-
-      - name: Remove macOS signing material
-        if: always() && runner.os == 'macOS'
-        shell: bash
-        run: |
-          keychain="$RUNNER_TEMP/buildagent.keychain"
-          if [ -f "$keychain" ] || [ -f "$keychain-db" ]; then
-            security delete-keychain "$keychain" || true
-          fi
-          rm -f "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/notary-api-key.p8"
-
-      - name: Package macOS ZIP
-        if: runner.os == 'macOS'
-        shell: bash
-        working-directory: tars-code/vscode
-        run: |
-          set -euo pipefail
-          mkdir -p release
-          ditto -c -k --keepParent "${{ matrix.out_dir }}/TARS.app" release/tars-macos-arm64.zip
+          npm run package -- --mac
 
       - name: Verify macOS ZIP artifact
         if: runner.os == 'macOS'
-        shell: bash
-        working-directory: tars-code/vscode
         run: |
           set -euo pipefail
-          extract_dir="$RUNNER_TEMP/tars-zip"
-          rm -rf "$extract_dir"
-          mkdir -p "$extract_dir"
-          ditto -x -k release/tars-macos-arm64.zip "$extract_dir"
-          app="$extract_dir/TARS.app"
-          if [ ! -d "$app" ]; then
-            echo "TARS.app missing from ZIP"
-            find "$extract_dir" -maxdepth 2 -print
-            exit 1
-          fi
+          ditto -x -k release/tars-macos-arm64.zip "$RUNNER_TEMP/tars-zip"
+          app="$RUNNER_TEMP/tars-zip/TARS.app"
           codesign --verify --deep --strict --verbose=4 "$app"
+          if [ "$MACOS_SIGNING" = "true" ]; then
+            codesign --display --verbose=2 "$app" 2>&1 | grep "Authority=Developer ID Application"
+          fi
           if [ "${MACOS_NOTARIZED:-}" = "true" ]; then
             xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose=4 "$app"
           fi
 
-      # Windows: Azure Artifact Signing for binaries and installer when secrets are set.
-      - name: Prepare Windows updater payload
+      - name: Build Windows app
         if: runner.os == 'Windows'
-        shell: bash
-        working-directory: tars-code/vscode
-        run: npm run gulp vscode-win32-x64-inno-updater
-
-      - name: Report unsigned Windows build
-        if: runner.os == 'Windows' && env.WINDOWS_SIGNING != 'true'
-        shell: bash
-        run: echo "::notice title=Windows build is not signed::Signing runs only on main with the Azure Artifact Signing secrets set; the installer and binaries are unsigned."
+        run: |
+          npm run package -- --win --dir
+          if [ "$WINDOWS_SIGNING" != "true" ]; then
+            echo "::notice title=Windows build is not signed::Signing runs only on main with the Azure Artifact Signing secrets set; the installer and binaries are unsigned."
+          fi
 
       - name: Sign Windows binaries
         if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
@@ -379,7 +177,7 @@ jobs:
           endpoint: ${{ secrets.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
           signing-account-name: ${{ secrets.AZURE_ARTIFACT_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ secrets.AZURE_ARTIFACT_SIGNING_PROFILE }}
-          files-folder: ${{ github.workspace }}\tars-code\VSCode-win32-x64
+          files-folder: ${{ github.workspace }}\tars-code\release\win-unpacked
           files-folder-filter: exe,dll,node
           files-folder-recurse: true
           file-digest: SHA256
@@ -388,19 +186,7 @@ jobs:
 
       - name: Package Windows installer
         if: runner.os == 'Windows'
-        shell: bash
-        working-directory: tars-code/vscode
-        run: |
-          set -euo pipefail
-          mkdir -p release
-          npm run gulp vscode-win32-x64-user-setup
-          installer="$(find .build -path '*user-setup/*.exe' -type f | head -1)"
-          if [ -z "$installer" ]; then
-            echo "Windows setup executable was not created"
-            find .build -maxdepth 4 -type f -name '*.exe' -print || true
-            exit 1
-          fi
-          cp "$installer" release/tars-setup-windows-x64.exe
+        run: npx electron-builder --win --prepackaged "$APP_DIR"
 
       - name: Sign Windows installer
         if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
@@ -412,7 +198,7 @@ jobs:
           endpoint: ${{ secrets.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
           signing-account-name: ${{ secrets.AZURE_ARTIFACT_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ secrets.AZURE_ARTIFACT_SIGNING_PROFILE }}
-          files: ${{ github.workspace }}\tars-code\vscode\release\tars-setup-windows-x64.exe
+          files: ${{ github.workspace }}\tars-code\release\tars-setup-windows-x64.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
@@ -420,37 +206,23 @@ jobs:
       - name: Verify Windows signatures
         if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
         shell: pwsh
-        working-directory: tars-code/vscode
         run: |
-          foreach ($file in @('release\tars-setup-windows-x64.exe', '..\VSCode-win32-x64\TARS.exe')) {
+          foreach ($file in @('release\tars-setup-windows-x64.exe', 'release\win-unpacked\TARS.exe')) {
             $signature = Get-AuthenticodeSignature $file
             if ($signature.Status -ne 'Valid') { throw "$file signature status: $($signature.Status)" }
             Write-Host "$file signed by $($signature.SignerCertificate.Subject)"
           }
 
-      # Linux: portable archive plus deb and rpm packages from upstream gulp tasks.
-      - name: Package Linux archive, deb, and rpm
+      - name: Build Linux archive, deb, and rpm
         if: runner.os == 'Linux'
-        shell: bash
-        working-directory: tars-code/vscode
         run: |
-          set -euo pipefail
-          mkdir -p release
-          tar -czf release/tars-linux-x64.tar.gz \
-            --owner=0 --group=0 \
-            --transform 's,^VSCode-linux-x64,tars-linux-x64,' \
-            -C .. VSCode-linux-x64
-          npm run gulp vscode-linux-x64-prepare-deb
-          npm run gulp vscode-linux-x64-build-deb
-          cp .build/linux/deb/amd64/deb/*.deb release/tars-linux-x64.deb
-          npm run gulp vscode-linux-x64-prepare-rpm
-          npm run gulp vscode-linux-x64-build-rpm
-          cp .build/linux/rpm/x86_64/*.rpm release/tars-linux-x64.rpm
+          sudo apt-get update
+          sudo apt-get install -y rpm
+          npm run package -- --linux
 
       - name: Verify Linux packages
         if: runner.os == 'Linux'
-        shell: bash
-        working-directory: tars-code/vscode/release
+        working-directory: tars-code/release
         run: |
           set -euo pipefail
           require() {
@@ -459,26 +231,59 @@ jobs:
               exit 1
             fi
           }
+          terminal="resources/app.asar.unpacked/node_modules/node-pty/build/Release/pty.node"
           tar_list="$(tar -tzf tars-linux-x64.tar.gz)"
           require "$tar_list" "tars-linux-x64/tars"
-          require "$tar_list" "tars-linux-x64/bin/tars"
-          require "$tar_list" "tars-linux-x64/resources/app/resources/linux/code.png"
+          require "$tar_list" "tars-linux-x64/$terminal"
           deb_list="$(dpkg-deb -c tars-linux-x64.deb | awk '{ print $6 }')"
-          require "$deb_list" "./usr/share/tars/tars"
+          require "$deb_list" "./opt/TARS/tars"
+          require "$deb_list" "./opt/TARS/$terminal"
           require "$deb_list" "./usr/share/applications/tars.desktop"
-          require "$deb_list" "./usr/share/pixmaps/tars.png"
           dpkg-deb -f tars-linux-x64.deb Package Version Architecture Depends
-          dpkg-deb --fsys-tarfile tars-linux-x64.deb | tar -xO ./usr/share/applications/tars.desktop
           rpm_list="$(rpm -qlp tars-linux-x64.rpm)"
-          require "$rpm_list" "/usr/share/tars/tars"
+          require "$rpm_list" "/opt/TARS/tars"
+          require "$rpm_list" "/opt/TARS/$terminal"
           require "$rpm_list" "/usr/share/applications/tars.desktop"
-          require "$rpm_list" "/usr/share/pixmaps/tars.png"
           rpm -qip tars-linux-x64.rpm
+
+      # app.asar holds the app's own files, so unpack it to look inside.
+      - name: Audit app contents
+        run: |
+          set -euo pipefail
+          asar="$(find "$APP_DIR" -name app.asar -type f)"
+          contents="$RUNNER_TEMP/app-contents"
+          npx asar extract "$asar" "$contents"
+          forbidden="$(find "$APP_DIR" "$contents" \
+            \( -name '.env' -o -name '.git' -o -name '.github' -o -name '.azure' -o -name '.ssh' -o -name '.npmrc' \
+              -o -name '*.pem' -o -name '*.p12' -o -name '*.pfx' -o -name '*.key' -o -name 'id_rsa' -o -name 'id_ed25519' \
+              -o -name '*.map' -o -name '*.ts' -o -name '*.py' \) -print -quit)"
+          if [ -n "$forbidden" ]; then
+            echo "Forbidden release payload path found: $forbidden"
+            exit 1
+          fi
+          # A key header counts only when key text follows it, because libraries mention the header alone.
+          # grep exits 0 on a match, 1 on none, and 2 on an error, which must fail the step.
+          scan_status=0
+          secret_match="$(grep -RIlE \
+            -e '-----BEGIN (RSA |DSA |EC |OPENSSH )?PRIVATE KEY-----([[:space:]]*$|\\n)|(^|[^A-Za-z0-9_])(OPENAI_API_KEY|AZURE_CLIENT_SECRET|TARS_API_KEY)[[:space:]]*[:=][[:space:]]*['"'"'\"'"'"']?[A-Za-z0-9_./+=-]{16,}' \
+            -- "$contents")" || scan_status=$?
+          if [ "$scan_status" -gt 1 ]; then
+            echo "::error::Secret scan failed (grep exit $scan_status)."
+            exit 1
+          fi
+          if [ -n "$secret_match" ]; then
+            echo "Secret-like text found in release payload:"
+            echo "$secret_match"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: tars-code/vscode/release/*
+          name: tars-${{ matrix.platform }}
+          path: |
+            tars-code/release/tars-macos-arm64.zip
+            tars-code/release/tars-setup-windows-x64.exe
+            tars-code/release/tars-linux-x64.*
           if-no-files-found: error
           compression-level: 0
 
@@ -530,17 +335,13 @@ jobs:
 
       - name: Commit release version and push tag
         if: inputs.publish
-        env:
-          BUILD_ID: ${{ needs.version.outputs.build_id }}
         run: |
           set -euo pipefail
-          python3 scripts/bump_distribution_version.py "$VERSION" --build-id "$BUILD_ID"
+          python3 scripts/bump_distribution_version.py "$VERSION"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add pyproject.toml src/tars/__init__.py
-          git add tars-code/overlay/package.json tars-code/overlay/package-lock.json
-          git add tars-code/overlay/extensions/tars-chat/package.json
-          git add tars-code/overlay/extensions/tars-chat/src/extension.ts
+          git add tars-code/package.json tars-code/package-lock.json
           git commit -m "chore: release $VERSION"
           git tag "v$VERSION"
           # Fails without forcing if main moved after the dispatch.

@@ -11,7 +11,6 @@ from uuid import uuid4
 
 from tars.chat_csv import uploads_dir
 from tars.server import postgres_checkpoint
-from tars.server.remote_tool_inbox import cancel_result_broker
 from tars.server.server_context import ServerContext
 from tars.server.session_checkpoint import checkpoint_journal_path
 from tars.server.session_listing import (
@@ -20,6 +19,7 @@ from tars.server.session_listing import (
 )
 from tars.server.session_store import session_path, session_save_lock
 from tars.server.session_store_helpers import sessions_dir
+from tars.server.turn_cancellation import revoke_interrupted_execution, stop_interrupted_work
 
 _log = logging.getLogger("tars.server.session_deletion")
 
@@ -131,7 +131,7 @@ def _delete_session_data(ctx: ServerContext, session_id: str, state: dict) -> No
 
     if live_state is not None:
         live_state["_session_deleted"] = True
-        cancel_result_broker(live_state)
+        stop_interrupted_work(live_state, revoke_interrupted_execution(live_state))
     from tars.agentic.integrations.local_browser import close_browser_session
 
     close_browser_session(session_id)

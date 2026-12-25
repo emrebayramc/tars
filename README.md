@@ -3,7 +3,7 @@
 TARS is an agentic coding assistant. A Python backend runs the agent loop,
 calls the model, and executes tools such as shell commands, file edits, search,
 git and pull requests. You talk to it from a terminal client, from a desktop
-editor built on Code - OSS, or from Slack.
+app, or from Slack.
 
 ## Project status
 
@@ -15,7 +15,7 @@ What works:
 - The terminal client and the backend server on macOS, Linux and Windows
   (on Windows the agent's shell is PowerShell; see
   [local development](docs/local_development.md#windows)).
-- The desktop editor built from source on macOS and Linux, and release builds
+- The desktop app on macOS, run from source or packaged, and release builds
   for macOS (Apple Silicon), Windows x64 and Linux x64 (`.tar.gz`, `.deb`,
   `.rpm`). Releases are signed and notarized only when the maintainer's
   signing certificates are configured; otherwise they are ad-hoc signed or
@@ -103,7 +103,7 @@ exist on the backend's machine, because that is where the tools run.
 ## TARS for Chrome
 
 [Mini-TARS for Chrome 0.5.0](chrome-extension/README.md) connects Chrome to a local Mac
-terminal backend or Desktop extension host without remote debugging. Install the
+terminal backend or the TARS desktop app without remote debugging. Install the
 separate source native host `com.tars.chrome` for the extension's actual ID. The
 installer's `--enable` flag saves explicit user opt-in in
 `~/.tars/chrome-native/enabled-v1` after successful host installation. Without that
@@ -111,7 +111,7 @@ flag, installation does not create opt-in or remove an existing marker. Explicit
 `TARS_CHROME_PAIRING_UI=native` launch remains an alternative. See the extension README
 for the install command and manual alternatives. Do not enable native pairing for a shared backend.
 Persistent opt-in activates Python pairing only on an established loopback-only,
-single-user Mac backend; Desktop requires a local Mac extension host. It does not
+single-user Mac backend; the desktop app must run on that Mac. It does not
 switch your configured backend or browser source, or authorize actions by itself.
 
 Use the minimal chat side panel with History, New chat, model selection and streaming
@@ -171,8 +171,7 @@ permissions and separate revocation controls.
 | --- | --- | --- |
 | Terminal | `./scripts/tars-text.sh -p <project>` | Loads `.env`, starts SearXNG if configured, runs `tars text` on the project. |
 | Server | `tars serve` | HTTP and SSE backend on `127.0.0.1:8787` (change with `--host`, `--port`). |
-| Desktop editor | `./tars-code/run.sh` | Generates the editor source from pinned Code - OSS, then builds and launches it with a local backend. Needs Node.js 22+ through `nvm` and the Code - OSS native build tools. See [`tars-code/README.md`](tars-code/README.md). Release builds do not include the backend: install TARS from source and set `tars.rootPath` to the clone, or point `tars.serverUrl` at a running backend. |
-| Remote editor | `./tars-code/tarside.sh` | Launches the editor against the backend in `TARS_REMOTE_URL`. |
+| Desktop app | `./scripts/tars-ui.sh` | Loads `.env`, starts the backend if none is running, and opens the app from source. Needs Node.js 22+. See [`tars-code/README.md`](tars-code/README.md). Release builds do not include the backend: install TARS from source and choose its folder in the app's settings, or enter the address of a running backend. |
 | Slack bot | `tars-slack` | Needs the `slack` extra. See [`docs/HEADLESS_SLACK_CLIENT.md`](docs/HEADLESS_SLACK_CLIENT.md). |
 | Docker | `docker compose --profile backend up -d` | Self-hosted backend on `127.0.0.1:${TARS_BACKEND_PORT:-8787}`, configured from `.env`. See [Docker](#docker). |
 
@@ -193,7 +192,7 @@ unprivileged user and keeps its state in the `tars-data` volume at `/data`.
   `TARS_LOCAL_BASE_URL=http://host.docker.internal:<port>/v1`.
 - The agent works on files inside the container, not on your machine. To get
   a project in, send `clone <repository-url>` as a chat message (from the
-  editor, the Android app or Slack): the backend clones it into a managed
+  desktop app, the Android app or Slack): the backend clones it into a managed
   workspace you can then select. The container needs Git access to the
   repository (for example `GH_TOKEN`). Alternatively, mount a project
   directory under `/data/workspaces` in a `docker-compose.override.yml`.
@@ -204,8 +203,9 @@ unprivileged user and keeps its state in the `tars-data` volume at `/data`.
 
 ### Remote backends and access
 
-To use a backend running elsewhere, set `TARS_REMOTE_URL` (editor and
-`tars-doctor`) or `TARS_SERVER_URL` (terminal client) and `TARS_API_KEY`.
+To use a backend running elsewhere, enter its address and key in the desktop
+app's settings, or set `TARS_SERVER_URL` (terminal client) or
+`TARS_REMOTE_URL` (`tars-doctor`) and `TARS_API_KEY`.
 If neither `TARS_API_KEY` nor `TARS_USER_KEYS` is set, the backend accepts
 unauthenticated requests, so keep it on localhost. Without a key it answers
 only requests addressed to `127.0.0.1`, `localhost` or `::1` (add names with
@@ -281,7 +281,7 @@ Install with `pip install -e '.[extra1,extra2]'`.
 - `src/tars/server/`: FastAPI backend, sessions, SSE streaming.
 - `src/tars/skills/`: built-in skills the agent loads on demand.
 - `src/tars/slack/`: Slack bot.
-- `tars-code/`: desktop editor (patches on a pinned Code - OSS commit) and its `tars-chat` extension.
+- `tars-code/`: desktop app (Electron).
 - `mobile/android/`: experimental Android client.
 - `scripts/`: launchers, prompt-debugging and release helpers.
 - `infra/`: container entrypoint and PostgreSQL schema.
@@ -307,7 +307,5 @@ Start at [`docs/README.md`](docs/README.md). Release builds are described in
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE). The desktop editor is derived from Code - OSS
-and keeps its upstream MIT license in
-[`tars-code/LICENSE.Code-OSS.txt`](tars-code/LICENSE.Code-OSS.txt). Other third-party notices are in
+MIT. See [`LICENSE`](LICENSE). Third-party notices are in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

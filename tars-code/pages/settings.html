@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+  <title>Settings</title>
+  <style></style>
+  <link rel="stylesheet" href="/pages/settings.css">
+</head>
+<body>
+  <main>
+    <form id="tars">
+      <p id="tarsProblem" class="problem" hidden></p>
+      <section>
+        <h2>Where TARS runs</h2>
+        <p>Use the TARS server on this computer, or enter the address of a remote one.</p>
+        <div data-fields="connection"></div>
+      </section>
+      <section>
+        <h2>Models</h2>
+        <p>Name each model as provider/model, such as openai/gpt-5 or azure/my-deployment.</p>
+        <div data-fields="models"></div>
+        <details><summary>Azure OpenAI</summary><div data-fields="azure"></div></details>
+        <details><summary>QwenCloud</summary><div data-fields="qwen"></div></details>
+      </section>
+      <footer><button class="primary">Save</button><span role="status"></span></footer>
+    </form>
+    <section id="mcp">
+      <h2>MCP servers</h2>
+      <p id="mcpNote"></p>
+      <div id="servers"></div>
+      <p id="mcpProblem" class="problem" role="alert" hidden></p>
+    </section>
+    <form id="rules">
+      <h2>Your rules</h2>
+      <p>TARS follows these in every session. A copy is kept in ~/.tars/user_rules.md.</p>
+      <textarea id="rulesText" rows="7" aria-label="Your rules" placeholder="- Keep changes small.&#10;- Explain things in plain language." disabled></textarea>
+      <footer><button disabled>Save rules</button><span role="status"></span></footer>
+    </form>
+    <form id="app">
+      <section>
+        <h2>This app</h2>
+        <div data-fields="app"></div>
+        <details><summary>Web search</summary><div data-fields="search"></div></details>
+        <details><summary>Browser for sign-ins</summary><div data-fields="browser"></div></details>
+      </section>
+      <footer><button>Save</button><span role="status"></span></footer>
+    </form>
+    <section id="about">
+      <h2>About</h2>
+      <p>TARS <span id="version"></span></p>
+      <div class="row">
+        <button data-send="app.update">Check for updates</button>
+        <button data-send="app.log">Runtime log</button>
+        <button data-send="app.logs">Show logs folder</button>
+      </div>
+    </section>
+  </main>
+  <script src="/pages/settings.js"></script>
+</body>
+</html>

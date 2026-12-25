@@ -1,0 +1,33 @@
+{
+  "name": "tars",
+  "productName": "TARS",
+  "private": true,
+  "version": "0.2.10",
+  "description": "The TARS desktop app",
+  "license": "MIT",
+  "author": "TARS Contributors",
+  "homepage": "https://github.com/emrebayramc/tars",
+  "main": "out/app/main.js",
+  "scripts": {
+    "postinstall": "node scripts/prepare-node-pty.js",
+    "compile": "node scripts/clean.js && tsc -p .",
+    "start": "npm run compile && electron .",
+    "test": "npm run compile && mocha --ui tdd \"out/*.test.js\"",
+    "package": "npm run compile && electron-builder"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "node-pty": "1.1.0",
+    "playwright-core": "1.62.0"
+  },
+  "devDependencies": {
+    "@types/mocha": "10.0.10",
+    "@types/node": "24.10.1",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "mocha": "11.7.6",
+    "typescript": "5.9.3"
+  }
+}

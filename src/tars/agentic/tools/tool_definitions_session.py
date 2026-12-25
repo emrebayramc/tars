@@ -315,7 +315,7 @@ SESSION_TOOL_DEFINITIONS = [
                         "type": "object",
                         "additionalProperties": {"type": "string"},
                         "description": (
-                            "Optional headers; output is redacted. TARS Code resolves "
+                            "Optional headers; output is redacted. The TARS app resolves "
                             "${file:/absolute/or/workspace/path} values at runtime."
                         ),
                     },
