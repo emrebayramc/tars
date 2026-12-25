@@ -367,8 +367,14 @@ export class Shell {
         const page = this.addPage(viewType === "tars.llmRequests" ? "other" : "chat", title);
         page.onDidDispose(() => this.closePage(page));
         page.onPost(message => {
-          const loaded = message as { type?: string; sessionId?: string; background?: boolean };
-          if (loaded.type === "loadSession" && loaded.sessionId && !loaded.background) {
+          const loaded = message as { type?: string; sessionId?: string; backendScope?: string; background?: boolean };
+          // As the page itself does: a new server empties it, and an empty page also shows what loads in the background.
+          if (loaded.type === "backendContext" && loaded.backendScope !== page.backendScope) {
+            page.backendScope = loaded.backendScope;
+            page.sessionId = "";
+            this.changed();
+          }
+          if (loaded.type === "loadSession" && loaded.sessionId && (!loaded.background || !page.sessionId)) {
             page.sessionId = loaded.sessionId;
             this.changed();
           }

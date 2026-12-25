@@ -14,6 +14,8 @@ export class Page implements ChatSurface, ChatPanel {
   state: Record<string, unknown> | undefined;
   /** The session a chat page shows. */
   sessionId = "";
+  /** The server the page was last told about. */
+  backendScope: string | undefined;
   lastActive = 0;
   private readonly events = new EventEmitter();
   private frame: WebFrameMain | undefined;

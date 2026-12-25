@@ -148,7 +148,9 @@
       wait(row, name, true);
       return row;
     }
-    if (tools === undefined && state !== 'connecting') send('mcp.connect', state === 'sign-in' ? 'Sign in' : 'Connect');
+    // A connection can stop working without closing, so a connected server can be connected again.
+    if (tools !== undefined) send('mcp.connect', 'Reconnect');
+    else if (state !== 'connecting') send('mcp.connect', state === 'sign-in' ? 'Sign in' : 'Connect');
     if (signedIn) send('mcp.signOut', 'Sign out');
     return row;
   }
