@@ -44,6 +44,23 @@ def _provider_context():
 _CONTEXT = None
 
 
+def _start_provider_process(ctx, args):
+    process = ctx.Process(target=_provider_worker, args=args)
+    try:
+        process.start()
+    except OSError:
+        # The fork server listens on a Unix socket under the temp directory, and a
+        # long TMPDIR can exceed the platform's socket path limit. A spawned process
+        # needs no socket, so fall back to spawn for this and every later call.
+        if ctx.get_start_method() != "forkserver":
+            raise
+        global _CONTEXT
+        _CONTEXT = multiprocessing.get_context("spawn")
+        process = _CONTEXT.Process(target=_provider_worker, args=args)
+        process.start()
+    return process
+
+
 def _provider_worker(
     connection: Any, kwargs: dict[str, Any], timeout: float, stream: bool,
     environ: dict[str, str] | None = None,
@@ -103,11 +120,10 @@ def run_cancellable_provider(
     kwargs = {**kwargs, "request_capture": replace(capture, on_failure=None) if capture else None}
     ctx = _provider_context()
     reader, writer = ctx.Pipe(duplex=False)
-    process = ctx.Process(
-        target=_provider_worker, args=(writer, kwargs, timeout, stream, dict(os.environ)),
-    )
     try:
-        process.start()
+        process = _start_provider_process(
+            ctx, (writer, kwargs, timeout, stream, dict(os.environ)),
+        )
     finally:
         writer.close()
     deadline = time.monotonic() + timeout

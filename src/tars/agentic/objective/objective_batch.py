@@ -51,10 +51,13 @@ def _execute_objective_phase(batch, cwd, on_progress, state, turn_ref):
         try:
             require_origin(state, state["_objective_model_origin"], tree=tree)
         except ObjectiveRuntimeError as error:
-            block = (
-                "BLOCKED: Objective updates changed execution authority; a fresh "
-                f"model step is required before dependent tools execute. {error}"
-            )
+            # Local reads need no execution authority: run them under the
+            # committed revision now instead of spending another model step.
+            if not (_observation_only(tools, state) and _restamp_origin(state)):
+                block = (
+                    "BLOCKED: Objective updates changed execution authority; a fresh "
+                    f"model step is required before dependent tools execute. {error}"
+                )
     if block is not None:
         results.extend(
             server_nonexecuted_result(state, call_id, block) for call_id, _, _ in tools
@@ -62,6 +65,34 @@ def _execute_objective_phase(batch, cwd, on_progress, state, turn_ref):
         by_id = {result["tool_call_id"]: result for result in results}
         return batch, [by_id[call_id] for call_id, _, _ in batch], []
     return controls, results, tools
+
+
+_LOCAL_READ_TOOLS = frozenset({"Read", "Grep", "Glob", "FileOutline", "ReadSkill", "SemanticSearch"})
+
+
+def _observation_only(tools, state):
+    from tars.agentic.objective.objective_runtime import observation_tools_for_state
+
+    allowed = observation_tools_for_state(state) & _LOCAL_READ_TOOLS
+    return bool(tools) and all(name in allowed for _, name, _ in tools)
+
+
+def _restamp_origin(state):
+    from uuid import uuid4
+
+    from tars.agentic.objective.objective_result_fence import capture_origin, require_origin
+
+    try:
+        origin = capture_origin(
+            state, f"model:{uuid4()}", allow_pending_answer_only=True, primary_context=True,
+        )
+        if origin is None:
+            return False
+        require_origin(state, origin)
+    except ObjectiveRuntimeError:
+        return False
+    state["_objective_model_origin"] = origin
+    return True
 
 
 def execute_objective_first_batch(batch, cwd, on_progress, state, turn_ref):

@@ -63,7 +63,8 @@ OPENAI_API_KEY=sk-...
 - **OpenAI or an OpenAI-compatible endpoint:** `TARS_AGENTIC_MODEL=openai/<model>`
   and `OPENAI_API_KEY`, plus `OPENAI_BASE_URL` for a non-OpenAI endpoint.
 - **Azure OpenAI:** `TARS_AGENTIC_MODEL=azure/<deployment>` and
-  `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION`.
+  `AZURE_OPENAI_API_KEY` (or a Microsoft Entra ID token in `AZURE_OPENAI_AD_TOKEN`),
+  `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION`.
 - **Anthropic:** install the `anthropic` extra, then
   `TARS_AGENTIC_MODEL=anthropic/<model>` (for example
   `anthropic/claude-sonnet-5-5`) and `ANTHROPIC_API_KEY`.
@@ -243,8 +244,9 @@ Every agent role uses `TARS_AGENTIC_MODEL` unless you override it:
   names served through an OpenAI-compatible Responses API.
 - `TARS_MODEL_PRICING`: per-token USD rates by model ID. Without a rate, cost is
   reported as unknown.
-- `TARS_DEFAULT_CONTEXT_WINDOW_TOKENS` (default 200000) and
-  `TARS_DEFAULT_REASONING_EFFORT`.
+- `TARS_DEFAULT_CONTEXT_WINDOW_TOKENS` (default 200000),
+  `TARS_DEFAULT_REASONING_EFFORT` and `TARS_DEFAULT_VERBOSITY` (low, medium or high;
+  default medium).
 
 The backend keeps state on local disk. Objective Tree records live under
 `TARS_OBJECTIVE_DIR` (default `~/.tars/objectives`). To keep them in an Azure

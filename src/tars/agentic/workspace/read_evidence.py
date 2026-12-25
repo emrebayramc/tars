@@ -207,9 +207,11 @@ def current_read_call_ids(state: dict[str, Any]) -> set[str]:
             continue
         batch = by_batch.get(evidence_batch_key(read))
         same_batch_unknown = batch is not None and batch.unknown >= 0
+        # A command whose effects are unknown (most Shell calls) may have run
+        # before or after this Read. Either way, if the file still hashes to what
+        # the Read returned, the Read shows the file as it is now, so keep it.
         file_unchanged = (
-            mutations.unknown > index
-            and not same_batch_unknown
+            (mutations.unknown > index or same_batch_unknown)
             and _local_file_unchanged_since_read(read)
         )
         if (

@@ -409,13 +409,41 @@ def run_agentic_turn(
             _response_chaining.reset_response_chain_candidate(
                 state, reason=_response_chaining.ChainResetReason.SERVER_REVIEW_SNAPSHOT, mode=chain_mode,
             )
-        from tars.agentic.tools.tool_argument_admission import prepare_model_tool_batch
+        from tars.agentic.tools.tool_argument_admission import (
+            prepare_model_tool_batch,
+            split_invalid_read_batch,
+        )
         from tars.agentic.turn.turn_tool_input import next_tool_input
 
+        # A malformed call among file reads costs only that call, not the batch.
+        model_batch, rejected_results = batch, []
+        split = None if review_batch else split_invalid_read_batch(
+            state, batch, tools_for_turn, cwd)
+        if split is not None:
+            rejected_calls, rejected_results, batch = split
+            _objective_result_fence.record_tool_evidence_and_checkpoint(
+                state, iteration=iteration, batch=rejected_calls,
+                tool_results=rejected_results, user_text=user_text,
+            )
         evidence_block_results = prepare_model_tool_batch(
             state, batch, review_snapshot_validation_tools(tools_for_turn)
             if review_batch else tools_for_turn,
         )
+        if evidence_block_results is not None and rejected_results:
+            _objective_result_fence.record_tool_evidence_and_checkpoint(
+                state, iteration=iteration, batch=batch,
+                tool_results=evidence_block_results, user_text=user_text,
+            )
+            batch, evidence_block_results = model_batch, [*rejected_results, *evidence_block_results]
+            by_id = {result["tool_call_id"]: result for result in evidence_block_results}
+            evidence_block_results = [by_id[call_id] for call_id, _, _ in batch]
+            input_items = next_tool_input(
+                state, batch, evidence_block_results, user_text=user_text,
+                model=model, instructions=instructions, chain_mode=chain_mode,
+                force_replay=True,
+            )
+            turn_scratch(state)["_agentic_last_tool_batch"] = list(batch)
+            continue
         if evidence_block_results is not None:
             action_log.append(_action_log._tool_action_summary(batch, evidence_block_results, cwd))
             _objective_result_fence.record_tool_evidence_and_checkpoint(
@@ -435,7 +463,7 @@ def run_agentic_turn(
 
         from tars.agentic.objective.objective_batch import prepare_objective_phase
 
-        request_batch = batch
+        request_batch = model_batch
         try:
             planning = prepare_objective_phase(batch, cwd, on_progress, state, turn_ref)
         except _remote_tool_bridge.TurnSuperseded:
@@ -535,7 +563,8 @@ def run_agentic_turn(
 
         input_items = next_tool_input(
             state, request_batch,
-            [*planning[1], *tool_results] if planning is not None else tool_results,
+            [*rejected_results, *planning[1], *tool_results] if planning is not None
+            else [*rejected_results, *tool_results],
             user_text=user_text,
             model=model, instructions=instructions, chain_mode=chain_mode,
         )

@@ -97,10 +97,11 @@ def connection_kwargs(configured_model: str, supplied: dict[str, Any] | None = N
         key = values.get("api_key") or os.environ.get("AZURE_OPENAI_API_KEY")
         endpoint = values.get("api_base") or os.environ.get("AZURE_OPENAI_ENDPOINT")
         version = values.get("api_version") or os.environ.get("AZURE_OPENAI_API_VERSION")
-        if not key or not endpoint or not version:
+        if not (key or _azure_ad_token()) or not endpoint or not version:
             raise ModelConfigurationError(
-                f"{configured_model} requires AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT "
-                "and AZURE_OPENAI_API_VERSION"
+                f"{configured_model} requires AZURE_OPENAI_API_KEY (or a Microsoft Entra ID "
+                "token in AZURE_OPENAI_AD_TOKEN), AZURE_OPENAI_ENDPOINT and "
+                "AZURE_OPENAI_API_VERSION"
             )
         return {"api_key": key, "api_base": endpoint, "api_version": version}
     key = values.get("api_key") or os.environ.get("OPENAI_API_KEY")
@@ -110,6 +111,11 @@ def connection_kwargs(configured_model: str, supplied: dict[str, Any] | None = N
         "api_key": key,
         "api_base": values.get("api_base") or os.environ.get("OPENAI_BASE_URL"),
     }
+
+
+def _azure_ad_token() -> str | None:
+    """A Microsoft Entra ID access token for Azure OpenAI, used when no API key is set."""
+    return (os.environ.get("AZURE_OPENAI_AD_TOKEN") or "").strip() or None
 
 
 def connection_for(configured_model: str, client_connection: dict[str, Any] | None = None) -> dict:
@@ -267,8 +273,12 @@ def _client(
             event_hooks={"request": [lambda request: capture.record(request, model=model)]},
         )
     if azure:
+        credential = (
+            {"api_key": connection["api_key"]} if connection["api_key"]
+            else {"azure_ad_token": _azure_ad_token()}
+        )
         client = openai.AzureOpenAI(
-            api_key=connection["api_key"], azure_endpoint=connection["api_base"],
+            **credential, azure_endpoint=connection["api_base"],
             api_version=connection["api_version"],
             timeout=timeout,
             max_retries=0,
