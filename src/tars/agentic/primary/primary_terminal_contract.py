@@ -248,9 +248,11 @@ def _terminal_update_args(tree, constraints, work, expected_revision, turn_uid, 
 def commit_terminal_contract(decision, state):
     if decision is None:
         return
+    from tars.agentic.primary.primary_auto_completion import fill_delivered_completion
     from tars.agentic.pull_requests.pr_review_profile import require_review_snapshot_for_completion
     from tars.agentic.terminal.terminal_read_repair import require_supported_repair
 
+    fill_delivered_completion(decision, state)
     validate_terminal_proposal(decision, state)
     require_supported_repair(state, decision)
     require_review_snapshot_for_completion(state, decision)
