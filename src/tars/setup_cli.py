@@ -7,7 +7,8 @@ import typer
 
 app = typer.Typer(
     name="tars-setup",
-    help="Create or update the .env file used by TARS backends, tars-doctor and the launch scripts. The desktop app keeps its own server address and key in Settings.",
+    help="Create or update the .env file used by TARS backends, tars-doctor and the launch scripts. "
+    "The desktop app keeps its own server address and key in Settings.",
     no_args_is_help=False,
 )
 
