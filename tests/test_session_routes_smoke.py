@@ -16,7 +16,7 @@ from tars.server.session_store import load_session, save_session
 def test_fork_is_independent_and_does_not_reuse_provider_chain(tmp_path: Path) -> None:
     workspace = tmp_path / "repo"
     workspace.mkdir()
-    context = ServerContext(working_dir=str(tmp_path), tracer=None)
+    context = ServerContext(working_dir=str(tmp_path))
     source_id, source, _ = get_or_create_state(
         context, sid=None, workspace_dir=str(workspace),
     )

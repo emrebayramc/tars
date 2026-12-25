@@ -11,6 +11,7 @@ from tars.agentic.objective.objective_runtime import (
     REVIEW_OBSERVATION_TOOLS,
     observation_tools_for_state,
 )
+from tars.agentic.tools.session_messages import SESSION_MESSAGE_TOOLS
 from tars.agentic.tools.tool_definitions import TOOL_DEFINITIONS_RESPONSES
 from tars.remote_execution_capabilities import remote_checkout_available, remote_tools_for_state, required_remote_tool
 from tars.runtime_context import turn_scratch
@@ -40,7 +41,7 @@ _EDITING_TOOLS = frozenset({"Write", "Delete", "MultiFileBulkStrReplace", "PrRev
 _PLANNING_TOOLS = frozenset({"VerifyObjectiveEvidence"})
 _OPTIONAL_SCHEMA_TOOLS = (
     _WEB_TOOLS | _PROJECT_TOOLS | _BROWSER_TOOLS | _MEDIA_TOOLS | _MCP_TOOLS
-    | _EDITING_TOOLS | _PLANNING_TOOLS
+    | _EDITING_TOOLS | _PLANNING_TOOLS | SESSION_MESSAGE_TOOLS
 )
 _REVIEW_SCHEMA_TOOLS = REVIEW_OBSERVATION_TOOLS
 _TOOL_PACK_CATALOG = {
@@ -63,6 +64,7 @@ _TOOL_PACK_CATALOG = {
         "External MCP servers: list, configure, and call workspace-provided "
         "MCP tools such as Figma or ClickHouse."
     ),
+    "sessions": "Find the user's other TARS sessions in any project and message them.",
 }
 
 
@@ -232,6 +234,8 @@ def _tool_schema_pack_for_name(name: str) -> str | None:
         return "media"
     if name in _MCP_TOOLS:
         return "mcp"
+    if name in SESSION_MESSAGE_TOOLS:
+        return "sessions"
     return None
 
 

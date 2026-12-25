@@ -31,7 +31,7 @@ def start_task(tmp_path, monkeypatch, owner_session_id=None):
 
 
 def test_api_cancel_stops_owned_background_worker(tmp_path, monkeypatch):
-    ctx = ServerContext(working_dir=str(tmp_path), tracer=None)
+    ctx = ServerContext(working_dir=str(tmp_path))
     session_id, state, _ = get_or_create_state(ctx, sid=None)
     task = start_task(tmp_path, monkeypatch, owner_session_id=session_id)
     state.update(

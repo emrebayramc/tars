@@ -14,6 +14,7 @@ from tars.agentic.pull_requests.pr_usage_checkpoint import (
     bind_pending_pr_usage_call,
     confirm_pr_usage_snapshot,
 )
+from tars.agentic.tools.session_messages import SESSION_MESSAGE_TOOLS, execute_session_message_tool
 from tars.agentic.tools.tool_misc import (
     _exec_ask_user,
     _exec_fetch_url,
@@ -314,6 +315,8 @@ def execute_tool(
         return execute_local_browser_tool(name, args, cwd, state, call_id or "")
     if name == "AskQuestion":
         return _exec_ask_user(args["questions"], state or {})
+    if name in SESSION_MESSAGE_TOOLS:
+        return execute_session_message_tool(name, args, state, call_id)
     if name == "GetUsageStats":
         return _exec_get_session_usage_stats(state or {})
     raise RuntimeError(f"Unknown tool: {name}")

@@ -16,6 +16,7 @@ from tars.agentic.tools.remote_tool_bridge import (
     _remote_tool_results_deadline_s,
     remote_tool_timeout_results,
 )
+from tars.agentic.tools.session_messages import SESSION_MESSAGE_TOOLS
 from tars.agentic.tools.tool_batch_read_revision import (
     capture_mutation_paths,
 )
@@ -185,6 +186,11 @@ def _execute_tool_batch_impl(
                 fn_name, fn_args, cwd, state, call_id=tc_id, turn_ref=turn_ref,
             )
             objectives.append({"role": "tool", "tool_call_id": tc_id, "content": result})
+        elif fn_name in SESSION_MESSAGE_TOOLS:
+            # These read other sessions' files; a bad one must fail the call, not this turn.
+            objectives.append(_tool_runtime._execute_single_tool(
+                tc_id, fn_name, fn_args, cwd, state, turn_ref=turn_ref,
+            ))
         else:
             executable.append((tc_id, fn_name, fn_args))
 

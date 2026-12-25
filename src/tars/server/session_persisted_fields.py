@@ -101,6 +101,7 @@ SESSION_PERSISTED_FIELDS = frozenset({
     "_background_delivery_scope",
     "_accepted_background_receipts",
     "_background_exploration_evidence",
+    "_session_inbox",
     # Keep the executor outbox and in-flight marker for restart recovery.
     "_tool_calls_pending",
     "_remote_tool_leases",

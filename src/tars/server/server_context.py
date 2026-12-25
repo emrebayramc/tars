@@ -4,7 +4,6 @@ import asyncio
 import re
 import secrets
 import threading
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -25,7 +24,7 @@ from tars.server.session_store import (
     bind_session_persistence,
     schedule_session_checkpoint,
     session_matches_request,
-    session_save_lock,
+    session_write_lock,
 )
 from tars.server.session_store import (
     load_session as _load_session,
@@ -53,7 +52,6 @@ def _completed_startup_reconcile_event() -> threading.Event:
 @dataclass
 class ServerContext:
     working_dir: str
-    tracer: Any
     sessions: dict[str, dict[str, Any]] = field(default_factory=dict)
     locks: dict[str, asyncio.Lock] = field(default_factory=dict)
     session_update_events: dict[str, asyncio.Event] = field(default_factory=dict)
@@ -107,7 +105,6 @@ def signal_session_update(ctx: ServerContext, sid: str) -> None:
 
 def attach_session_checkpoint(
     ctx: ServerContext, sid: str, state: dict[str, Any],
-    *, execution_revoked: Callable[[], bool] | None = None,
 ) -> None:
     from tars.llm_request_capture import bind_request_capture
 
@@ -121,12 +118,9 @@ def attach_session_checkpoint(
     def session_live() -> bool:
         return not state.get("_session_deleted") and ctx.sessions.get(sid) is state
 
-    def turn_live() -> bool:
-        return session_live() and (execution_revoked is None or not execution_revoked())
-
     bind_policy(
         state, ctx.execution_policy, runtime=ctx._execution_policy_runtime,
-        live=turn_live,
+        live=session_live,
     )
 
     def objective_provider():
@@ -141,7 +135,7 @@ def attach_session_checkpoint(
     def remote_tool_dispatch_allowed() -> bool:
         """Refuse client dispatches once this state is no longer a live session."""
         return (
-            turn_live()
+            session_live()
             and not state.get("_objective_recovery_pending")
             and not ctx.objective_storage_error
             and _session_path(working_dir=ctx.working_dir, session_id=sid).exists()
@@ -200,6 +194,9 @@ def attach_session_checkpoint(
     state["_session_summary_allowed"] = session_summary_allowed
     state["_session_journal"] = journal
     state["_remote_tool_dispatch_allowed"] = remote_tool_dispatch_allowed
+    from tars.server.session_messaging import attach_session_messaging
+
+    attach_session_messaging(ctx, sid, state)
 
 
 def get_session_event(ctx: ServerContext, sid: str) -> asyncio.Event:
@@ -276,17 +273,12 @@ def reuse_existing_state(
             existing, user_id=user_id, workspace_dir=workspace_dir,
         ))
     ):
-        save_lock = session_save_lock(sid)
-        if save_lock.acquire(blocking=False):
-            try:
-                if ctx.sessions.get(sid) is existing and not existing.get("_session_deleted"):
+        with session_write_lock(sid, blocking=False) as locked:
+            if ctx.sessions.get(sid) is existing and not existing.get("_session_deleted"):
+                if locked:
                     heal_session_state(ctx, sid, existing)
-                    return existing
-            finally:
-                save_lock.release()
-        elif ctx.sessions.get(sid) is existing and not existing.get("_session_deleted"):
-            return existing
-    with session_save_lock(sid):
+                return existing
+    with session_write_lock(sid):
         state = ctx.sessions.get(sid)
         if state is None and sid_is_well_formed:
             path = _session_path(working_dir=ctx.working_dir, session_id=sid)
@@ -341,20 +333,15 @@ def get_or_create_state(
         ):
             # Async routes also call this synchronously. A live lookup must not
             # wait behind durable objective I/O, install a map entry or rebind
-            # authority. Opportunistic healing still uses the lifecycle mutex.
-            save_lock = session_save_lock(sid)
-            if save_lock.acquire(blocking=False):
-                try:
-                    if ctx.sessions.get(sid) is existing and not existing.get("_session_deleted"):
+            # authority. Heal only when no save or lifecycle change is under way.
+            with session_write_lock(sid, blocking=False) as locked:
+                if ctx.sessions.get(sid) is existing and not existing.get("_session_deleted"):
+                    if locked:
                         heal_session_state(ctx, sid, existing)
-                        return sid, existing, False
-                finally:
-                    save_lock.release()
-            elif ctx.sessions.get(sid) is existing and not existing.get("_session_deleted"):
-                return sid, existing, False
+                    return sid, existing, False
         # The same mutex orders hydration, import, delete and durable commits.
         # Startup waits happen above it; model inference never happens here.
-        with session_save_lock(sid):
+        with session_write_lock(sid):
             state = ctx.sessions.get(sid)
             if state is None and sid_is_well_formed:
                 path = _session_path(working_dir=ctx.working_dir, session_id=sid)
@@ -382,7 +369,7 @@ def get_or_create_state(
 
     # Honor unseen well-formed client ids atomically above; otherwise mint one.
     new_id = secrets.token_urlsafe(18)
-    with session_save_lock(new_id):
+    with session_write_lock(new_id):
         return _create_state(ctx, new_id, user_id, workspace_dir)
 
 

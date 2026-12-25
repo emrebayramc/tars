@@ -86,6 +86,7 @@ _EXPORT_PAYLOAD_STATE_KEYS = frozenset(
         "_background_delivery_scope",
         "_accepted_background_receipts",
         "_background_exploration_evidence",
+        "_session_inbox",
     }
 )
 
@@ -407,6 +408,7 @@ def session_export_payload(
         "background_exploration_evidence": (
             state_snapshot.get("_background_exploration_evidence") or {}
         ),
+        "session_inbox": state_snapshot.get("_session_inbox") or [],
         "remote_tool_execution_by_turn": remote_tool_execution_by_turn,
         "restart_resume_recovery": state_snapshot.get("_restart_resume_recovery") or {},
         "turn_chain_telemetry": state_snapshot.get("_turn_chain_telemetry") or {},

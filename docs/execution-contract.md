@@ -33,10 +33,9 @@ fixed time or iteration cutoff and no generated terminal answer or next
 action: elapsed time and call count do not prove convergence or completion.
 Older saved `checkpoint` outcomes and continuation receipts stay readable.
 
-A turn has no overall deadline unless the operator sets a positive
-`TARS_TURN_TIMEOUT` (seconds; zero or unset means no limit). Individual
-model and tool deadlines, cancellation, execution policy and subagent limits
-still apply. A tool's own timeout is not reported as the turn deadline.
+A turn has no overall deadline. Individual model and tool deadlines,
+cancellation, execution policy and subagent limits still apply. A tool's own
+timeout is not reported as the turn deadline.
 
 The primary model chooses useful work from observed results, revises
 unsuccessful approaches and establishes the requested outcome. TARS does not

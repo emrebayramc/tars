@@ -21,11 +21,9 @@ _SETTINGS_KEYS: list[str] = [
     "TARS_ORCHESTRATOR_MODEL",
     "TARS_CODING_MODEL",
     "TARS_MEMORY_MODEL",
-    "TARS_TURN_TIMEOUT",
 ]
 _SECRET_KEYS = {"AZURE_OPENAI_API_KEY"}
 _URL_KEYS = {"AZURE_OPENAI_ENDPOINT"}
-_INT_KEYS = {"TARS_TURN_TIMEOUT"}
 _settings_save_lock = threading.Lock()
 _log = logging.getLogger("tars.server")
 
@@ -82,9 +80,7 @@ def _write_env_file(working_dir: str, updates: dict[str, str]) -> None:
 
 
 def _setting_value(key: str, raw: object) -> str:
-    """One `.env` line value: a single line of text, typed per key."""
-    if key in _INT_KEYS and isinstance(raw, int) and not isinstance(raw, bool):
-        raw = str(raw)
+    """One `.env` line value: a single line of text, with URL keys checked."""
     if not isinstance(raw, str):
         raise ValueError(f"{key} must be a string")
     value = raw.strip()
@@ -92,8 +88,6 @@ def _setting_value(key: str, raw: object) -> str:
         raise ValueError(f"{key} must not contain control characters")
     if not value:
         return value
-    if key in _INT_KEYS and not (value.isascii() and value.isdigit()):
-        raise ValueError(f"{key} must be a whole number of seconds")
     if key in _URL_KEYS:
         parsed = urlsplit(value)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:

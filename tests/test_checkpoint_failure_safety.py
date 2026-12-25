@@ -19,7 +19,7 @@ from tars.server.session_store import (
 def test_failed_pending_deletion_does_not_block_unrelated_startup_recovery(
     tmp_path, monkeypatch,
 ):
-    ctx = ServerContext(working_dir=str(tmp_path), tracer=None)
+    ctx = ServerContext(working_dir=str(tmp_path))
     failed_path = session_path(working_dir=str(tmp_path), session_id="a-pending")
     failed_path.parent.mkdir(parents=True)
     tombstone = failed_path.with_name(f"{failed_path.name}.deleting.crash")

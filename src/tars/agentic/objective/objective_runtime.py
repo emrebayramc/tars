@@ -31,6 +31,7 @@ OBSERVATION_TOOLS = REVIEW_OBSERVATION_TOOLS | frozenset({
     "AskQuestion", "GetUsageStats", "MCPListTools", "RequestToolPack",
     "SemanticSearch", "WebFetch", "WebSearch", "browser_console", "browser_network",
     "browser_screenshot", "browser_snapshot", "browser_connect", "browser_tabs", "browser_select_tab",
+    "ListSessions",
 })
 
 

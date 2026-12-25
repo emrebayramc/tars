@@ -67,15 +67,6 @@ def _now_utc() -> str:
     return dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _turn_timeout_seconds() -> int | None:
-    raw = (os.environ.get("TARS_TURN_TIMEOUT") or "").strip()
-    if not raw or raw == "0":
-        return None
-    if raw.isdigit() and int(raw) > 0:
-        return int(raw)
-    raise ValueError("TARS_TURN_TIMEOUT must be positive seconds or 0 to disable")
-
-
 def _validated_session_id(value: Any) -> str | None:
     if not isinstance(value, str):
         return None

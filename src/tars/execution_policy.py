@@ -304,6 +304,7 @@ _READ_TOOLS = {
     "GetUsageStats",
     "ListObjectiveWork",
     "ListInvocationEvidence",
+    "ListSessions",
     "AskQuestion",
 }
 

@@ -230,6 +230,10 @@ def _progress_label(fn_name: str, fn_args: dict[str, Any], cwd: str | None = Non
         return "Asking user…"
     if fn_name == "GetUsageStats":
         return "Reading session usage stats…"
+    if fn_name == "ListSessions":
+        return "Listing other sessions…"
+    if fn_name == "SendSessionMessage":
+        return f"Messaging session {fn_args.get('session_id', '')}"
     if fn_name == "GenerateVideo":
         return "Generating video…"
     if fn_name in {"GenerateNarration", "GenerateSpeech"}:
@@ -265,6 +269,7 @@ _TOOL_RESULT_LIMITS = {
     "AskQuestion": 500,
     "FileOutline": 24000,
     "GetUsageStats": 4000,
+    "ListSessions": 20000,
 }
 
 

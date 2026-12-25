@@ -303,7 +303,7 @@ async def _run_resume_worker_with_lock(
     state: dict[str, Any],
     mode: str,
 ) -> None:
-    """Run recovery under the same async turn ownership used by `/api/turn`."""
+    """Run recovery under the same async turn ownership used by chat turns."""
     async with ctx.locks[sid]:
         await asyncio.to_thread(_resume_thread_body, ctx, sid, state, mode)
     resume_suspended_remote_turn(ctx, sid, state, signal_loop=asyncio.get_running_loop())

@@ -167,7 +167,7 @@ def lifecycle_context(state, storage, tmp_path):
     state.update(user_id="local", working_dir=str(tmp_path))
     save_session(working_dir=str(tmp_path), session_id="session", state=state)
     ctx = ServerContext(
-        working_dir=str(tmp_path), tracer=None, objective_storage=storage,
+        working_dir=str(tmp_path), objective_storage=storage,
     )
     ctx.sessions["session"] = state
     attach_session_checkpoint(ctx, "session", state)

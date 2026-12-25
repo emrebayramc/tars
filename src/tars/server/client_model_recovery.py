@@ -15,7 +15,7 @@ from tars.server.restart_resume_policy import (
 from tars.server.session_store import (
     save_session,
     session_persistence_authority,
-    session_save_lock,
+    session_write_lock,
 )
 
 _WAITING = "waiting_for_model_credentials"
@@ -101,7 +101,7 @@ def resume_with_client_model_connection(
     ctx: Any, sid: str, state: dict[str, Any], connection: dict[str, str],
     *, signal_loop: Any = None,
 ) -> bool:
-    with session_save_lock(sid):
+    with session_write_lock(sid):
         if not client_model_resume_suspended(state) or not can_resume_model_call(state):
             return False
         model_provider.connection_kwargs(session_model_for_state(state), connection)
