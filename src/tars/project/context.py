@@ -204,6 +204,9 @@ class ProjectContext:
             lines.append("Key files:")
             for f in self.key_files[:20]:
                 lines.append(f"  - {f}")
+        elif self.directory_tree:
+            # No annotated map yet (it builds in the background on a first turn).
+            lines.append(f"\nDirectory tree:\n{self.directory_tree[:4000]}")
 
         text = "\n".join(lines)
         return compact_prompt_block(

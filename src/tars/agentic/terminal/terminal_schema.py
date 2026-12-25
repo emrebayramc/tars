@@ -114,7 +114,10 @@ TERMINAL_RESPONSE_JSON_SCHEMA: dict[str, Any] = {
                 "committed revision, or null when unchanged/no primary work is selected. "
                 "Read-only reviews may complete work here. A delivered assessment requires "
                 "completion of the unfinished focused root by exact node_id, not just its active "
-                "child. Complete children before parents; never cite skill/planning calls."
+                "child. Complete children before parents; never cite skill/planning calls. "
+                "When status is completed, nothing is left or offered, and a check run after your "
+                "last edit passed, leave this null: TARS records completion from this turn's "
+                "edits and that check."
             ),
         },
         "review_scope_action": {
@@ -129,7 +132,8 @@ TERMINAL_RESPONSE_JSON_SCHEMA: dict[str, Any] = {
             **delivery_assessment_schema(),
             "description": (
                 "Cumulative assessment of the usable root deliverable (holds, working_context, "
-                "counts linked to source_call_ids), or null for unrelated chat."
+                "counts linked to source_call_ids), or null for unrelated chat, or null for a "
+                "verified completed change (see work_selection)."
             ),
         },
     },

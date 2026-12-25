@@ -1,0 +1,134 @@
+"""Record a delivered, verified goal on the model's behalf.
+
+A finished change whose last check passed needs no hand-written completion
+record: TARS cites the turn's own successful edits and that check. Anything
+less certain (no edit, no passing check after the last edit, other open steps,
+a follow-up, a blocker) is left for the model to record in full.
+"""
+from __future__ import annotations
+
+import logging
+
+from tars.runtime_context import turn_scratch
+
+_log = logging.getLogger("tars.agentic")
+
+
+_TERMINAL = {"completed", "cancelled", "superseded"}
+_EDIT_TOOLS = {"Write", "MultiFileBulkStrReplace", "Delete"}
+_MAX_REFS = 16
+
+
+def _verified_change_refs(state) -> list[str]:
+    from tars.agentic.evidence.tool_evidence_ref import tool_evidence_ref
+    from tars.agentic.objective.objective_evidence_tool import _successful_shell_status
+
+    turn_id = state.get("_current_turn_id")
+    entries = [
+        entry for entry in state.get("_turn_function_chain") or []
+        if isinstance(entry, dict) and entry.get("turn_id") == turn_id
+        and isinstance(entry.get("call_id"), str)
+        and not entry.get("is_error") and not entry.get("execution_status")
+    ]
+    edits = [i for i, entry in enumerate(entries)
+             if entry.get("name") in _EDIT_TOOLS and entry.get("mutation_paths")]
+    if not edits:
+        return []
+    checks = [i for i, entry in enumerate(entries)
+              if i > edits[-1] and entry.get("name") == "Shell"
+              and _successful_shell_status(state, entry)]
+    if not checks:
+        return []
+    picked = [entries[i]["call_id"] for i in edits][-(_MAX_REFS - 1):] + [entries[checks[-1]]["call_id"]]
+    return [tool_evidence_ref(call_id) for call_id in picked]
+
+
+def _short(text: str, limit: int = 200) -> str:
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def fill_delivered_completion(decision, state) -> bool:
+    """Fill work_selection and delivery_assessment for a verified delivery.
+
+    Returns True when it filled them. The filled record then goes through the
+    same validation and journal as a model-written one.
+    """
+    if (decision is None or decision.status != "completed" or decision.execution_scope != "goal"
+            or decision.next_action_kind != "none" or decision.follow_up_requested
+            or decision.work_selection is not None or decision.constraint_selection is not None
+            or decision.review_scope_action != "none" or decision.blocker_call_id
+            or decision.no_next_action_reason.strip()):
+        _log.debug("auto_completion skipped: not a final goal completion")
+        return False
+    if decision.delivery_assessment is not None and decision.delivery_assessment.status != "delivered":
+        _log.debug("auto_completion skipped: assessment not delivered")
+        return False
+    if turn_scratch(state).get("_terminal_proposal_repair"):
+        _log.debug("auto_completion skipped: proposal under repair")
+        return False
+    from tars.agentic.objective.objective_runtime import ObjectiveRuntimeError
+    from tars.agentic.objective.objective_semantics import unfinished_descendants
+    from tars.agentic.objective.objective_storage import storage_for_state
+    from tars.agentic.primary.primary_terminal_work import (
+        CriterionObservation,
+        TerminalWorkSelection,
+        WorkCompletion,
+    )
+    from tars.agentic.primary.primary_turn_scope import primary_scope_for_state
+    from tars.agentic.pull_requests.delivery_records import DeliveryAssessment
+
+    scope = primary_scope_for_state(state)
+    storage = storage_for_state(state)
+    if not scope or scope.get("retained_settled_root") or storage is None:
+        _log.debug("auto_completion skipped: no primary scope")
+        return False
+    try:
+        tree = storage.runtime(state.get("session_id") or state.get("id")).resume()
+    except ObjectiveRuntimeError:
+        _log.debug("auto_completion skipped: objective state unavailable")
+        return False
+    root = tree.nodes.get(tree.focused_root_id)
+    if root is None or root.status in _TERMINAL or scope.get("root_id") != root.id:
+        _log.debug("auto_completion skipped: root not open")
+        return False
+    if not root.criteria:
+        _log.debug("auto_completion skipped: root has no criteria")
+        return False
+    active = tree.nodes.get(tree.active_node_id) if tree.active_node_id else None
+    open_steps = [node for _, node in unfinished_descendants(tree)]
+    if any(active is None or node.id != active.id for node in open_steps):
+        _log.debug("auto_completion skipped: other open steps")
+        return False
+    if active is not None and (active.id == root.id or active.parent_id != root.id
+                               or not active.criteria):
+        _log.debug("auto_completion skipped: active step shape")
+        return False
+    refs = _verified_change_refs(state)
+    if not refs:
+        _log.debug("auto_completion skipped: no verified change")
+        return False
+
+    def observations(node):
+        return [
+            CriterionObservation(criterion_id=c.id, evidence_kind="answer", source_call_ids=[])
+            if c.evidence_kind == "answer" else
+            CriterionObservation(criterion_id=c.id, evidence_kind="observation", source_call_ids=refs)
+            for c in node.criteria
+        ]
+
+    reason = "Changed as requested; the check run after the last edit passed."
+    completions = []
+    if active is not None:
+        completions.append(WorkCompletion(node_id=active.id, reason=reason, observations=observations(active)))
+    completions.append(WorkCompletion(node_id=root.id, reason=reason, observations=observations(root)))
+    decision.work_selection = TerminalWorkSelection(
+        expected_revision=tree.revision, completions=completions, next_work=None,
+    )
+    if decision.delivery_assessment is None:
+        decision.delivery_assessment = DeliveryAssessment(
+            deliverable=_short(root.outcome), status="delivered", remaining="",
+            current_decision="Delivered; the check run after the last edit passed.",
+            next_action_impact=None,
+        )
+    return True

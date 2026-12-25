@@ -52,11 +52,7 @@ def _issue(error):
     return result
 
 
-def invalid_tool_argument_results(batch, tools, state=None):
-    """Return source-bound nonexecution receipts; never alter arguments or invoke a retry."""
-    from tars.agentic.tools.tool_execution_status import mark_server_nonexecuted
-    from tars.execution_approval import nonexecuted_result
-
+def _invalid_calls(batch, tools):
     schemas = {tool["name"]: tool["parameters"] for tool in tools
                if tool.get("type") == "function"}
     invalid = {}
@@ -74,10 +70,15 @@ def invalid_tool_argument_results(batch, tools, state=None):
                 "schema_sha256": sha256(schema_json.encode()).hexdigest(),
                 "issues": issues[:8], "omitted_issues": max(0, len(issues) - 8),
             }
-    if not invalid:
-        return None
+    return invalid
+
+
+def _nonexecution_results(calls, invalid, state, instruction):
+    from tars.agentic.tools.tool_execution_status import mark_server_nonexecuted
+    from tars.execution_approval import nonexecuted_result
+
     results = []
-    for call_id, name, args in batch:
+    for call_id, name, args in calls:
         error = invalid.get(call_id) or {
             "code": "batch_not_executed", "invalid_call_ids": list(invalid),
         }
@@ -86,12 +87,56 @@ def invalid_tool_argument_results(batch, tools, state=None):
             "arguments_sha256": sha256(json.dumps(
                 args, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
             ).encode()).hexdigest(),
-            "instruction": "Correct the indicated arguments using the advertised schema. No batch tool executed.",
+            "instruction": instruction,
         }, ensure_ascii=False)
         result = nonexecuted_result(state, call_id, name, args, content)
         result["argument_validation_failed"] = True
         results.append(mark_server_nonexecuted(state, result))
     return results
+
+
+def invalid_tool_argument_results(batch, tools, state=None):
+    """Return source-bound nonexecution receipts; never alter arguments or invoke a retry."""
+    invalid = _invalid_calls(batch, tools)
+    if not invalid:
+        return None
+    return _nonexecution_results(
+        batch, invalid, state,
+        "Correct the indicated arguments using the advertised schema. No batch tool executed.",
+    )
+
+
+# Tools that only read the workspace: running them cannot depend on, or
+# interfere with, a sibling call that was rejected for its arguments.
+_READ_ONLY_TOOLS = frozenset({"Read", "Grep", "Glob", "FileOutline", "ReadSkill"})
+
+
+def split_invalid_read_batch(state, batch, tools, cwd):
+    """Reject only the malformed calls of a batch whose other calls just read files.
+
+    Returns ``(rejected_calls, rejected_results, runnable_calls)``, or ``None``
+    when the whole batch must be rejected (or nothing is malformed). Batches with
+    any call that writes, runs a command or needs approval keep the all-or-nothing
+    rule, so a rejected call can never leave a dependent action half done.
+    """
+    invalid = _invalid_calls(batch, tools)
+    runnable = [call for call in batch if call[0] not in invalid]
+    if not invalid or not runnable or any(name not in _READ_ONLY_TOOLS for _, name, _ in runnable):
+        return None
+    from tars.execution_policy import admission, policy_for_state
+
+    if policy_for_state(state).configured and any(
+        admission(state, call_id, name, args, cwd)[0] != "allow"
+        for call_id, name, args in runnable
+    ):
+        return None
+    rejected = [call for call in batch if call[0] in invalid]
+    results = _nonexecution_results(
+        rejected, invalid, state,
+        "Correct the indicated arguments using the advertised schema. The batch's other "
+        "calls ran; repeat only this one.",
+    )
+    return rejected, results, runnable
 
 
 def prepare_model_tool_batch(state, batch, tools):

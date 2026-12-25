@@ -124,7 +124,7 @@ def primary_objective_projection(tree, turn_id):
     if primary_scope_receipt(tree, turn_id) is None:
         return None
     from tars.agentic.objective.objective_compatibility import committed_blockers
-    from tars.agentic.objective.objective_projection import _node, _slice
+    from tars.agentic.objective.objective_projection import _dedupe_text, _node, _slice
     from tars.agentic.objective.objective_semantics import unfinished_descendants
 
     current = current_node_ids(tree, turn_id)
@@ -175,12 +175,14 @@ def primary_objective_projection(tree, turn_id):
         "UpdateObjectiveTree or terminal work_selection using observed evidence, "
         "or the terminal answer itself for criteria typed evidence_kind=answer, not activity "
         "counts or skill loads. In completion evidence, copy the exact short evidence_ref "
-        "from the tool result in place of its call ID. A settled milestone is not executable. "
+        "from the tool result in place of its call ID. When the whole request is done and a "
+        "check run after your last edit passed, finish with status completed and leave "
+        "work_selection and delivery_assessment null; TARS records it. A settled milestone is not executable. "
         "Do not invent a successor to finish it or rerun it on continuation. "
         "Select concrete remaining work before further execution when it is authorized. "
         "Finish authorized required work; optional unfinished work is not a delivery prerequisite. "
         "ListObjectiveWork retrieves omitted "
         "work. Do not ask the user to repair bookkeeping.\n"
-        + json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
+        + json.dumps(_dedupe_text(payload), ensure_ascii=False).replace("<", "\\u003c")
         + "\n</objective_tree>"
     )
