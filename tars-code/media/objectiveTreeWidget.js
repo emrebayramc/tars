@@ -23,7 +23,10 @@
     '#objectiveTreeWidget ul{list-style:none;margin:0;padding:0 0 0 12px;border-left:1px solid var(--vscode-widget-border,rgba(128,128,128,.28))}' +
     '#objectiveTreeWidget .ot-body>ul{padding-left:0;border-left:0}' +
     '#objectiveTreeWidget .ot-node{min-width:0}' +
-    '#objectiveTreeWidget .ot-node>details>summary{cursor:pointer;list-style-position:inside;border-radius:3px}' +
+    '#objectiveTreeWidget .ot-node>details>summary{display:flex;align-items:flex-start;cursor:pointer;border-radius:3px}' +
+    '#objectiveTreeWidget .ot-node>details>summary::before{content:"\\25B8";flex:none;padding:4px 0}' +
+    '#objectiveTreeWidget .ot-node>details[open]>summary::before{content:"\\25BE"}' +
+    '#objectiveTreeWidget .ot-node>details>summary>.ot-row{flex:1}' +
     '#objectiveTreeWidget .ot-row{display:flex;gap:6px;align-items:flex-start;padding:4px 3px;border-radius:3px;min-width:0}' +
     '#objectiveTreeWidget .ot-current{background:var(--vscode-list-activeSelectionBackground,rgba(55,148,255,.18));color:var(--vscode-list-activeSelectionForeground,var(--vscode-foreground))}' +
     '#objectiveTreeWidget .ot-label{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.4}' +
@@ -108,7 +111,8 @@
     if (nodes.length) {
       var count = document.createElement('span');
       count.className = 'ot-count';
-      count.textContent = String(Math.max(0, nodes.length - 1)) + ' steps';
+      var steps = Math.max(0, nodes.length - 1);
+      count.textContent = steps + (steps === 1 ? ' step' : ' steps');
       heading.appendChild(count);
     }
     container.appendChild(heading);

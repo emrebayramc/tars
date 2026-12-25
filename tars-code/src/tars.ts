@@ -157,6 +157,7 @@ const handleRemoteToolExecute = createHandleRemoteToolExecute({
 });
 
 const watchStreamController = createWatchStreamController({
+  setLastKnownSessions,
   surfaceState,
   isSurfaceDisposed,
   allOpenWebviews,

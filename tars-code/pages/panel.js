@@ -333,7 +333,7 @@
     const back = make('button', { className: 'icon', title: 'All files', ariaLabel: 'All files' }, icon('M9.500 3.500 5 8l4.500 4.500'));
     back.addEventListener('click', () => {
       closeFile();
-      [...$('fileList').querySelectorAll('.file')].find(item => item.title === path)?.focus();
+      [...$('fileList').querySelectorAll('.file')].find(item => item.title === name)?.focus();
     });
     const edit = make('button', { className: 'small', textContent: 'Open in my editor' });
     edit.addEventListener('click', () => { call('edit', path, line).catch(showProblem); });

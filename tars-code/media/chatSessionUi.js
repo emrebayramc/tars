@@ -200,14 +200,17 @@ function showMsgMenu(e, msgEl, rawText, cls, selectedText) {
     menu.appendChild(copySelItem);
   }
 
-  var copyItem = document.createElement('div');
-  copyItem.className = 'ctx-menu-item';
-  copyItem.textContent = 'Copy Message';
-  copyItem.addEventListener('click', function() {
-    navigator.clipboard.writeText(rawText);
-    closeMsgMenu();
-  });
-  menu.appendChild(copyItem);
+  // A card with only a question has no message text.
+  if (rawText) {
+    var copyItem = document.createElement('div');
+    copyItem.className = 'ctx-menu-item';
+    copyItem.textContent = 'Copy Message';
+    copyItem.addEventListener('click', function() {
+      navigator.clipboard.writeText(rawText);
+      closeMsgMenu();
+    });
+    menu.appendChild(copyItem);
+  }
 
   if (cls.indexOf('assistant') !== -1) {
     var sep = document.createElement('div');
@@ -224,6 +227,7 @@ function showMsgMenu(e, msgEl, rawText, cls, selectedText) {
     menu.appendChild(newChatItem);
   }
 
+  if (!menu.childElementCount) return;
   document.body.appendChild(menu);
   var rect = e.target.getBoundingClientRect();
   var pointer = e.type === 'contextmenu';
@@ -249,7 +253,7 @@ document.addEventListener('contextmenu', function(e) {
     var sel = window.getSelection();
     var savedSel = sel ? sel.toString().trim() : '';
     e.preventDefault();
-    var rawText = msgEl.tarsMessageText || '';
+    var rawText = msgEl.tarsMessageText ?? msgEl.textContent;
     var cls = msgEl.className || '';
     showMsgMenu(e, msgEl, rawText, cls, savedSel);
   }

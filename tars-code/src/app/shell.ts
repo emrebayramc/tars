@@ -70,6 +70,7 @@ export class Shell {
 
   async open(): Promise<void> {
     if (this.window) {
+      if (this.window.isMinimized()) this.window.restore();
       this.window.show();
       return;
     }

@@ -56,6 +56,12 @@ export function createWebviewMessageController(
     }
   }
 
+  /** The latest title. The one a page sends can be older. */
+  function sessionTitle(sessionId: unknown, fromPage: unknown): string {
+    const known = opts.getLastKnownSessions().find(session => session.id === sessionId)?.title;
+    return String(known || fromPage || "").trim() || "Untitled";
+  }
+
   /** Creates a session and opens it in its own page, so other chats keep their queue and draft. */
   async function openNewSession(repositoryPath: string, model: string): Promise<OpenedSession | undefined> {
     const dashboardWebview = opts.getDashboardWebview();
@@ -362,7 +368,7 @@ export function createWebviewMessageController(
       const sessionId = String(typed.sessionId || "").trim();
       if (!sessionId) return;
       const scope = backendScopeId(opts.serverUrl());
-      const title = String(typed.title || "").trim() || "Untitled";
+      const title = sessionTitle(sessionId, typed.title);
       const choice = await host().ui.modal(
         "warn",
         `Delete session "${title}"?`,
@@ -375,7 +381,7 @@ export function createWebviewMessageController(
       }
       return;
     }
-    if (typed.type === "requestRenameSession") return opts.requestRenameSession(webview, typed.sessionId as string, typed.currentTitle as string | undefined);
+    if (typed.type === "requestRenameSession") return opts.requestRenameSession(webview, typed.sessionId as string, sessionTitle(typed.sessionId, typed.currentTitle));
     if (typed.type === "renameSession") return opts.renameSession(webview, typed.sessionId as string, typed.title as string);
     if (typed.type === "requestSkillImprovementReview") {
       // The Tasks tab asks for the chat it shows, which is open.

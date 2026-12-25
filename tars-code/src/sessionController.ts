@@ -384,7 +384,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
       body: JSON.stringify(data),
     });
     if (scope !== backendScopeId(opts.serverUrl())) return;
-    opts.updateCookie(res, webview);
+    // The cookie names the imported session, which this page does not show.
     if (!res.ok) throw new Error(`Could not import the session: ${sanitizeHttpError(res.status, await res.text()).slice(0, 200)}`);
     const { session_id: sessionId } = await res.json() as { session_id?: string };
     return scope === backendScopeId(opts.serverUrl()) ? sessionId : undefined;

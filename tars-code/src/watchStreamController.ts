@@ -5,7 +5,7 @@ import { shouldWatchHandleToolExecute, takeOverForWatchToolExecute } from './wat
 import { installStreamLivenessWatchdog } from './streamLiveness';
 import { dispatchRemoteToolExecute } from './streamToolExecution';
 import { refreshPersistedTranscript } from './watchTranscriptRefresh';
-import { buildLoadSessionMessage } from './sessionMessages';
+import { buildLoadSessionMessage, type SessionSummary } from './sessionMessages';
 import {
   type ActiveModelPayload,
   type ContextInspectorPayload,
@@ -40,6 +40,7 @@ export interface CreateWatchStreamControllerOptions {
   requestHeaders: (webview?: ChatSurface) => Record<string, string>;
   modelHeaders?: (origin: string, scope: string) => Promise<Record<string, string>>;
   nodeFetch: typeof globalThis.fetch;
+  setLastKnownSessions: (sessions: SessionSummary[]) => void;
   serverUrl: () => string;
   initPanel: (webview: ChatSurface, preserveStreaming?: boolean) => Promise<void>;
   formatError: (err: unknown) => string;
@@ -222,6 +223,7 @@ export function createWatchStreamController(opts: CreateWatchStreamControllerOpt
         formatError: opts.formatError, tarsDiagLine: opts.tarsDiagLine,
         applySnapshot: payload => {
           state.lastKnownHistoryLength = payload.history?.length ?? 0;
+          if (payload.sessions) opts.setLastKnownSessions(payload.sessions);
           markWatchTerminalsDeliveredFromHistory(state, sid, payload.history);
           setWatchResumeCursor(webview, payload.live_stream);
           state.watchResumeCursor.turnUid = payload.live_stream?.turn_uid
