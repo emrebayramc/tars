@@ -30,10 +30,12 @@ export function createSettingsPage({ shell, tars, host, mcp, version, openLogs }
   shell: Shell; tars: TarsApp; host: EditorHost; mcp: Mcp; version: string; openLogs(): void;
 }): () => void {
   let page: Page | undefined;
+  /** The folder whose servers the page was last sent. */
+  let listed: string | undefined;
   const html = fs.readFileSync(path.join(PAGES, "settings.html"), "utf8");
 
   async function sendServers(): Promise<void> {
-    const folder = shell.folder();
+    const folder = listed = shell.folder();
     void page?.postMessage({
       type: "mcpServers", servers: await mcp.list(folder), repository: folder && path.basename(folder), usable: !!resolveApiKey(),
     });
@@ -80,9 +82,13 @@ export function createSettingsPage({ shell, tars, host, mcp, version, openLogs }
     if (backend) void page?.postMessage({ type: "backendChanged" });
     backend = backendScope;
   });
-  // The repository may have changed while the page was in the background.
-  shell.events.on("shown", () => {
+  // The repository may have changed while the page was in the background, or when the chat below it loads.
+  const refreshServers = () => {
     if (page && shell.activePage === page) sendServers().catch(error => { void host.ui.error(describeError(error)); });
+  };
+  shell.events.on("shown", refreshServers);
+  shell.events.on("chat-post", (chat: Page, { type }: { type?: string }) => {
+    if (type === "loadSession" && chat === shell.recentChat && shell.folder() !== listed) refreshServers();
   });
 
   return () => {
