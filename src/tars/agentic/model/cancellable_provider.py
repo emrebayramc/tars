@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import multiprocessing
 import os
+import sys
 import time
 from collections.abc import Callable
 from contextvars import ContextVar
@@ -16,6 +18,8 @@ from tars import model_provider
 from tars.agentic.model.llm_retry import TurnModelCancelledError
 from tars.agentic.tools.remote_tool_bridge import _turn_was_invalidated
 from tars.llm_request_capture import request_capture
+
+_log = logging.getLogger("tars.agentic")
 
 provider_turn_context: ContextVar[tuple[dict[str, Any], object] | None] = ContextVar(
     "provider_turn_context", default=None,
@@ -44,7 +48,26 @@ def _provider_context():
 _CONTEXT = None
 
 
+def _discard_unwritable_output() -> None:
+    """Point stdout and stderr at the null device once they can't be written.
+
+    Starting a process flushes both. A server that outlives its terminal window keeps
+    output it can never write, so every flush, and with it every model call, would fail.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if stream is None or stream.closed:
+            continue
+        try:
+            stream.flush()
+        except OSError as exc:
+            null = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(null, stream.fileno())
+            os.close(null)
+            _log.warning("%s can't be written (%s); discarding its output from now on", stream.name, exc)
+
+
 def _start_provider_process(ctx, args):
+    _discard_unwritable_output()
     process = ctx.Process(target=_provider_worker, args=args)
     try:
         process.start()

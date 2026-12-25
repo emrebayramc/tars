@@ -185,13 +185,17 @@ def compatibility_snapshot(state: dict, *, current_only=False) -> dict:
                 "historical_work_count", sum(node["id"] not in shown for node in nodes),
             )
             nodes = [node for node in nodes if node["id"] in shown]
+        checklist = task_view(state, checklist=True)
+        if len(checklist) > 1:
+            # The goal is shown as the objective; as a task it repeats its first step.
+            checklist.pop(view["focused_root_id"], None)
         return {
             "main_objective": view["main_objective"],
             "current_objective": view["current_objective"],
             "objective_revision": view["revision"],
             "checklist_revision": view["checklist_revision"],
             "task_list_omitted": view["omitted"],
-            "task_list": list(task_view(state, checklist=True).values()),
+            "task_list": list(checklist.values()),
             "objective_tree": {
                 "revision": view["revision"],
                 "root_id": view["focused_root_id"],
