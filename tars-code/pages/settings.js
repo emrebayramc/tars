@@ -124,7 +124,7 @@
     connecting: 'Connecting…', 'sign-in': 'Sign in to use it', blocked: 'Not allowed to run. Connect to allow it', failed: 'Could not connect', unused: 'Connects when TARS first needs it',
   };
 
-  function serverRow({ name, id, target, state, signedIn, tools, problem, cancellable }) {
+  function serverRow({ name, id, target, state, signedIn, tools, problem, cancellable, signsIn }) {
     const status = tools === undefined ? STATES[state] : `Ready with ${tools} ${tools === 1 ? 'tool' : 'tools'}`;
     const row = make('div', { className: `server ${tools === undefined ? state : 'connected'}` }, make('div', {},
       make('b', { textContent: name }), make('small', { textContent: `${status} · ${target}`, title: problem || target })));
@@ -133,12 +133,12 @@
       button.addEventListener('click', () => {
         $('mcpProblem').hidden = true;
         api.postMessage({ type, name, id });
-        if (type === 'mcp.connect') wait(row, name);
+        if (type === 'mcp.connect') wait(row, name, signsIn);
       });
       row.append(button);
     };
     if (cancellable) {
-      wait(row, name);
+      wait(row, name, true);
       return row;
     }
     if (tools === undefined && state !== 'connecting') send('mcp.connect', state === 'sign-in' ? 'Sign in' : 'Connect');
@@ -146,8 +146,12 @@
     return row;
   }
 
-  function wait(row, name) {
+  function wait(row, name, signsIn) {
     for (const button of row.querySelectorAll('button')) button.remove();
+    if (!signsIn) {
+      row.querySelector('small').textContent = STATES.connecting;
+      return;
+    }
     row.querySelector('small').textContent = 'Connecting. If a sign-in page opens, finish there.';
     const cancel = make('button', { textContent: 'Cancel', ariaLabel: `Cancel ${name}` });
     cancel.addEventListener('click', () => api.postMessage({ type: 'mcp.cancel' }));
@@ -155,7 +159,7 @@
   }
 
   function showServers({ servers, repository, usable }) {
-    const list = servers.some(server => server.name === 'Slack') ? servers : [...servers, { name: 'Slack', target: 'Read public channels', state: 'none' }];
+    const list = servers.some(server => server.name === 'Slack') ? servers : [...servers, { name: 'Slack', target: 'Read public channels', state: 'none', signsIn: true }];
     $('mcpNote').textContent = [
       repository ? `${repository} sets its servers in .tars/mcp.json. You can also ask TARS to add one.` : 'Choose a repository to see its servers.',
       ...usable ? [] : ['TARS can use them only when it connects to its server with an access key.'],

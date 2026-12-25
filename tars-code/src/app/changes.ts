@@ -1,4 +1,6 @@
 import { execFile } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { promisify } from "node:util";
 
 import { enrichedEnv } from "../shellEnv";
@@ -26,10 +28,15 @@ export interface Changes {
 
 async function git(folder: string, ...args: string[]): Promise<string> {
   // Without optional locks this never gets in the way of Git commands TARS runs.
-  const { stdout } = await run("git", ["--no-optional-locks", "--literal-pathspecs", ...args], {
-    cwd: folder, env: enrichedEnv(), maxBuffer: MAX_DIFF_BYTES,
-  });
-  return stdout;
+  try {
+    const { stdout } = await run("git", ["--no-optional-locks", "--literal-pathspecs", ...args], {
+      cwd: folder, env: enrichedEnv(), maxBuffer: MAX_DIFF_BYTES,
+    });
+    return stdout;
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") throw new Error("This is too large to show here.");
+    throw error;
+  }
 }
 
 /** Resolves a revision, or undefined when the repository does not have it. */
@@ -90,6 +97,9 @@ export async function readDiff(folder: string, scope: ChangeScope, file: Changed
     const from = await base(folder, scope, await defaultBranch(folder));
     return git(folder, "diff", "--relative", "--no-renames", "--no-color", "--no-ext-diff", from, "--", file.path);
   }
+  const filePath = path.join(folder, file.path);
+  // Git would follow a new link to a folder and fail.
+  if ((await fs.promises.lstat(filePath)).isSymbolicLink()) return `@@ -0,0 +1 @@\n+${await fs.promises.readlink(filePath)}`;
   try {
     return await git(folder, "diff", "--no-index", "--no-color", "--no-ext-diff", "--", "/dev/null", file.path);
   } catch (error) {

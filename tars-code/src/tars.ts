@@ -427,6 +427,7 @@ export async function startTars(
     getLastKnownSessions,
     broadcastToWebviews,
     tarsDiagLine,
+    onConnectionChange: () => { if (dashboardWebview) void getRuntimeController().checkHealth(dashboardWebview); },
   }));
   panelController = createPanelController({
     getDashboardWebview: () => dashboardWebview,

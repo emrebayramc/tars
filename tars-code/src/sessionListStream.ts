@@ -13,6 +13,8 @@ export interface SessionListStreamOptions {
 	getLastKnownSessions: () => SessionSummary[];
 	broadcastToWebviews: (message: Record<string, unknown>) => void;
 	tarsDiagLine: (line: string) => void;
+	/** The server went away or came back. */
+	onConnectionChange: () => void;
 }
 
 /**
@@ -25,6 +27,13 @@ export interface SessionListStreamOptions {
  */
 export function startSessionListStream(opts: SessionListStreamOptions): Disposable {
 	let disposed = false;
+	let connected = true;
+
+	const setConnected = (next: boolean): void => {
+		if (next === connected) return;
+		connected = next;
+		opts.onConnectionChange();
+	};
 	let abort: AbortController | undefined;
 	let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -72,9 +81,9 @@ export function startSessionListStream(opts: SessionListStreamOptions): Disposab
 			});
 			if (!res.ok || !res.body) {
 				opts.tarsDiagLine(`session list stream: HTTP ${res.status}; retrying`);
-				scheduleReconnect();
 				return;
 			}
+			setConnected(true);
 			const reader = res.body.getReader();
 			const decoder = new TextDecoder();
 			let buffer = "";
@@ -108,6 +117,8 @@ export function startSessionListStream(opts: SessionListStreamOptions): Disposab
 		} finally {
 			if (abort === controller) {
 				abort = undefined;
+				if (disposed) return;
+				setConnected(false);
 				scheduleReconnect();
 			}
 		}

@@ -99,7 +99,7 @@ window.addEventListener('message', function(e) {
     var wasOffline = banner.style.display !== 'none';
     banner.style.display = m.online ? 'none' : 'flex';
     banner.firstElementChild.textContent = m.problem || 'TARS can\u2019t reach its backend.';
-    document.getElementById('btnStart').hidden = !!m.problem;
+    document.getElementById('btnStart').hidden = !m.canStart;
     if (!m.online && m.lastSessionId) {
       offlineSessionIdHint = m.lastSessionId;
       updateSessionIdDisplay();

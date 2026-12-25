@@ -265,6 +265,7 @@ const CHAT_SURFACE_STYLES = `
     .queue-text{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
     .queue-actions{display:flex;gap:2px;flex-shrink:0}
     .queue-action-btn{background:none;border:none;color:var(--vscode-descriptionForeground);cursor:pointer;font-size:12px;padding:2px 4px;border-radius:3px}
+    .queue-action-btn:disabled{opacity:.4;cursor:default}
     .queue-action-btn:hover{background:var(--vscode-list-hoverBackground,rgba(255,255,255,.08));color:var(--vscode-editor-foreground)}
     #bar{display:flex;flex-direction:column;gap:6px;padding:10px;border-top:1px solid var(--vscode-panel-border);position:relative}
     #thumbs{display:flex;flex-wrap:wrap;gap:6px}

@@ -1,5 +1,6 @@
 import * as fs from "fs";
 
+import { describeError } from "./backendConfig";
 import { host, type ChatSurface } from "./host";
 
 import type { SessionStatePayload, SessionSummary } from "./sessionMessages";
@@ -259,8 +260,8 @@ export function createSessionController(opts: SessionControllerOptions): Session
       );
       const text = isAbortError(err)
         ? `Opening session ${sessionId} timed out.`
-        : `Could not open session ${sessionId}: ${String(err)}`.slice(0, 600);
-      // Sidebar selections may fail before a chat panel exists to show chatError.
+        : `Could not open session ${sessionId}: ${describeError(err)}`.slice(0, 600);
+      // Now, because restoring the session before can take a while.
       void host().ui.error(text);
       // The optimistic bind above rewrote cookie and last-session persistence to
       // the pending id. previous surface ids can themselves be unconfirmed
@@ -272,6 +273,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
         type: "chatError",
         sessionId,
         text,
+        shown: true,
       });
       return;
     }
@@ -365,7 +367,12 @@ export function createSessionController(opts: SessionControllerOptions): Session
     if (!filePath) {
       return;
     }
-    const data = JSON.parse(await fs.promises.readFile(filePath, "utf-8"));
+    let data: unknown;
+    try {
+      data = JSON.parse(await fs.promises.readFile(filePath, "utf-8"));
+    } catch (error) {
+      throw new Error(`Could not read ${filePath}: ${describeError(error)}`);
+    }
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
     const res = await opts.nodeFetch(`${base}/api/sessions/import`, {
@@ -375,6 +382,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
     });
     if (scope !== backendScopeId(opts.serverUrl())) return;
     opts.updateCookie(res, webview);
+    if (!res.ok) throw new Error(`Could not import the session: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
     const result = await res.json() as { session_id?: string };
     if (scope !== backendScopeId(opts.serverUrl())) return;
     if (result.session_id) {

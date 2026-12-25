@@ -29,7 +29,7 @@ interface Question {
 export interface HomeState {
   repository?: { id: string; name: string; path: string };
   model?: string;
-  backend: { label: string; local: boolean; online: boolean | undefined; problem?: string };
+  backend: { label: string; online: boolean | undefined; problem?: string; canStart?: boolean };
 }
 
 const fileFilters = (filters: Record<string, string[]>) =>
@@ -38,7 +38,7 @@ const fileFilters = (filters: Record<string, string[]>) =>
 /** The app window: a frame around the sidebar, the open chats, and the "What's next?" screen. */
 export class Shell {
   readonly events = new EventEmitter();
-  home: HomeState = { backend: { label: "", local: true, online: undefined } };
+  home: HomeState = { backend: { label: "", online: undefined } };
   readonly sidebar: Page;
   readonly tasks: Page;
   /** The folder the side panel works in. */

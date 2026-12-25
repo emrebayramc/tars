@@ -1,3 +1,4 @@
+import { describeError } from "./backendConfig";
 import { host, type ChatPanel, type ChatSurface, type PageResources } from "./host";
 
 import type { SessionStatePayload, SessionSummary } from "./sessionMessages";
@@ -148,7 +149,7 @@ export function createPanelController(opts: PanelControllerOptions): PanelContro
     panel.setHtml(page => opts.buildHtml(page, "chat"));
     const panelWebview = panel.webview;
     panel.onDidReceiveMessage((msg) => {
-      void opts.handleWebviewMessage(panelWebview, msg);
+      opts.handleWebviewMessage(panelWebview, msg).catch(error => { void host().ui.error(describeError(error)); });
     });
     panel.onDidActivate(() => {
       opts.setChatPanel(panel);

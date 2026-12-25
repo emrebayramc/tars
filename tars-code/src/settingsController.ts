@@ -30,13 +30,13 @@ export interface SettingsController {
 }
 
 export function createSettingsController(opts: CreateSettingsControllerOptions): SettingsController {
-  /** What the backend last sent, to tell what the user changed. */
+  /** The backend's settings that the page shows, to tell what the user changed. */
   let loaded: Record<string, string> = {};
 
   async function loadSettings(webview: ChatSurface) {
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
-    loaded = {};
+    let received: Record<string, string> = {};
     const settings: Record<string, string> = {
       TARS_CLIENT_SERVER_URL: host().settings.get<string>("serverUrl") || "",
       _apiKeyConfigured: resolveApiKey() ? "true" : "",
@@ -46,8 +46,8 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
       if (scope !== backendScopeId(opts.serverUrl())) return;
       opts.updateCookie(res);
       if (res.ok) {
-        loaded = await res.json() as Record<string, string>;
-        Object.assign(settings, loaded);
+        received = await res.json() as Record<string, string>;
+        Object.assign(settings, received);
       } else {
         const body = await res.text().catch(() => "");
         settings._settingsError = `Backend settings unavailable: HTTP ${res.status}${body ? ` ${body.slice(0, 120)}` : ""}`;
@@ -63,10 +63,13 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
       settings._settingsError = "Saved QwenCloud credentials could not be read. Remove and re-enter them.";
     }
     if (scope !== backendScopeId(opts.serverUrl())) return;
+    loaded = received;
     webview.postMessage({ type: "settingsData", settings });
   }
 
   async function saveSettings(webview: ChatSurface, settings: Record<string, string>) {
+    // Saving another address loads that server's settings, which must not count as what the page showed.
+    const shown = loaded;
     const previousBase = opts.serverUrl();
     const savedServerUrl = host().settings.get<string>("serverUrl") || "";
     const updated: string[] = [];
@@ -163,7 +166,7 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
     }
     let backendProblem: string | undefined;
     // Only changes, so that switching servers does not copy the old server's settings to the new one.
-    const changes = Object.fromEntries(Object.entries(settings).filter(([key, value]) => (value || "") !== (loaded[key] || "")));
+    const changes = Object.fromEntries(Object.entries(settings).filter(([key, value]) => (value || "") !== (shown[key] || "")));
     if (Object.keys(changes).length) try {
       const res = await opts.nodeFetch(`${base}/api/settings`, {
         method: "POST",

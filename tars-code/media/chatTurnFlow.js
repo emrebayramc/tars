@@ -138,15 +138,13 @@ function renderQueue() {
   var editBtn = document.createElement('button');
   editBtn.className = 'queue-action-btn';
   editBtn.innerHTML = '\u270f';
-  editBtn.title = 'Edit';
+  editBtn.id = 'editQueued';
   editBtn.addEventListener('click', function() {
     var index = window.TARS_QUEUED_MESSAGES.firstIndex(queuedMessage, visibleQueue[0].sessionId);
     if (index === -1) return;
     if (queuedMessage[index].sending) return;
     var q = queuedMessage.splice(index, 1)[0];
     saveQueuedMessages();
-    // What was being typed takes its place in the queue.
-    if (inp.value.trim() || pendingFiles.length) queueMessage(inp.value.trim(), pendingFiles.slice());
     inp.value = q.text || '';
     inp.dispatchEvent(new Event('input'));
     inp.style.height = '';
@@ -195,6 +193,7 @@ function renderQueue() {
   item.appendChild(msgText);
   item.appendChild(actions);
   container.appendChild(item);
+  updateEditButton();
 }
 
 function flushQueue() {
@@ -283,11 +282,20 @@ function setBusy(val) {
 
 function updateSendButton() {
   var hasDraft = !!(inp.value.trim() || pendingFiles.length);
+  updateEditButton();
   snd.textContent = busy && !hasDraft ? 'Stop' : 'Send';
   snd.className = busy && !hasDraft ? 'stop' : '';
   snd.disabled = busy && (cancelRequested || !!(window.TARS_TURN_INJECTION && window.TARS_TURN_INJECTION.pending()));
   var queue = document.getElementById('queueForLater');
   if (queue) { queue.style.display = busy && hasDraft ? '' : 'none'; queue.disabled = !!(window.TARS_TURN_INJECTION && window.TARS_TURN_INJECTION.queueBlocked()); }
+}
+
+/** Editing puts the queued message in the box, so what is typed there has to go first. */
+function updateEditButton() {
+  var edit = document.getElementById('editQueued');
+  if (!edit) return;
+  edit.disabled = !!(inp.value.trim() || pendingFiles.length);
+  edit.title = edit.disabled ? 'Send or clear what you are typing first' : 'Edit';
 }
 
 function requestCancel() {

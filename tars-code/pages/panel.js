@@ -29,7 +29,14 @@
   setPanelWidth(Number(localStorage.getItem('panelWidth')) || 460);
   dragToResize($('panelResizer'), event => setPanelWidth(innerWidth - event.clientX));
 
-  const makeRoom = () => { if (isCramped()) document.body.classList.add('no-sidebar'); };
+  let tookSidebar = false;
+  /** Hides the sidebar while the panel needs its space. */
+  function makeRoom() {
+    if (isCramped()) tookSidebar = true;
+    else if (!tookSidebar || innerWidth < 1080 && isOpen()) return;
+    else tookSidebar = false;
+    document.body.classList.toggle('no-sidebar', tookSidebar);
+  }
   addEventListener('resize', makeRoom);
 
   /** Only something the user did may move the keyboard to the terminal. */
@@ -45,6 +52,7 @@
   function close() {
     localStorage.removeItem('panelOpen');
     document.body.classList.remove('panel');
+    makeRoom();
     draw();
     focusMessage();
   }
@@ -61,7 +69,7 @@
     clearTimeout(refreshTimer);
     if (!isOpen()) return;
     if (tab === 'changes') void refreshChanges();
-    if (tab === 'files' && !$('fileView').childElementCount) void refreshFiles();
+    if (tab === 'files') void ($('fileView').childElementCount ? refreshFile() : refreshFiles());
     if (tab === 'terminal') void showTerminals(focus);
   }
 
@@ -256,8 +264,32 @@
     void refreshFiles();
   }
 
-  function viewFile({ path, name, line, text, image, note }) {
+  let viewed;
+  function viewFile(file) {
+    viewed = file;
+    drawFile(file);
     open('files');
+  }
+
+  async function refreshFile() {
+    clearTimeout(refreshTimer);
+    const file = viewed;
+    try {
+      const { path, ...found } = await call('reread') ?? {};
+      if (file !== viewed) return;
+      if (path === file.path) {
+        const { scrollTop, scrollLeft } = $('fileView').lastElementChild;
+        drawFile({ path, name: file.name, ...found });
+        $('fileView').lastElementChild.scrollTo(scrollLeft, scrollTop);
+      }
+    } catch (error) {
+      showProblem(error);
+      return;
+    }
+    if (isOpen() && tab === 'files' && $('fileView').childElementCount) refreshTimer = setTimeout(refreshFile, REFRESH_MS);
+  }
+
+  function drawFile({ path, name, line, text, image, note }) {
     $('fileBrowser').hidden = true;
     const back = make('button', { className: 'icon', title: 'All files', ariaLabel: 'All files' }, icon('M9.500 3.500 5 8l4.500 4.500'));
     back.addEventListener('click', closeFile);
@@ -287,6 +319,8 @@
   const screens = new Map();
   let terminals = [];
   let currentTerminal;
+  /** The user closed a terminal, so the keyboard goes to the one that takes its place. */
+  let closing = false;
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const colors = () => ({
     background: css('--bg'), foreground: css('--text'), cursor: css('--text'), cursorAccent: css('--bg'),
@@ -360,10 +394,11 @@
       select.addEventListener('click', () => { currentTerminal = id; drawTerminals(true); });
       if (!owner) return select;
       const end = make('button', { className: 'end', title: `Close ${title}`, ariaLabel: `Close ${title}`, textContent: '✕' });
-      end.addEventListener('click', () => call('terminal-close', id));
+      end.addEventListener('click', () => { closing = true; void call('terminal-close', id); });
       return make('span', {}, select, end);
     }));
     if (!isOpen() || tab !== 'terminal' || !currentTerminal) return;
+    $('terminalList').querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const current = screenFor(currentTerminal);
     for (const screen of screens.values()) screen.element.hidden = screen !== current;
     current.fit.fit();
@@ -392,7 +427,8 @@
     else if (name === 'terminal-output') receive(value);
     else if (name === 'terminals') {
       terminals = value;
-      if (isOpen() && tab === 'terminal') drawTerminals();
+      if (isOpen() && tab === 'terminal') drawTerminals(closing);
+      closing = false;
     }
   });
   if (localStorage.getItem('panelOpen')) open(tab, false);

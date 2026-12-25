@@ -52,6 +52,8 @@ export interface McpServerStatus {
   signedIn: boolean;
   /** The user is connecting it now and can cancel that. */
   cancellable?: boolean;
+  /** Connecting it may open a sign-in page, which can be cancelled. */
+  signsIn: boolean;
   tools?: number;
   problem?: string;
 }
@@ -238,9 +240,10 @@ export function createMcp(services: SignInServices, state: KeyValueStore, notify
       name: server.name, id: fingerprint(root ?? "", server),
       // Until the user allows it, show all of what connecting would allow.
       target: root && !isAllowed(root, server) ? describe(root, server) : targetOf(server),
+      signsIn: server.kind === "http",
       signedIn: server.kind === "http" && await isSignedIn(services.secrets, server.url),
     };
-    if (attempt && attemptFor === shown.id) return { ...shown, state: "connecting", cancellable: true };
+    if (attempt && attemptFor === shown.id) return { ...shown, state: "connecting", cancellable: shown.signsIn };
     const running = root ? repositories.get(root)?.get(server.name) : undefined;
     if (running?.version !== server.version) return { ...shown, state: server.problem ? "failed" : "unused", problem: server.problem };
     const pending = Symbol();

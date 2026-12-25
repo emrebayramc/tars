@@ -55,6 +55,13 @@ export function isPlaceholderUrl(value: string): boolean {
   }
 }
 
+/** An error in words for the user. */
+export function describeError(error: unknown): string {
+  // This is how fetch reports every network problem.
+  if (error instanceof TypeError && error.message === "fetch failed") return "TARS can’t reach its backend.";
+  return error instanceof Error ? error.message : String(error);
+}
+
 /** The backend URL from user settings; empty when the user has not set one. */
 export function configuredServerUrl(): string {
   return normalizeUrl(host().settings.getUser<string>("serverUrl") || "");

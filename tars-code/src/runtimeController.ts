@@ -69,6 +69,13 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
   const initPanelRetryAttempts = new Map<ChatSurface, number>();
   const cancellationCoordinator = createCancellationCoordinator();
 
+  function postOffline(webview: ChatSurface, problem?: string): void {
+    webview.postMessage({
+      type: "backendStatus", online: false, lastSessionId: opts.getLastSessionId(), problem,
+      canStart: !problem && opts.isLocalUrl(opts.serverUrl()),
+    });
+  }
+
   function clearInitPanelRetry(webview: ChatSurface): void {
     const timer = initPanelRetryTimers.get(webview);
     if (timer) {
@@ -108,7 +115,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     if (!background) {
       const configured = await opts.promptForConnectionSetup();
       if (!configured) {
-        webview.postMessage({ type: "backendStatus", online: false, lastSessionId: opts.getLastSessionId() });
+        postOffline(webview);
         return;
       }
     }
@@ -156,7 +163,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
       opts.updateCookie(res!, webview);
       opts.tarsDiagLine(`GET /api/health -> HTTP ${res!.status}`);
       if (!res!.ok) {
-        webview.postMessage({ type: "backendStatus", online: false, lastSessionId: opts.getLastSessionId() });
+        postOffline(webview);
         scheduleInitPanelRetry(webview, `health returned HTTP ${res!.status}`);
         return;
       }
@@ -193,7 +200,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
       opts.updateCookie(stateRes, webview);
       if (stateRes.status === 401) {
         opts.tarsDiagLine("initPanel: the server refused the access key");
-        webview.postMessage({ type: "backendStatus", online: false, problem: "The server refused your access key. Enter it again in Settings." });
+        postOffline(webview, "The server refused your access key. Enter it again in Settings.");
         clearInitPanelRetry(webview);
         return;
       }
@@ -261,7 +268,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     } catch (err) {
       if (scope !== backendScopeId(opts.serverUrl())) return;
       opts.tarsDiagLine(`initPanel: health or unexpected error: ${String(err)}`);
-      webview.postMessage({ type: "backendStatus", online: false, lastSessionId: opts.getLastSessionId() });
+      postOffline(webview);
       scheduleInitPanelRetry(webview, "backend unreachable");
     }
   }
@@ -283,12 +290,12 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
       if (res.ok) {
         await initPanel(webview);
       } else {
-        webview.postMessage({ type: "backendStatus", online: false, lastSessionId: opts.getLastSessionId() });
+        postOffline(webview);
       }
     } catch (err) {
       if (scope !== backendScopeId(opts.serverUrl())) return;
       opts.tarsDiagLine(`checkHealth failed: ${String(err)}`);
-      webview.postMessage({ type: "backendStatus", online: false, lastSessionId: opts.getLastSessionId() });
+      postOffline(webview);
     }
   }
 

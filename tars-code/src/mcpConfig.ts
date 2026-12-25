@@ -34,7 +34,10 @@ function resolveHeaderFilePath(root: string, rawPath: string): string {
 
 function readHeaderFile(root: string, rawPath: string): string {
   const filePath = resolveHeaderFilePath(root, rawPath);
-  const within = (folder: string, file: string) => !path.relative(folder, file).startsWith("..") && !path.isAbsolute(path.relative(folder, file));
+  const within = (folder: string, file: string) => {
+    const relative = path.relative(folder, file);
+    return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+  };
   // The user allowed a file of the repository, which must not be a link to another one.
   if (within(root, filePath) && !within(fs.realpathSync(root), fs.realpathSync(filePath))) {
     throw new Error(`${filePath} links to a file outside the repository.`);

@@ -8,11 +8,11 @@ function normalizeRel(rel: string): string {
 	return rel.replace(/\\/g, "/");
 }
 
-function runGitLsFiles(repositoryPath: string): Promise<{ stdout: string; status: number | null }> {
+function runGitLsFiles(repositoryPath: string, ...which: string[]): Promise<{ stdout: string; status: number | null }> {
 	return new Promise((resolve) => {
 		const proc = spawn(
 			"git",
-			["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+			["ls-files", "-z", ...which],
 			{ cwd: repositoryPath, stdio: ["ignore", "pipe", "ignore"] },
 		);
 		let stdout = "";
@@ -37,7 +37,10 @@ function runGitLsFiles(repositoryPath: string): Promise<{ stdout: string; status
 }
 
 async function fromGit(repositoryPath: string): Promise<string[] | null> {
-	const result = await runGitLsFiles(repositoryPath);
+	const [result, deleted] = await Promise.all([
+		runGitLsFiles(repositoryPath, "--cached", "--others", "--exclude-standard"),
+		runGitLsFiles(repositoryPath, "--deleted"),
+	]);
 	if (result.status !== 0) {
 		return null;
 	}
@@ -45,10 +48,9 @@ async function fromGit(repositoryPath: string): Promise<string[] | null> {
 	if (!stdout) {
 		return [];
 	}
-	return stdout
-		.split("\0")
-		.map((s) => s.trim())
-		.filter((s) => s.length > 0)
+	const gone = new Set(deleted.stdout.split("\0"));
+	return [...new Set(stdout.split("\0"))]
+		.filter((s) => s.length > 0 && !gone.has(s))
 		.map(normalizeRel)
 		.filter((rel) => !rel.startsWith("../") && !path.isAbsolute(rel));
 }

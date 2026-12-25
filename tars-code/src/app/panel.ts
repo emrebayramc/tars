@@ -17,7 +17,9 @@ const IMAGE_TYPES: Record<string, string> = {
 export type PanelTab = "changes" | "files" | "terminal" | "tasks";
 
 async function readForViewing(filePath: string): Promise<{ text?: string; image?: string; note?: string }> {
-  const { size } = await fs.promises.stat(filePath);
+  const found = await fs.promises.stat(filePath);
+  if (found.isDirectory()) return { note: "This is a folder." };
+  const { size } = found;
   const imageType = IMAGE_TYPES[path.extname(filePath).toLowerCase()];
   if (size > (imageType ? MAX_IMAGE_BYTES : MAX_TEXT_BYTES)) return { note: "This file is too large to show here." };
   const content = await fs.promises.readFile(filePath);
@@ -33,7 +35,23 @@ export function createPanel(shell: Shell, openInEditor: (filePath: string, line?
   function currentFolder(): string {
     const folder = shell.folder();
     if (!folder) throw new Error("Choose a repository first.");
+    if (!fs.existsSync(folder)) throw new Error(`${folder} no longer exists.`);
     return folder;
+  }
+
+  /** The file in the Files tab, and its state when it was last read. */
+  let viewed: { path: string; version: string } | undefined;
+
+  const versionOf = (filePath: string) => fs.promises.stat(filePath).then(({ mtimeMs, size }) => `${mtimeMs} ${size}`, () => "");
+
+  /** The new content of the file in the Files tab, if it changed. */
+  async function reread() {
+    const file = viewed;
+    if (!file) return undefined;
+    const version = await versionOf(file.path);
+    if (version === file.version) return undefined;
+    file.version = version;
+    return { path: file.path, ...version ? await readForViewing(file.path) : { note: "This file no longer exists." } };
   }
 
   /** Show a file. Paths outside the repository come only from TARS itself, such as its own logs. */
@@ -41,6 +59,7 @@ export function createPanel(shell: Shell, openInEditor: (filePath: string, line?
     const folder = shell.folder();
     trackRecentlyViewed(await fs.promises.realpath(filePath));
     const relative = folder ? path.relative(await fs.promises.realpath(folder), filePath) : filePath;
+    viewed = { path: filePath, version: await versionOf(filePath) };
     shell.emit("view-file", {
       path: filePath, line, name: relative.startsWith("..") || path.isAbsolute(relative) ? filePath : relative,
       ...await readForViewing(filePath),
@@ -54,6 +73,7 @@ export function createPanel(shell: Shell, openInEditor: (filePath: string, line?
     diff: (scope: ChangeScope, file: ChangedFile) => readDiff(currentFolder(), scope, file),
     files: () => listRepositoryFiles(currentFolder()),
     view: (name: string) => view(resolve(name)),
+    reread,
     edit: (name: string, line?: number) => openInEditor(path.isAbsolute(name) ? name : resolve(name), line),
     terminals: terminals.list,
     "terminal-open": () => terminals.open(currentFolder()),

@@ -152,7 +152,7 @@ export function buildLoadSessionMessage(
     contextInspector: payload.context_inspector || liveStream?.context_inspector || { records: [] },
     skills: payload.skills || liveStream?.skills || { active: [], available: [] },
     activeModel: payload.active_model || liveStream?.active_model || null,
-    sessionModel: payload.session_model || "",
+    sessionModel: payload.session_model,
     usage: payload.usage || liveStream?.usage || null,
     mainObjective: payload.main_objective || "",
     taskList: payload.task_list || [],

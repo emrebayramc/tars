@@ -266,8 +266,8 @@ def register_session_portability_routes(app: FastAPI, ctx: ServerContext) -> Non
     @app.post("/api/sessions/import")
     async def api_sessions_import(request: Request) -> JSONResponse:
         body = await request.json()
-        if not isinstance(body, dict) or "history" not in body:
-            raise RuntimeError("Invalid session data: must contain 'history'")
+        if not isinstance(body, dict) or not isinstance(body.get("history"), list):
+            return JSONResponse({"error": "This file is not an exported TARS session."}, status_code=400)
         workspace_dir = validate_request_workspace(body.get("working_dir"))
         user_id = resolve_user(ctx, request)
         new_id = secrets.token_urlsafe(18)

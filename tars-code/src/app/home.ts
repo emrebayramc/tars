@@ -1,4 +1,4 @@
-import { isLocalUrl, serverUrl, validateHttpUrl } from "../backendConfig";
+import { describeError, isLocalUrl, serverUrl, validateHttpUrl } from "../backendConfig";
 import type { FileAttachment } from "../chatStreamController";
 import type { HostUi, KeyValueStore } from "../host";
 import type { TarsApp } from "../tars";
@@ -11,7 +11,10 @@ interface SidebarUpdate {
   type?: string;
   online?: boolean;
   problem?: string;
+  canStart?: boolean;
   text?: string;
+  /** The user has already seen the text. */
+  shown?: boolean;
   repositories?: (Repository & { hidden?: boolean; unavailable?: boolean })[];
 }
 
@@ -30,8 +33,7 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
 
   function showBackend(): void {
     const url = serverUrl();
-    home.backend.local = isLocalUrl(url);
-    home.backend.label = home.backend.local ? "Local" : validateHttpUrl(url) ? url : new URL(url).hostname;
+    home.backend.label = isLocalUrl(url) ? "Local" : validateHttpUrl(url) ? url : new URL(url).hostname;
     shell.changed();
   }
 
@@ -42,9 +44,10 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
     if (update.type === "backendStatus") {
       home.backend.online = update.online;
       home.backend.problem = update.problem;
+      home.backend.canStart = update.canStart;
       shell.changed();
     }
-    if (update.type === "chatError" && update.text) void ui.error(update.text);
+    if (update.type === "chatError" && update.text && !update.shown) void ui.error(update.text);
     if (!Array.isArray(update.repositories)) return;
     repositories = update.repositories.filter(entry => !entry.hidden && !entry.unavailable && entry.path);
     const chosen = home.repository?.id ?? saved.repositoryId;
@@ -112,7 +115,7 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
     try {
       await actions[action]?.();
     } catch (error) {
-      void ui.error(String(error));
+      void ui.error(describeError(error));
     }
   }
 
@@ -122,7 +125,7 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
       reply(false);
       // The screen itself says when the server is gone.
       await tars.getRuntimeController().checkHealth(sidebar);
-      if (home.backend.online !== false) void ui.error(String(error));
+      if (home.backend.online !== false) void ui.error(describeError(error));
     });
   });
   sidebar.onDidReceiveMessage(message => {
@@ -141,7 +144,7 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
       shell.show(undefined);
       return;
     }
-    tars.handleWebviewMessage(sidebar, message).catch(error => { void ui.error(String(error)); });
+    tars.handleWebviewMessage(sidebar, message).catch(error => { void ui.error(describeError(error)); });
   });
   return { run };
 }

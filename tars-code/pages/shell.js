@@ -76,7 +76,7 @@ function render({ active, home, pages }) {
   $('backend').className = `chip ${home.backend.online === undefined ? '' : home.backend.online ? 'online' : 'offline'}`;
   $('offline').hidden = home.backend.online !== false;
   $('offline').firstElementChild.textContent = home.backend.problem ?? 'TARS can’t reach its backend.';
-  $('offline').querySelector('[data-action="start-backend"]').hidden = !home.backend.local || !!home.backend.problem;
+  $('offline').querySelector('[data-action="start-backend"]').hidden = !home.backend.canStart;
 
   if (shown === active && shown !== undefined) return;
   const first = shown === undefined && !page && document.activeElement !== document.body;
@@ -106,6 +106,7 @@ let files = [];
 let starting = false;
 
 function renderComposer() {
+  $('message').readOnly = $('attach').disabled = starting;
   $('submit').disabled = starting || !($('message').value.trim() || files.length);
   $('attachments').replaceChildren(...files.map(file => {
     const button = make('button', { type: 'button', textContent: file.name, title: `Remove ${file.name}` });
@@ -123,6 +124,7 @@ function mimeType(file) {
 }
 
 async function attach(list) {
+  if (starting) return;
   for (const file of list) {
     const mime = mimeType(file);
     if (!mime.startsWith('image/') && mime !== 'application/pdf' && mime !== 'text/csv') {

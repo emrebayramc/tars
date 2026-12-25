@@ -3,6 +3,7 @@
   var panelSessionId = '';
   var pinnedSessionModel = '';
   var modelBackendScope = '';
+  var modelKnown = false;
 
   // Keep the same session scoping on both the dashboard and chat surfaces.
   window.addEventListener('message', function(event) {
@@ -14,6 +15,7 @@
         modelBackendScope = message.backendScope;
         panelSessionId = '';
         pinnedSessionModel = '';
+        modelKnown = false;
         renderActiveModelWidget(null);
       }
     } else if (message.type === 'loadSession') {
@@ -21,7 +23,9 @@
       if (message.background === true && id !== panelSessionId) return;
       if (message.loading === true && id === panelSessionId) return;
       panelSessionId = id;
-      pinnedSessionModel = typeof message.sessionModel === 'string' ? message.sessionModel : '';
+      pinnedSessionModel = message.sessionModel || '';
+      // A saved conversation shown while its session loads does not say.
+      modelKnown = typeof message.sessionModel === 'string' && message.loading !== true;
     } else if (message.type === 'modelUpdate' && message.sessionId === panelSessionId && typeof message.sessionModel === 'string') {
       pinnedSessionModel = message.sessionModel;
     }
@@ -473,7 +477,8 @@
       bar.setAttribute('aria-label', 'Active model');
       host.insertBefore(bar, host.firstChild);
     }
-    if (!currentActiveModel || !currentActiveModel.model) {
+    if (!currentActiveModel && modelKnown) currentActiveModel = { model: '', display_name: 'Default model' };
+    if (!currentActiveModel) {
       bar.hidden = true;
       bar.innerHTML = '';
       return;
@@ -487,7 +492,7 @@
     var pill = document.createElement('button');
     pill.type = 'button';
     pill.className = 'model-pill';
-    pill.title = 'Change active model (' + String(currentActiveModel.model) + ')';
+    pill.title = 'Change active model' + (currentActiveModel.model ? ' (' + currentActiveModel.model + ')' : '');
     pill.textContent = name;
     pill.disabled = !panelSessionId || !window.TARS_WEBVIEW_API;
     pill.addEventListener('click', function() {

@@ -43,12 +43,12 @@ export function createSettingsPage({ shell, tars, host, mcp, version, openLogs }
     type: "appSettings", version, settings: Object.fromEntries(APP_SETTINGS.map(name => [name, host.settings.get<string>(name) ?? ""])),
   });
 
-  async function changeServer(change: () => Promise<void>): Promise<void> {
+  async function changeServer(name: string, change: () => Promise<void>): Promise<void> {
     let problem: string | undefined;
     try {
       await change();
     } catch (error) {
-      problem = error instanceof Error ? error.message : String(error);
+      problem = `${name}: ${error instanceof Error ? error.message : String(error)}`;
     }
     await sendServers();
     if (problem) void page?.postMessage({ type: "mcpProblem", text: problem });
@@ -65,8 +65,8 @@ export function createSettingsPage({ shell, tars, host, mcp, version, openLogs }
     "app.log": tars.openRuntimeLog,
     "app.logs": openLogs,
     "mcp.load": sendServers,
-    "mcp.connect": ({ name = "", id }) => changeServer(() => mcp.connect(name, id, shell.folder())),
-    "mcp.signOut": ({ name = "", id }) => changeServer(() => mcp.signOut(name, id, shell.folder())),
+    "mcp.connect": ({ name = "", id }) => changeServer(name, () => mcp.connect(name, id, shell.folder())),
+    "mcp.signOut": ({ name = "", id }) => changeServer(name, () => mcp.signOut(name, id, shell.folder())),
     "mcp.cancel": mcp.cancelSignIn,
   };
 
