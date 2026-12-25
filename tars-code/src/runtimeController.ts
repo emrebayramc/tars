@@ -160,7 +160,6 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
         scheduleInitPanelRetry(webview, `health returned HTTP ${res!.status}`);
         return;
       }
-      webview.postMessage({ type: "backendStatus", online: true });
       void opts.checkTarsBuildVersion(res!, opts.tarsBuild, !background, opts.tarsDiagLine);
 
       await opts.reportRepositoryRemotes(webview);
@@ -192,6 +191,13 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
       }
       if (scope !== backendScopeId(opts.serverUrl())) return;
       opts.updateCookie(stateRes, webview);
+      if (stateRes.status === 401) {
+        opts.tarsDiagLine("initPanel: the server refused the access key");
+        webview.postMessage({ type: "backendStatus", online: false, problem: "The server refused your access key. Enter it again in Settings." });
+        clearInitPanelRetry(webview);
+        return;
+      }
+      webview.postMessage({ type: "backendStatus", online: true });
       if (!stateRes.ok) {
         const errBody = await stateRes.text().catch(() => "");
         if (scope !== backendScopeId(opts.serverUrl())) return;

@@ -286,6 +286,8 @@ def _apply_user_message(
     if selected_next_action_source:
         entry.setdefault("extras", {})["selected_next_action_source"] = selected_next_action_source
     if attachments:
+        entry["user_text"] = text
+        entry["attachment_names"] = [str(attachment.get("name") or "attachment") for attachment in attachments]
         entry["_images"] = [
             {"data_url": attachment["data_url"], "mime": attachment.get("mime", "image/png")}
             for attachment in attachments

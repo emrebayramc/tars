@@ -29,7 +29,7 @@ interface Question {
 export interface HomeState {
   repository?: { id: string; name: string; path: string };
   model?: string;
-  backend: { label: string; online: boolean | undefined };
+  backend: { label: string; local: boolean; online: boolean | undefined; problem?: string };
 }
 
 const fileFilters = (filters: Record<string, string[]>) =>
@@ -38,7 +38,7 @@ const fileFilters = (filters: Record<string, string[]>) =>
 /** The app window: a frame around the sidebar, the open chats, and the "What's next?" screen. */
 export class Shell {
   readonly events = new EventEmitter();
-  home: HomeState = { backend: { label: "", online: undefined } };
+  home: HomeState = { backend: { label: "", local: true, online: undefined } };
   readonly sidebar: Page;
   readonly tasks: Page;
   /** The folder the side panel works in. */
@@ -53,6 +53,8 @@ export class Shell {
   private active: Page | undefined;
   private runningSessions = new Set<string>();
   private updateQueued = false;
+  /** What is typed on the "What's next?" screen. It outlives the window. */
+  private draft: { text?: string; files?: unknown[] } = {};
 
   constructor(private readonly mediaPath: string) {
     this.sidebar = this.addPage("sidebar", "Sessions");
@@ -228,15 +230,20 @@ export class Shell {
       if (page && event.senderFrame) page.attach(event.senderFrame);
     });
     ipcMain.handle("shell:start-session", (event, message) =>
-      fromShell(event) ? new Promise(resolve => this.events.emit("start-session", message, resolve)) : false);
+      fromShell(event) ? new Promise(resolve => this.events.emit("start-session", message, (started: boolean) => {
+        if (started) this.draft = {};
+        resolve(started);
+      })) : false);
     ipcMain.on("shell:action", (event: IpcMainEvent, action: string, value: unknown) => {
       if (!fromShell(event)) return;
       if (action === "ready") {
         this.ready = true;
+        this.emit("draft", this.draft);
         this.changed();
         // Also those a reloaded page has lost.
         for (const { request } of this.questions.values()) this.emit("ask", request);
       }
+      else if (action === "draft") Object.assign(this.draft, value);
       else if (action === "focus-message") this.activePage?.focusMessage();
       else if (action === "answer") this.answer(value as { id: string; value: unknown });
       else if (action === "close-page") {

@@ -7,7 +7,6 @@ import { createLatestRequestCoordinator } from "./latestRequestCoordinator";
 import { loadSessionHistoryCache, reconcileHistoryPayload, saveSessionHistoryCache } from "./sessionHistoryCache";
 import { markWatchTerminalsDeliveredFromHistory, type SurfaceState } from "./watchState";
 import { backendScopeId } from "./backendSessionScope";
-import { closeExtensionBrowserSessions } from "./browserSession";
 
 export interface SessionControllerOptions {
   stopWatchStream: (webview?: ChatSurface) => void;
@@ -29,6 +28,7 @@ export interface SessionControllerOptions {
   updateCookie: (res: Response, webview?: ChatSurface) => void;
   tarsDiagLine: (line: string) => void;
   initPanel: (webview: ChatSurface, background?: boolean) => Promise<void>;
+  clearDeletedSessionState: (sessionIds: string[]) => void;
   broadcastToWebviews: (message: Record<string, unknown>) => void;
 }
 
@@ -397,10 +397,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
     }
-    closeExtensionBrowserSessions(sessionId);
-    opts.setLastKnownSessions(
-      opts.getLastKnownSessions().filter(session => session.id !== sessionId),
-    );
+    opts.clearDeletedSessionState([sessionId]);
     opts.broadcastToWebviews({ type: "sessionDeleted", backendScope: scope, sessionId });
     await opts.initPanel(webview);
   }

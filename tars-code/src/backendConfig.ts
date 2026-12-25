@@ -68,6 +68,12 @@ export function backendModeForUrl(value: string): BackendMode {
   return isLocalUrl(value) ? "local" : "remote";
 }
 
+/** Whether an address belongs to another server than the one in use, so the saved key is not for it. */
+export function isOtherServer(url: string): boolean {
+  const serverOf = (value: string) => validateHttpUrl(value) ? value : new URL(value).origin;
+  return serverOf(url || DEFAULT_LOCAL_URL) !== serverOf(serverUrl());
+}
+
 /** The backend API key, loaded from SecretStorage by initializeApiKey(). */
 export function resolveApiKey(): string {
   return apiKey;

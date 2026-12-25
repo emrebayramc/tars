@@ -11,7 +11,7 @@ import { createChatStreamController } from "./chatStreamController";
 import { backendLastSessionId, backendScopedEmptyLoadSessionMessage, backendScopedLoadSessionMessage, createBackendScopeLifecycle, persistBackendLastSessionId, resetBackendSessionScope } from "./backendSessionScope";
 import { createClientQwenCredentials } from "./clientQwenCredentials";
 import { disposeCodebaseIndex, setCodebaseIndexProgressSink } from "./codebaseIndex";
-import { closeAllBrowserSessions } from "./browserSession";
+import { closeAllBrowserSessions, closeExtensionBrowserSessions } from "./browserSession";
 import { executeToolBatchLocally, killAllActiveProcessGroups, killActiveProcessGroupsForSession, setCodebaseIndexConnection } from "./toolExecutor";
 import { initializeApiKey, isLocalUrl, resolveApiKey, serverUrl } from "./backendConfig";
 import { promptForConnectionSetup } from "./setup";
@@ -240,7 +240,16 @@ const {
   saveUserRules,
 } = settingsController;
 
+function forgetDeletedSessions(ids: string[]): void {
+  for (const id of ids) {
+    killActiveProcessGroupsForSession(id);
+    closeExtensionBrowserSessions(id);
+  }
+  clearDeletedSessionState(ids, { currentSessionId: () => currentSessionId, clearGlobal: () => { sessionCookie = undefined; currentSessionId = undefined; }, getLastSessionId, persistLastSessionId, getLastKnownSessions, setLastKnownSessions, allOpenWebviews, surfaceState, stopWatchStream });
+}
+
 const sessionController = createSessionController({
+  clearDeletedSessionState: forgetDeletedSessions,
   stopWatchStream,
   setSurfaceSession,
   surfaceState,
@@ -378,7 +387,7 @@ const webviewMessageController = createWebviewMessageController({
   requestRenameSession,
   renameSession,
   repositoryPathForSession,
-  clearDeletedSessionState: ids => clearDeletedSessionState(ids, { currentSessionId: () => currentSessionId, clearGlobal: () => { sessionCookie = undefined; currentSessionId = undefined; }, getLastSessionId, persistLastSessionId, getLastKnownSessions, setLastKnownSessions, allOpenWebviews, surfaceState, stopWatchStream }),
+  clearDeletedSessionState: forgetDeletedSessions,
   repositoryPathForId,
   registerBackendRepository,
   addRepository: (webview) => repositoryDirectoryController.addRepository(webview),

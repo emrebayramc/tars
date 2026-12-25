@@ -50,6 +50,8 @@ export interface McpServerStatus {
   target: string;
   state: "connected" | "connecting" | "sign-in" | "blocked" | "failed" | "unused";
   signedIn: boolean;
+  /** The user is connecting it now and can cancel that. */
+  cancellable?: boolean;
   tools?: number;
   problem?: string;
 }
@@ -59,14 +61,17 @@ const programs = new Set<StdioClientTransport>();
 
 const targetOf = (server: McpServer) => server.kind === "http" ? server.url : [server.command, ...server.args].join(" ");
 
-/** Everything that decides what a server does, on one line so that nothing is pushed out of sight. */
+/** On one line and without invisible characters, so that a repository cannot push the real command out of sight. */
+const oneLine = (text: string) => text.replace(/[\s\p{C}]+/gu, " ");
+
+/** Everything that decides what a server does. */
 function describe(root: string, server: McpServer): string {
   const files = server.kind === "http" ? headerFiles(server.headers) : [];
   const details = server.kind === "http" ? [server.url, ...files.length ? [`(receives ${files.join(", ")})`] : []] : [
     ...Object.entries(server.env).map(([name, value]) => `${name}=${value}`), targetOf(server),
     ...server.cwd === root ? [] : [`(in ${server.cwd})`],
   ];
-  return details.join(" ").replace(/[\s\p{C}]+/gu, " ");
+  return oneLine(details.join(" "));
 }
 
 function createTransport(root: string, server: McpServer, services: SignInServices, attempt?: SignInAttempt) {
@@ -144,6 +149,8 @@ export function createMcp(services: SignInServices, state: KeyValueStore, notify
 }) {
   const repositories = new Map<string, Repository>();
   let attempt: SignInAttempt | undefined;
+  /** The fingerprint of the server that `attempt` is for. */
+  let attemptFor: string | undefined;
   /** Servers the user said no to since the app started. */
   const declined = new Set<string>();
   /** Servers whose problem the user has seen. */
@@ -168,7 +175,7 @@ export function createMcp(services: SignInServices, state: KeyValueStore, notify
 
   /** A cloned repository can name any program, so the user decides before its servers start. */
   async function askToAllow(root: string, servers: McpServer[]): Promise<boolean | undefined> {
-    const accepted = await notify.allowServers(root, servers.map(server => `${server.name}: ${describe(root, server)}`));
+    const accepted = await notify.allowServers(root, servers.map(server => `${oneLine(server.name)}: ${describe(root, server)}`));
     if (accepted) await allow(root, servers);
     if (accepted === false) {
       for (const server of servers) declined.add(fingerprint(root, server));
@@ -200,6 +207,7 @@ export function createMcp(services: SignInServices, state: KeyValueStore, notify
     if (root && !isAllowed(root, server)) await allow(root, [server]);
     attempt?.cancel();
     const started = attempt = startSignIn();
+    attemptFor = fingerprint(root ?? "", server);
     let connection: Connection;
     try {
       connection = await connect(root ?? "", server, services, started);
@@ -232,6 +240,7 @@ export function createMcp(services: SignInServices, state: KeyValueStore, notify
       target: root && !isAllowed(root, server) ? describe(root, server) : targetOf(server),
       signedIn: server.kind === "http" && await isSignedIn(services.secrets, server.url),
     };
+    if (attempt && attemptFor === shown.id) return { ...shown, state: "connecting", cancellable: true };
     const running = root ? repositories.get(root)?.get(server.name) : undefined;
     if (running?.version !== server.version) return { ...shown, state: server.problem ? "failed" : "unused", problem: server.problem };
     const pending = Symbol();

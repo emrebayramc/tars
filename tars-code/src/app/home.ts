@@ -10,6 +10,7 @@ const HOME_KEY = "desktop.home";
 interface SidebarUpdate {
   type?: string;
   online?: boolean;
+  problem?: string;
   text?: string;
   repositories?: (Repository & { hidden?: boolean; unavailable?: boolean })[];
 }
@@ -29,7 +30,8 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
 
   function showBackend(): void {
     const url = serverUrl();
-    home.backend.label = isLocalUrl(url) ? "Local" : validateHttpUrl(url) ? url : new URL(url).hostname;
+    home.backend.local = isLocalUrl(url);
+    home.backend.label = home.backend.local ? "Local" : validateHttpUrl(url) ? url : new URL(url).hostname;
     shell.changed();
   }
 
@@ -39,6 +41,7 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
     if (update.type === "backendContext") showBackend();
     if (update.type === "backendStatus") {
       home.backend.online = update.online;
+      home.backend.problem = update.problem;
       shell.changed();
     }
     if (update.type === "chatError" && update.text) void ui.error(update.text);
@@ -115,9 +118,11 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
 
   shell.events.on("action", run);
   shell.events.on("start-session", (message, reply: (started: boolean) => void) => {
-    startSession(message).then(reply, error => {
-      void ui.error(String(error));
+    startSession(message).then(reply, async error => {
       reply(false);
+      // The screen itself says when the server is gone.
+      await tars.getRuntimeController().checkHealth(sidebar);
+      if (home.backend.online !== false) void ui.error(String(error));
     });
   });
   sidebar.onDidReceiveMessage(message => {

@@ -79,6 +79,11 @@ function isRetryableToolResultsStatus(status: number): boolean {
   return status === 408 || status === 425 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
 }
 
+/** The turn was stopped, or its session deleted, while the tool ran. */
+export function isTurnEndedError(err: unknown): boolean {
+  return err instanceof ToolResultsDeliveryError && (err.reason === "no pending tool execution" || err.reason === "session not found");
+}
+
 export function isRetryableToolResultsError(err: unknown): boolean {
   if (err instanceof ToolResultsDeliveryError) {
     return err.retryable;
@@ -129,7 +134,7 @@ async function postToolResultsOnce(
   submittedIds: string[],
   deps: ToolResultPostDeps,
   webview?: ChatSurface,
-): Promise<{ accepted: string[]; lost: string[]; ignored: string[] }> {
+): Promise<{ accepted: string[]; lost: string[]; ignored: string[]; reason: string }> {
   const res = await deps.fetch(`${base}/api/tool-results`, {
     method: "POST",
     redirect: "error",
@@ -168,7 +173,7 @@ async function postToolResultsOnce(
       if (reason === "lease not owned" && !("lost_lease_call_ids" in responseBody)) lost.push(...remaining);
       else ignored.push(...remaining);
     }
-    return { accepted, lost, ignored };
+    return { accepted, lost, ignored, reason };
   }
   const retryable = isRetryableToolResultsStatus(res.status);
   throw new ToolResultsDeliveryError(
@@ -425,7 +430,7 @@ export async function postToolResults(
       if (pending.size) throw new ToolResultsDeliveryError(
         `Missing tool result acknowledgement for ${formatToolCallIds([...pending])}`, { retryable: true });
       if (ignored.size) throw new ToolResultsDeliveryError(
-        `Tool results not confirmed for ${formatToolCallIds([...ignored])}`, { retryable: false });
+        `Tool results not confirmed for ${formatToolCallIds([...ignored])}`, { retryable: false, reason: ack.reason });
       deps.diag(`tool-results POST response sid=${sid} attempt=${attempt}/${TOOL_RESULTS_POST_MAX_ATTEMPTS} call_ids=${callIds} accepted=${formatToolCallIds(accepted)} duration_ms=${Date.now() - startedAt}`);
       return;
     } catch (err) {

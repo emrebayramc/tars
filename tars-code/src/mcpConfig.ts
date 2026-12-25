@@ -34,6 +34,11 @@ function resolveHeaderFilePath(root: string, rawPath: string): string {
 
 function readHeaderFile(root: string, rawPath: string): string {
   const filePath = resolveHeaderFilePath(root, rawPath);
+  const within = (folder: string, file: string) => !path.relative(folder, file).startsWith("..") && !path.isAbsolute(path.relative(folder, file));
+  // The user allowed a file of the repository, which must not be a link to another one.
+  if (within(root, filePath) && !within(fs.realpathSync(root), fs.realpathSync(filePath))) {
+    throw new Error(`${filePath} links to a file outside the repository.`);
+  }
   const found = fs.statSync(filePath);
   if (!found.isFile() || found.size > MAX_HEADER_FILE_BYTES) throw new Error(`${filePath} is not a small text file.`);
   return fs.readFileSync(filePath, "utf-8").trim();

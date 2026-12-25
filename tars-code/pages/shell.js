@@ -75,6 +75,8 @@ function render({ active, home, pages }) {
   $('backend').textContent = home.backend.label;
   $('backend').className = `chip ${home.backend.online === undefined ? '' : home.backend.online ? 'online' : 'offline'}`;
   $('offline').hidden = home.backend.online !== false;
+  $('offline').firstElementChild.textContent = home.backend.problem ?? 'TARS can’t reach its backend.';
+  $('offline').querySelector('[data-action="start-backend"]').hidden = !home.backend.local || !!home.backend.problem;
 
   if (shown === active && shown !== undefined) return;
   const first = shown === undefined && !page && document.activeElement !== document.body;
@@ -107,7 +109,7 @@ function renderComposer() {
   $('submit').disabled = starting || !($('message').value.trim() || files.length);
   $('attachments').replaceChildren(...files.map(file => {
     const button = make('button', { type: 'button', textContent: file.name, title: `Remove ${file.name}` });
-    button.addEventListener('click', () => { files = files.filter(other => other !== file); renderComposer(); });
+    button.addEventListener('click', () => { files = files.filter(other => other !== file); send('draft', { files }); renderComposer(); });
     return button;
   }));
 }
@@ -135,10 +137,14 @@ async function attach(list) {
     });
     files.push({ name: file.name, mime, data: url.split(',')[1] });
   }
+  send('draft', { files });
   renderComposer();
 }
 
-$('message').addEventListener('input', renderComposer);
+$('message').addEventListener('input', () => {
+  send('draft', { text: $('message').value });
+  renderComposer();
+});
 $('message').addEventListener('keydown', event => {
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
   event.preventDefault();
@@ -311,7 +317,11 @@ function pick({ id, title, placeHolder, matchOnDescription, items }, reply) {
 
 onEvent((name, value) => {
   if (name === 'state') render(value);
-  else if (name === 'toggle-sidebar') toggleSidebar();
+  else if (name === 'draft') {
+    $('message').value = value.text ?? '';
+    files = value.files ?? [];
+    renderComposer();
+  } else if (name === 'toggle-sidebar') toggleSidebar();
   else if (name === 'focus') focusMessage();
   else if (name === 'withdraw') finish(value);
   else if (name === 'invalid') {

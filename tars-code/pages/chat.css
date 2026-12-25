@@ -77,7 +77,7 @@
     #bar #activeModelBar{grid-column:2;padding:0;font-size:13px}
     #bar #activeModelBar .model-pill{max-width:100%;padding:5px 9px;border:0;border-radius:8px;background:none;color:var(--muted);font:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     #activeModelBar .model-meta,#activeModelBar .model-change{display:none}
-    #queueForLater{display:none;grid-column:4;padding:6px 12px;border:0;border-radius:9px;background:var(--hover);color:var(--text);font:inherit;font-size:13px}
+    #queueForLater{grid-column:4;padding:6px 12px;border:0;border-radius:9px;background:var(--hover);color:var(--text);font:inherit;font-size:13px}
     #send,#send.stop{grid-column:5;width:32px;min-width:32px;height:32px;padding:0;border:0;border-radius:10px;background:var(--primary);color:var(--on-primary);font-size:0}
     #send:hover,#send.stop:hover{background:var(--primary-hover);opacity:1}
     #send:disabled{opacity:.4}

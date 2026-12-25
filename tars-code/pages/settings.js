@@ -124,7 +124,7 @@
     connecting: 'Connecting…', 'sign-in': 'Sign in to use it', blocked: 'Not allowed to run. Connect to allow it', failed: 'Could not connect', unused: 'Connects when TARS first needs it',
   };
 
-  function serverRow({ name, id, target, state, signedIn, tools, problem }) {
+  function serverRow({ name, id, target, state, signedIn, tools, problem, cancellable }) {
     const status = tools === undefined ? STATES[state] : `Ready with ${tools} ${tools === 1 ? 'tool' : 'tools'}`;
     const row = make('div', { className: `server ${tools === undefined ? state : 'connected'}` }, make('div', {},
       make('b', { textContent: name }), make('small', { textContent: `${status} · ${target}`, title: problem || target })));
@@ -137,6 +137,10 @@
       });
       row.append(button);
     };
+    if (cancellable) {
+      wait(row, name);
+      return row;
+    }
     if (tools === undefined && state !== 'connecting') send('mcp.connect', state === 'sign-in' ? 'Sign in' : 'Connect');
     if (signedIn) send('mcp.signOut', 'Sign out');
     return row;

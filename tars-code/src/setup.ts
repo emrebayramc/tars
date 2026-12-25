@@ -3,6 +3,7 @@ import {
   DEFAULT_LOCAL_URL,
   configuredServerUrl,
   isLocalUrl,
+  isOtherServer,
   isPlaceholderUrl,
   normalizeUrl,
   resolveApiKey,
@@ -24,6 +25,12 @@ export function needsConnectionSetup(): boolean {
   return !resolveApiKey();
 }
 
+async function saveServer(url: string, key?: string): Promise<void> {
+  const forgetsKey = !key && !!resolveApiKey() && isOtherServer(url);
+  await saveConnection({ url, key: key || (forgetsKey ? "" : undefined) });
+  if (forgetsKey) void host().ui.info("TARS removed the saved access key. It belonged to the server you used before.");
+}
+
 export async function promptForConnectionSetup(force = false): Promise<boolean> {
   if (!force && !needsConnectionSetup()) {
     return true;
@@ -41,7 +48,7 @@ export async function promptForConnectionSetup(force = false): Promise<boolean> 
   );
 
   if (pick === "Use Local Backend") {
-    await host().settings.setUser("serverUrl", DEFAULT_LOCAL_URL);
+    await saveServer(DEFAULT_LOCAL_URL);
     skippedSetupThisSession = false;
     return true;
   }
@@ -71,18 +78,24 @@ export async function promptForConnectionSetup(force = false): Promise<boolean> 
     return false;
   }
 
+  const keepsKey = !!resolveApiKey() && !isOtherServer(normalizedUrl);
   const accessKey = await host().ui.input({
     title: "TARS Access Key",
     prompt: "Enter the access key for this backend.",
     password: true,
-    placeHolder: resolveApiKey() ? "Leave blank to keep the saved key" : undefined,
+    placeHolder: keepsKey ? "Leave blank to keep the saved key" : isLocalUrl(normalizedUrl) ? "Leave blank if it has none" : undefined,
   });
-  if (accessKey === undefined || (!accessKey.trim() && !resolveApiKey())) {
+  if (accessKey === undefined) {
+    skippedSetupThisSession = true;
+    return false;
+  }
+  if (!accessKey.trim() && !keepsKey && !isLocalUrl(normalizedUrl)) {
+    void host().ui.error("TARS did not save this address. A server on another computer needs its access key.");
     skippedSetupThisSession = true;
     return false;
   }
 
-  await saveConnection({ url: normalizedUrl, key: accessKey.trim() || undefined });
+  await saveServer(normalizedUrl, accessKey.trim());
   skippedSetupThisSession = false;
   return true;
 }

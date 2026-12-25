@@ -193,11 +193,12 @@ export function startSignIn(): SignInAttempt {
     open: async () => {
       if (done) throw new Error("Sign-in was cancelled.");
       if (server.listening) return;
-      await new Promise<void>((resolve, reject) => {
+      const listening = new Promise<void>((resolve, reject) => {
         server.once("error", (error: NodeJS.ErrnoException) => reject(error.code === "EADDRINUSE"
           ? new Error(`Another app is using port ${REDIRECT_PORT}, which sign-in needs. Close it and try again.`) : error));
         server.listen(REDIRECT_PORT, "127.0.0.1", resolve);
       });
+      await Promise.race([listening, code]); // Cancelling rejects the code.
       timer = setTimeout(() => fail(new Error("Sign-in took too long. Try again.")), SIGN_IN_TIMEOUT_MS);
     },
     cancel: () => {

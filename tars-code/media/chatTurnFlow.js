@@ -145,6 +145,8 @@ function renderQueue() {
     if (queuedMessage[index].sending) return;
     var q = queuedMessage.splice(index, 1)[0];
     saveQueuedMessages();
+    // What was being typed takes its place in the queue.
+    if (inp.value.trim() || pendingFiles.length) queueMessage(inp.value.trim(), pendingFiles.slice());
     inp.value = q.text || '';
     inp.dispatchEvent(new Event('input'));
     inp.style.height = '';

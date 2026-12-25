@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { host, type ChatSurface } from "./host";
-import { normalizeUrl, resolveApiKey, saveConnection, validateHttpUrl } from "./backendConfig";
+import { isOtherServer, normalizeUrl, resolveApiKey, saveConnection, validateHttpUrl } from "./backendConfig";
 import { backendScopeId } from "./backendSessionScope";
 
 export interface CreateSettingsControllerOptions {
@@ -36,6 +36,7 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
   async function loadSettings(webview: ChatSurface) {
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
+    loaded = {};
     const settings: Record<string, string> = {
       TARS_CLIENT_SERVER_URL: host().settings.get<string>("serverUrl") || "",
       _apiKeyConfigured: resolveApiKey() ? "true" : "",
@@ -79,6 +80,10 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
     const clientApiKey = (settings.TARS_CLIENT_API_KEY || "").trim();
     const clearApiKey = settings.TARS_CLIENT_CLEAR_API_KEY === "true";
     const apiKeyChanged = clearApiKey ? !!resolveApiKey() : !!clientApiKey && clientApiKey !== resolveApiKey();
+    if (isOtherServer(clientServerUrl) && resolveApiKey() && !clientApiKey && !clearApiKey) {
+      webview.postMessage({ type: "settingsSaved", error: "Enter the access key of the new server too, or remove the saved one. It belongs to the server you used before." });
+      return;
+    }
     const qwenBase = (settings.TARS_CLIENT_QWEN_API_BASE || "").trim();
     const qwenKey = settings.TARS_CLIENT_QWEN_API_KEY || "";
     const clearQwenKey = settings.TARS_CLIENT_QWEN_CLEAR_KEY === "true";

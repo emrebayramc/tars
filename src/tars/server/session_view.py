@@ -35,7 +35,7 @@ def project_tool_approval(state: dict[str, Any], message: dict[str, Any]) -> dic
         }
     return {
         **message,
-        "content": "This tool approval is no longer pending.",
+        "content": "TARS asked for your approval.",
         "extras": {key: value for key, value in extras.items() if key != "approval"},
     }
 
@@ -55,9 +55,21 @@ def project_plan_approval(state: dict[str, Any], message: dict[str, Any]) -> dic
     }
 
 
+def project_attachments(message: dict[str, Any]) -> dict[str, Any]:
+    """Show what the user wrote and attached, not the file contents added for the model."""
+    names = message.get("attachment_names")
+    if not names:
+        return message
+    view = {key: value for key, value in message.items() if key not in {"user_text", "attachment_names"}}
+    view["content"] = " ".join([*filter(None, [message["user_text"]]), *(f"[{name}]" for name in names)])
+    return view
+
+
 def session_history_view(history: list[Any] | None, *, state=None) -> list[Any]:
     messages = []
     for message in history or []:
+        if isinstance(message, dict):
+            message = project_attachments(message)
         if state is not None and isinstance(message, dict):
             message = project_tool_approval(state, message)
             message = project_plan_approval(state, message)

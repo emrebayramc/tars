@@ -10,7 +10,7 @@ import { browserBatchBlock } from "./browserBatch";
 
 import { deliverRemoteToolResultsOnce, executeRemoteToolBatchOnce, recoverRemoteToolResult, isRemoteToolExecutionDeadlineError, RemoteToolExecutionUnconfirmedError, type PersistentRemoteToolResultStore } from "./remoteToolCoordinator";
 import { isReadOnlyToolBatch } from "./remoteToolExecutionWatchdog";
-import { claimToolExecutionLeases, renewToolExecutionLeases, isRetryableToolLeaseClaimError, isRetryableToolResultsError, normalizeToolExecutionTurnId, postToolDispatchReceipt, postToolResults, startToolExecutionLeaseHeartbeat, type ToolResultPayload } from "./toolResultsTransport";
+import { claimToolExecutionLeases, renewToolExecutionLeases, isRetryableToolLeaseClaimError, isRetryableToolResultsError, isTurnEndedError, normalizeToolExecutionTurnId, postToolDispatchReceipt, postToolResults, startToolExecutionLeaseHeartbeat, type ToolResultPayload } from "./toolResultsTransport";
 
 interface CreateRemoteToolExecutionControllerOptions {
   currentToolExecutionSessionId: (webview?: ChatSurface) => string;
@@ -483,6 +483,10 @@ export function createHandleRemoteToolExecute(opts: CreateRemoteToolExecutionCon
       const postDeps = { fetch: opts.nodeFetch, requestHeaders: opts.requestHeaders, updateCookie: opts.updateCookie,
         diag: opts.tarsDiagLine, formatError, onAccepted: (ids: string[]) => ids.forEach(id => acceptedCallIds.add(id)) };
       const reportDeliveryError = (error: unknown): void => {
+        if (isTurnEndedError(error)) {
+          opts.tarsDiagLine(`tool results not needed sid=${resolvedSid}: ${formatError(error)}`);
+          return;
+        }
         const report = isRetryableToolResultsError(error) ? reportRetryableToolResultDeliveryExhausted : reportUndeliverableToolResults;
         report(progressTarget.webview, resolvedSid, error, opts.tarsDiagLine);
       };
