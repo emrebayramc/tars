@@ -109,7 +109,7 @@ const CHAT_SURFACE_STYLES = `
     .repository-add{flex:0 0 auto;padding:6px 8px;border:1px dashed var(--vscode-widget-border,rgba(128,128,128,.35));border-radius:6px;background:transparent;color:var(--vscode-descriptionForeground);font-family:inherit;font-size:12px;text-align:center;cursor:pointer}
     .repository-add:hover{background:var(--vscode-list-hoverBackground,rgba(255,255,255,.06));color:var(--vscode-foreground)}
     .repository-sessions{display:flex;flex-direction:column;padding:2px}
-    .repository-group.collapsed .repository-sessions{display:none}
+    .repository-group.collapsed .repository-sessions, .repository-group.collapsed .repository-load-more{display:none}
     .repository-session-row{display:flex;align-items:center;gap:2px;border-radius:3px}
     .repository-session-row:hover{background:var(--vscode-list-hoverBackground,rgba(255,255,255,.06))}
     .repository-session-row.active{background:var(--vscode-list-activeSelectionBackground)}
