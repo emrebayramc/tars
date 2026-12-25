@@ -4,35 +4,37 @@ import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { McpError, type Tool } from "@modelcontextprotocol/sdk/types.js";
-import { createHash, randomUUID } from "node:crypto";
-import { createServer, type IncomingMessage } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createHash } from "node:crypto";
 import * as path from "node:path";
 
-import type { HostMcp, KeyValueStore, McpGateway } from "../host";
-import { repositoryMcpServers, type McpServer } from "../mcpConfig";
+import type { HostMcp, KeyValueStore } from "../host";
+import { headerFiles, repositoryMcpServers, resolveHeaders, type McpServer } from "../mcpConfig";
+import { isMcpRateLimited } from "../mcpResult";
 import { enrichedEnv } from "../shellEnv";
 import {
   ClientNeededError, createSignIn, isSignedIn, signOut, SignInNeededError, SLACK_URL, startSignIn, type SignInAttempt, type SignInServices,
 } from "./mcpSignIn";
 
 const CONNECT_TIMEOUT_MS = 20_000;
+const RETRY_AFTER_MS = 60_000;
 const SLACK_KEY = "desktop.slack";
 const ALLOWED_KEY = "desktop.mcpAllowed";
 /** Offered in every repository once the user connects it. */
-const SLACK: McpServer = { name: "Slack", version: "1", kind: "http", url: SLACK_URL, sse: false, headers: {}, headerFiles: [] };
+const SLACK: McpServer = { name: "Slack", version: "1", kind: "http", url: SLACK_URL, sse: false, headers: {} };
 
 interface Connection {
   client: Client;
   tools: Tool[];
 }
 
-interface Repository {
-  root: string;
+/** One started server. */
+interface Running {
   version: string;
-  /** A connection that closes leaves this list, and the next use starts a new one. */
-  servers: Map<string, Promise<Connection>>;
+  connection: Promise<Connection>;
+  failedAt?: number;
 }
+
+type Repository = Map<string, Running>;
 
 class NotAllowedError extends Error {
   constructor(server: string) {
@@ -40,14 +42,10 @@ class NotAllowedError extends Error {
   }
 }
 
-interface JsonRpcRequest {
-  id?: string | number;
-  method?: string;
-  params?: Record<string, unknown>;
-}
-
 export interface McpServerStatus {
   name: string;
+  /** Names this exact configuration, so that a button cannot act on another one. */
+  id: string;
   /** The address or command it runs at. */
   target: string;
   state: "connected" | "connecting" | "sign-in" | "blocked" | "failed" | "unused";
@@ -56,21 +54,37 @@ export interface McpServerStatus {
   problem?: string;
 }
 
+/** Running server programs. */
+const programs = new Set<StdioClientTransport>();
+
 const targetOf = (server: McpServer) => server.kind === "http" ? server.url : [server.command, ...server.args].join(" ");
 
-function createTransport(server: McpServer, services: SignInServices, attempt?: SignInAttempt) {
+/** Everything that decides what a server does, on one line so that nothing is pushed out of sight. */
+function describe(root: string, server: McpServer): string {
+  const files = server.kind === "http" ? headerFiles(server.headers) : [];
+  const details = server.kind === "http" ? [server.url, ...files.length ? [`(receives ${files.join(", ")})`] : []] : [
+    ...Object.entries(server.env).map(([name, value]) => `${name}=${value}`), targetOf(server),
+    ...server.cwd === root ? [] : [`(in ${server.cwd})`],
+  ];
+  return details.join(" ").replace(/[\s\p{C}]+/gu, " ");
+}
+
+function createTransport(root: string, server: McpServer, services: SignInServices, attempt?: SignInAttempt) {
   if (server.kind === "stdio") {
     const env = Object.fromEntries(
       Object.entries({ ...enrichedEnv(), ...server.env }).filter((entry): entry is [string, string] => entry[1] !== undefined),
     );
-    return new StdioClientTransport({
+    const program = new StdioClientTransport({
       command: server.command, args: server.args, env, cwd: server.cwd, stderr: "ignore",
     });
+    programs.add(program);
+    program.onclose = () => { programs.delete(program); };
+    return program;
   }
   // A server with its own credentials in the configuration does not need a sign-in.
   const configured = Object.keys(server.headers).some(name => name.toLowerCase() === "authorization");
   const options = {
-    requestInit: { headers: server.headers },
+    requestInit: { headers: resolveHeaders(root, server.headers) },
     authProvider: configured ? undefined : createSignIn(server, services, attempt),
   };
   return server.sse
@@ -78,10 +92,10 @@ function createTransport(server: McpServer, services: SignInServices, attempt?: 
     : new StreamableHTTPClientTransport(new URL(server.url), options);
 }
 
-async function connect(server: McpServer, services: SignInServices, attempt?: SignInAttempt): Promise<Connection> {
+async function connect(root: string, server: McpServer, services: SignInServices, attempt?: SignInAttempt): Promise<Connection> {
   if (server.problem) throw new Error(server.problem);
   const client = new Client({ name: "TARS", version: "1.0.0" });
-  const transport = createTransport(server, services, attempt);
+  const transport = createTransport(root, server, services, attempt);
   try {
     await client.connect(transport, { timeout: CONNECT_TIMEOUT_MS });
     const tools: Tool[] = [];
@@ -96,41 +110,44 @@ async function connect(server: McpServer, services: SignInServices, attempt?: Si
     await client.close();
     if (attempt && error instanceof ClientNeededError) {
       await error.enter();
-      return connect(server, services, attempt);
+      return connect(root, server, services, attempt);
     }
     if (!attempt || !(error instanceof UnauthorizedError) || transport instanceof StdioClientTransport) throw error;
     await transport.finishAuth(await attempt.code);
-    return connect(server, services);
+    return connect(root, server, services);
   }
 }
 
-function close(repository: Repository | undefined): void {
-  for (const connection of repository?.servers.values() ?? []) {
-    // A server that never connected was already closed and reported.
-    connection.then(({ client }) => client.close()).catch(() => { });
+/** Closing gives a program time to finish, which an app that quits does not have. */
+function stopPrograms(): void {
+  for (const { pid } of programs) {
+    try {
+      if (pid) process.kill(pid);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") console.error(`Could not stop an MCP server: ${String(error)}`);
+    }
   }
 }
 
-async function readBody(request: IncomingMessage): Promise<JsonRpcRequest> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(chunk as Buffer);
-  return JSON.parse(Buffer.concat(chunks).toString("utf8")) as JsonRpcRequest;
+function close(running: Running | undefined): void {
+  // A server that never connected was already closed and reported.
+  running?.connection.then(({ client }) => client.close()).catch(() => { });
 }
 
-/** Runs the selected repository's MCP servers and offers their tools through one local endpoint. */
+/** Runs the MCP servers of each repository that uses them. */
 export function createMcp(services: SignInServices, state: KeyValueStore, notify: {
   warn(message: string): void;
   /** Resolves to true when the user wants to sign in now. */
   offerSignIn(message: string): Promise<boolean>;
-  /** Resolves to true when the user lets this repository use these servers. */
-  allowServers(root: string, servers: string[]): Promise<boolean>;
+  /** Whether the user lets this repository use these servers. Undefined when nobody could answer. */
+  allowServers(root: string, servers: string[]): Promise<boolean | undefined>;
 }) {
-  let repository: Repository | undefined;
+  const repositories = new Map<string, Repository>();
   let attempt: SignInAttempt | undefined;
-  /** How many tools each server had when the user connected it, by configuration version. */
-  const checked = new Map<string, number>();
-  /** What the user was asked since the app started. */
-  const asked = new Map<string, Promise<boolean>>();
+  /** Servers the user said no to since the app started. */
+  const declined = new Set<string>();
+  /** Servers whose problem the user has seen. */
+  const reported = new Set<string>();
 
   function serversFor(root: string | undefined): McpServer[] {
     const servers = root ? repositoryMcpServers(root) : [];
@@ -141,67 +158,64 @@ export function createMcp(services: SignInServices, state: KeyValueStore, notify
   const fingerprint = (root: string, { name, version }: McpServer) =>
     createHash("sha256").update(JSON.stringify([root, name, version])).digest("hex");
   const allowedServers = () => state.get<string[]>(ALLOWED_KEY) ?? [];
-  const isAllowed = (root: string, server: McpServer) => server === SLACK || allowedServers().includes(fingerprint(root, server));
+  /** A server with a problem never runs. */
+  const isAllowed = (root: string, server: McpServer) =>
+    server === SLACK || !!server.problem || allowedServers().includes(fingerprint(root, server));
 
   async function allow(root: string, servers: McpServer[]): Promise<void> {
     await state.update(ALLOWED_KEY, [...new Set([...allowedServers(), ...servers.map(server => fingerprint(root, server))])]);
   }
 
   /** A cloned repository can name any program, so the user decides before its servers start. */
-  function askToAllow(root: string, servers: McpServer[]): Promise<boolean> {
-    const key = servers.map(server => fingerprint(root, server)).join();
-    const answer = asked.get(key) ?? notify.allowServers(root, servers.map(server => {
-      const files = server.kind === "http" && server.headerFiles.length ? ` (receives ${server.headerFiles.join(", ")})` : "";
-      // On one line, so that a name cannot push the real command out of sight.
-      return `${server.name}: ${targetOf(server)}${files}`.replace(/\s+/g, " ");
-    })).then(async accepted => {
-      if (accepted) await allow(root, servers);
-      return accepted;
-    });
-    asked.set(key, answer);
-    return answer;
+  async function askToAllow(root: string, servers: McpServer[]): Promise<boolean | undefined> {
+    const accepted = await notify.allowServers(root, servers.map(server => `${server.name}: ${describe(root, server)}`));
+    if (accepted) await allow(root, servers);
+    if (accepted === false) {
+      for (const server of servers) declined.add(fingerprint(root, server));
+      notify.warn(`Not using these MCP servers: ${servers.map(server => server.name).join(", ")}. You can still connect them in Settings.`);
+    }
+    return accepted;
   }
 
-  function keep(target: Repository, server: McpServer, connection: Promise<Connection>): void {
-    target.servers.set(server.name, connection);
+  function repositoryAt(root: string): Repository {
+    const repository = repositories.get(root) ?? new Map<string, Running>();
+    repositories.set(root, repository);
+    return repository;
+  }
+
+  function keep(root: string, server: McpServer, connection: Promise<Connection>): void {
+    const repository = repositoryAt(root);
+    const running: Running = { version: server.version, connection };
+    close(repository.get(server.name));
+    repository.set(server.name, running);
     connection.then(({ client }) => {
-      client.onclose = () => {
-        if (repository !== target || target.servers.get(server.name) !== connection) return;
-        target.servers.delete(server.name);
-        checked.delete(server.version);
-      };
-    }).catch(() => { }); // Whoever started the connection reports this.
+      reported.delete(fingerprint(root, server));
+      // The next use starts a new connection.
+      client.onclose = () => { if (repository.get(server.name) === running) repository.delete(server.name); };
+    }, () => { running.failedAt = Date.now(); }); // Whoever started the connection reports this.
   }
-
-  const inUse = (root: string | undefined) => root && repository?.root === path.resolve(root) ? repository : undefined;
 
   /** Connect a server the user chose, opening the browser if it needs a sign-in. */
   async function signInAndConnect(server: McpServer, root: string | undefined): Promise<void> {
-    if (root && !isAllowed(path.resolve(root), server)) await allow(path.resolve(root), [server]);
+    if (root && !isAllowed(root, server)) await allow(root, [server]);
     attempt?.cancel();
-    const started = attempt = await startSignIn();
+    const started = attempt = startSignIn();
     let connection: Connection;
     try {
-      connection = await connect(server, services, started);
+      connection = await connect(root ?? "", server, services, started);
     } finally {
       started.cancel(); // Has no effect after a completed sign-in.
       if (attempt === started) attempt = undefined;
     }
-    checked.set(server.version, connection.tools.length);
     if (server === SLACK) await state.update(SLACK_KEY, true);
-    // A repository that is in use gets the tools right away.
-    const target = inUse(root);
-    if (!target) {
-      await connection.client.close();
-      return;
-    }
-    const previous = target.servers.get(server.name);
-    keep(target, server, Promise.resolve(connection));
-    previous?.then(({ client }) => client.close()).catch(() => { });
+    if (root) keep(root, server, Promise.resolve(connection));
+    else await connection.client.close();
   }
 
   function report(root: string, server: McpServer, error: unknown): void {
-    if (error instanceof NotAllowedError) return;
+    const key = fingerprint(root, server);
+    if (error instanceof NotAllowedError || reported.has(key)) return;
+    reported.add(key);
     if (!(error instanceof SignInNeededError)) {
       notify.warn(`Could not connect to the MCP server "${server.name}": ${String(error)}`);
       return;
@@ -213,14 +227,16 @@ export function createMcp(services: SignInServices, state: KeyValueStore, notify
 
   async function status(server: McpServer, root: string | undefined): Promise<McpServerStatus> {
     const shown = {
-      name: server.name, target: targetOf(server),
+      name: server.name, id: fingerprint(root ?? "", server),
+      // Until the user allows it, show all of what connecting would allow.
+      target: root && !isAllowed(root, server) ? describe(root, server) : targetOf(server),
       signedIn: server.kind === "http" && await isSignedIn(services.secrets, server.url),
     };
-    const connection = inUse(root)?.servers.get(server.name);
-    if (!connection) return { ...shown, state: "unused", tools: checked.get(server.version) };
+    const running = root ? repositories.get(root)?.get(server.name) : undefined;
+    if (running?.version !== server.version) return { ...shown, state: server.problem ? "failed" : "unused", problem: server.problem };
     const pending = Symbol();
     try {
-      const settled = await Promise.race([connection, Promise.resolve(pending)]);
+      const settled = await Promise.race([running.connection, Promise.resolve(pending)]);
       return typeof settled === "symbol" ? { ...shown, state: "connecting" } : { ...shown, state: "connected", tools: settled.tools.length };
     } catch (error) {
       if (error instanceof SignInNeededError) return { ...shown, state: "sign-in" };
@@ -228,143 +244,100 @@ export function createMcp(services: SignInServices, state: KeyValueStore, notify
     }
   }
 
-  async function connections(): Promise<[string, Connection][]> {
+  /** Start what this repository is missing, stop what it no longer has, and wait for the rest. */
+  async function connections(root: string): Promise<[string, Connection][]> {
+    const repository = repositoryAt(root);
+    const servers = serversFor(root);
+    for (const [name, running] of repository) {
+      if (servers.some(server => server.name === name && server.version === running.version)) continue;
+      repository.delete(name);
+      close(running);
+    }
+    const missing = servers.filter(server => {
+      const running = repository.get(server.name);
+      return !running || (running.failedAt && Date.now() - running.failedAt > RETRY_AFTER_MS);
+    });
+    const unknown = missing.filter(server => !isAllowed(root, server) && !declined.has(fingerprint(root, server)));
+    const answer = unknown.length ? askToAllow(root, unknown) : undefined;
+    for (const server of missing) {
+      const connection = (async () => {
+        if (!isAllowed(root, server) && !(unknown.includes(server) && await answer)) throw new NotAllowedError(server.name);
+        return connect(root, server, services);
+      })();
+      keep(root, server, connection);
+      connection.catch(error => report(root, server, error));
+    }
     const found: [string, Connection][] = [];
-    for (const [name, connection] of repository?.servers ?? []) {
+    for (const [name, { connection }] of [...repository]) {
       try {
         found.push([name, await connection]);
       } catch {
-        // Reported once when the repository was selected.
+        // Reported once when it failed.
       }
     }
     return found;
   }
 
-  async function handle({ method, params = {} }: JsonRpcRequest): Promise<unknown> {
-    if (method === "initialize") {
-      return {
-        protocolVersion: params.protocolVersion,
-        capabilities: { tools: {} },
-        serverInfo: { name: "TARS MCP gateway", version: "1.0.0" },
-      };
-    }
-    if (method === "tools/list") {
-      const tools: Tool[] = [];
-      for (const [server, connection] of await connections()) {
-        for (const tool of connection.tools) tools.push({ ...tool, name: `${server}_${tool.name}` });
-      }
-      return { tools };
-    }
-    if (method === "tools/call") {
-      for (const [server, connection] of await connections()) {
-        const tool = connection.tools.find(candidate => `${server}_${candidate.name}` === params.name);
+  const hostMcp: HostMcp = {
+    listTools: async root => (await connections(path.resolve(root))).flatMap(([server, { tools }]) =>
+      tools.map(tool => ({ ...tool, name: `${server}_${tool.name}` }))),
+    callTool: async (root, name, args) => {
+      for (const [server, { client, tools }] of await connections(path.resolve(root))) {
+        const tool = tools.find(candidate => `${server}_${candidate.name}` === name);
         if (!tool) continue;
         try {
-          return await connection.client.callTool({
-            name: tool.name, arguments: params.arguments as Record<string, unknown> | undefined,
-          });
+          return await client.callTool({ name: tool.name, arguments: args });
         } catch (error) {
           // An error the server itself sent means the connection works. After any other, start a new one.
-          if (!(error instanceof McpError)) await connection.client.close();
+          if (!(error instanceof McpError) && !isMcpRateLimited(error)) await client.close();
           throw error;
         }
       }
-      throw new Error(`Unknown MCP tool: ${String(params.name)}`);
-    }
-    throw new Error(`Unsupported MCP method: ${String(method)}`);
-  }
-
-  async function startGateway(): Promise<McpGateway> {
-    // The path is a secret, so other programs on this computer cannot use the tools.
-    const endpoint = `/${randomUUID()}`;
-    const session = randomUUID();
-    const server = createServer((request, response) => {
-      void (async () => {
-        if (request.method !== "POST" || request.url !== endpoint) {
-          response.writeHead(404).end();
-          return;
-        }
-        const message = await readBody(request);
-        if (message.id === undefined) {
-          response.writeHead(202).end();
-          return;
-        }
-        let reply: Record<string, unknown>;
-        try {
-          reply = { result: await handle(message) };
-        } catch (error) {
-          reply = { error: { code: -32000, message: error instanceof Error ? error.message : String(error) } };
-        }
-        response.writeHead(200, { "Content-Type": "application/json", "Mcp-Session-Id": session });
-        response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, ...reply }));
-      })().catch(error => {
-        console.error(`MCP request failed: ${String(error)}`);
-        response.writeHead(400).end("Invalid request");
-      });
-    });
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
-    });
-    return {
-      address: `http://127.0.0.1:${(server.address() as AddressInfo).port}${endpoint}`,
-      dispose: () => { server.close(); },
-    };
-  }
-
-  const hostMcp: HostMcp = {
-    setRepositoryRoot: async requestedRoot => {
-      const root = path.resolve(requestedRoot);
-      const servers = serversFor(root);
-      const version = JSON.stringify(servers);
-      const changed = repository?.root !== root || repository.version !== version;
-      if (changed) {
-        close(repository);
-        repository = { root, version, servers: new Map() };
-      }
-      const target = repository!;
-      const missing = servers.filter(server => !target.servers.has(server.name));
-      const unknown = missing.filter(server => !isAllowed(root, server));
-      const allowed = unknown.length ? askToAllow(root, unknown) : undefined;
-      for (const server of missing) {
-        const connection = unknown.includes(server) ? allowed!.then(accepted => {
-          if (!accepted) throw new NotAllowedError(server.name);
-          return connect(server, services);
-        }) : connect(server, services);
-        keep(target, server, connection);
-        connection.catch(error => report(root, server, error));
-      }
-      return { changed, ready: async () => { await connections(); } };
+      throw new Error(`Unknown MCP tool: ${name}`);
     },
-    startGateway,
   };
 
-  const find = (name: string, root: string | undefined): McpServer => {
-    const server = name === SLACK.name && !serversFor(root).some(other => other.name === name)
-      ? SLACK : serversFor(root).find(other => other.name === name);
-    if (!server) throw new Error(`There is no MCP server named "${name}" here anymore.`);
+  /** The server a button in Settings stands for. Slack has no `id` before it is connected. */
+  function find(name: string, id: string | undefined, root: string | undefined): McpServer {
+    const server = serversFor(root).find(other => other.name === name) ?? (name === SLACK.name ? SLACK : undefined);
+    if (!server || (server !== SLACK && fingerprint(root ?? "", server) !== id)) {
+      throw new Error(`The MCP server "${name}" changed. Check it in the list and try again.`);
+    }
     return server;
-  };
+  }
+
+  const resolved = (root: string | undefined) => root && path.resolve(root);
 
   return {
     ...hostMcp,
     /** The servers available in a repository. */
-    list: (root: string | undefined) => Promise.all(serversFor(root).map(server => status(server, root))),
-    connect: (name: string, root: string | undefined) => signInAndConnect(find(name, root), root),
+    list: (folder: string | undefined) => {
+      const root = resolved(folder);
+      return Promise.all(serversFor(root).map(server => status(server, root)));
+    },
+    connect: async (name: string, id: string | undefined, folder: string | undefined) =>
+      signInAndConnect(find(name, id, resolved(folder)), resolved(folder)),
     cancelSignIn: () => attempt?.cancel(),
     /** Forget a sign-in. Slack is also taken off the list. */
-    signOut: async (name: string, root: string | undefined): Promise<void> => {
-      const server = find(name, root);
-      checked.delete(server.version);
-      if (server.kind === "http") await signOut(services.secrets, server.url);
+    signOut: async (name: string, id: string | undefined, folder: string | undefined): Promise<void> => {
+      const server = find(name, id, resolved(folder));
+      if (server.kind !== "http") return;
+      await signOut(services.secrets, server.url);
       if (server === SLACK) await state.update(SLACK_KEY, undefined);
-      const target = inUse(root);
-      const connection = target?.servers.get(name);
-      if (!target || !connection) return;
-      keep(target, server, Promise.reject(new SignInNeededError(name)));
-      connection.then(({ client }) => client.close()).catch(() => { });
+      // The sign-in was for the address, whichever repository uses it.
+      for (const [root, repository] of repositories) {
+        for (const other of [...serversFor(root), SLACK]) {
+          if (other.kind !== "http" || other.url !== server.url || !repository.has(other.name)) continue;
+          keep(root, other, Promise.reject(new SignInNeededError(other.name)));
+        }
+      }
     },
-    dispose: () => { attempt?.cancel(); close(repository); repository = undefined; },
+    dispose: () => {
+      attempt?.cancel();
+      stopPrograms();
+      for (const repository of repositories.values()) for (const running of repository.values()) close(running);
+      repositories.clear();
+    },
   };
 }
 

@@ -2,7 +2,7 @@
 
 You can run the whole backend and the terminal client on your machine with one
 model API key. No cloud storage account is needed. This page covers setup,
-connecting the desktop editor, optional web search, the checks to run, and
+connecting the desktop app, optional web search, the checks to run, and
 where local state is written.
 
 ## Set up the backend

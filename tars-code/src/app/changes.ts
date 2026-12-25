@@ -26,7 +26,7 @@ export interface Changes {
 
 async function git(folder: string, ...args: string[]): Promise<string> {
   // Without optional locks this never gets in the way of Git commands TARS runs.
-  const { stdout } = await run("git", ["--no-optional-locks", ...args], {
+  const { stdout } = await run("git", ["--no-optional-locks", "--literal-pathspecs", ...args], {
     cwd: folder, env: enrichedEnv(), maxBuffer: MAX_DIFF_BYTES,
   });
   return stdout;
@@ -80,7 +80,8 @@ export async function readChanges(folder: string, scope: ChangeScope): Promise<C
     // Git counts no lines in binary files.
     if (file && added !== "-") Object.assign(file, { added: Number(added), deleted: Number(deleted) });
   }
-  for (const name of untracked.split("\0")) if (name) files.set(name, { path: name, state: "untracked" });
+  // A name that ends in a slash is another repository inside this one.
+  for (const name of untracked.split("\0")) if (name && !name.endsWith("/")) files.set(name, { path: name, state: "untracked" });
   return { against, files: [...files.values()].sort((left, right) => left.path.localeCompare(right.path)) };
 }
 

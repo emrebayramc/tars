@@ -3,7 +3,7 @@ import * as path from "path";
 import { fetchFailureDiagnostics } from "./fetchFailureDiagnostics";
 
 interface ServerConnection {
-  serverUrl: string;
+  serverUrl: () => string;
   getApiKey: () => string;
 }
 
@@ -79,7 +79,7 @@ export async function toolGenerateImage(
     headers.Authorization = `Bearer ${apiKey}`;
   }
 
-  const url = `${conn.serverUrl.replace(/\/+$/, "")}/api/media/image/generate`;
+  const url = `${conn.serverUrl().replace(/\/+$/, "")}/api/media/image/generate`;
   let resp: Response;
   try {
     resp = await fetch(url, { method: "POST", headers, body: form });

@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 interface ServerConnection {
-  serverUrl: string;
+  serverUrl: () => string;
   getApiKey: () => string;
 }
 
@@ -79,7 +79,7 @@ export async function toolGenerateVideo(
     headers.Authorization = `Bearer ${apiKey}`;
   }
 
-  const url = `${conn.serverUrl.replace(/\/+$/, "")}/api/media/sora/generate`;
+  const url = `${conn.serverUrl().replace(/\/+$/, "")}/api/media/sora/generate`;
   const resp = await fetch(url, { method: "POST", headers, body: form });
   if (!resp.ok) {
     const body = await resp.text().catch(() => "");

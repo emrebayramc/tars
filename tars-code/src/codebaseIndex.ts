@@ -16,9 +16,9 @@ function emitProgress(msg: string): void {
   }
 }
 
-function buildEmbedFn(serverUrl: string, getApiKey: () => string): EmbedFn {
+function buildEmbedFn(serverUrl: () => string, getApiKey: () => string): EmbedFn {
   return async (texts: string[]): Promise<EmbedResponse> => {
-    const url = `${serverUrl.replace(/\/+$/, "")}/api/codebase/embed`;
+    const url = `${serverUrl().replace(/\/+$/, "")}/api/codebase/embed`;
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     const key = getApiKey();
     if (key) {
@@ -47,7 +47,7 @@ function buildEmbedFn(serverUrl: string, getApiKey: () => string): EmbedFn {
 
 export function getCodebaseIndex(
   workspaceDir: string,
-  serverUrl: string,
+  serverUrl: () => string,
   getApiKey: () => string,
 ): CodebaseIndex {
   if (_instance && _instanceWorkspace === workspaceDir) {
@@ -116,13 +116,16 @@ export function disposeCodebaseIndex(): void {
 export async function executeSemanticSearch(
   args: { query: string; limit?: number },
   workspaceDir: string,
-  serverUrl: string,
+  serverUrl: () => string,
   getApiKey: () => string,
 ): Promise<string> {
   const index = getCodebaseIndex(workspaceDir, serverUrl, getApiKey);
   const results = await index.search(args.query, Math.max(1, Math.min(50, args.limit ?? 10)));
   const meta = index.embeddingMeta();
   const status = `(Local index: ${index.chunkCount()} chunks, model=${meta.model}, dim=${meta.dim}${index.isIndexing() ? ", indexing in progress" : ""})`;
+  if (results.length === 0 && index.chunkCount() === 0 && index.isIndexing()) {
+    return "The code index of this repository is still being built. Use Grep now, or try SemanticSearch again shortly.";
+  }
   if (results.length === 0) {
     return `No semantic code matches for: ${args.query}\n${status}`;
   }

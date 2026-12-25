@@ -148,14 +148,16 @@ export interface HostTerminals {
   toggleRepository(repository: { id: string; path: string; name: string }): void;
 }
 
-export interface McpGateway extends Disposable {
-  address: string;
+export interface McpTool {
+  /** Starts with the server's name. */
+  name: string;
+  description?: string;
 }
 
+/** The MCP servers of each repository. They start when a repository first uses them. */
 export interface HostMcp {
-  /** Serve this repository's MCP servers; `ready` resolves once they are registered. */
-  setRepositoryRoot(root: string): Promise<{ changed: boolean; ready(): Promise<void> }>;
-  startGateway(): PromiseLike<McpGateway | undefined>;
+  listTools(root: string): Promise<McpTool[]>;
+  callTool(root: string, name: string, args: Record<string, unknown>): Promise<unknown>;
 }
 
 export interface EditorHost {

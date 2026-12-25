@@ -225,7 +225,7 @@ $('dialog').addEventListener('cancel', event => {
   finish(id);
 });
 
-function modal({ id, level, message, detail, actions }, reply) {
+function modal({ id, message, detail, actions }, reply) {
   const choose = (label, value) => {
     const button = make('button', { type: 'button', textContent: label });
     button.addEventListener('click', () => { reply(value); finish(id); });
@@ -235,9 +235,9 @@ function modal({ id, level, message, detail, actions }, reply) {
   const choices = actions.map(action => choose(action, action)).reverse();
   const primary = choices.at(-1) ?? choose('OK');
   primary.classList.add('primary');
-  // A key pressed while typing must not accept a warning.
-  primary.autofocus = level !== 'warn' || !actions.length;
-  return make('form', {},
+  // A question can open while the user types, so no key may answer it by accident.
+  primary.autofocus = !actions.length;
+  return make('form', { tabIndex: -1, autofocus: actions.length > 0 },
     make('h3', { textContent: message }),
     ...detail ? [make('p', { textContent: detail })] : [],
     make('div', { className: 'actions' }, ...actions.length ? [choose('Cancel')] : [], ...choices.length ? choices : [primary]));
@@ -260,13 +260,18 @@ function input({ id, title, prompt, value, placeHolder, password }, reply) {
   return form;
 }
 
+/** A repository can have more files than a page can draw. */
+const MAX_SHOWN_OPTIONS = 300;
+
 function pick({ id, title, placeHolder, matchOnDescription, items }, reply) {
   const search = make('input', { placeholder: placeHolder ?? 'Search', autofocus: true, ariaLabel: title });
   const list = make('div', { className: 'options' });
   let matches = [];
+  let total = 0;
   let selected = 0;
   const choose = index => { reply(index); finish(id); };
   const draw = () => {
+    const more = total - matches.length;
     list.replaceChildren(...matches.map(({ item, index }, position) => {
       const button = make('button', { type: 'button', className: `option${position === selected ? ' current' : ''}` },
         make('span', { textContent: item.label }), make('small', { textContent: item.description ?? '', title: item.description ?? '' }));
@@ -278,12 +283,14 @@ function pick({ id, title, placeHolder, matchOnDescription, items }, reply) {
         button.classList.add('current');
       });
       return button;
-    }));
+    }), ...more ? [make('p', { textContent: `${more} more. Type to narrow the list.` })] : []);
   };
   const filter = () => {
     const query = search.value.trim().toLowerCase();
     matches = items.map((item, index) => ({ item, index })).filter(({ item }) =>
       item.label.toLowerCase().includes(query) || (matchOnDescription && item.description?.toLowerCase().includes(query)));
+    total = matches.length;
+    matches = matches.slice(0, MAX_SHOWN_OPTIONS);
     selected = 0;
     draw();
   };

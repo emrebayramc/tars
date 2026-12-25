@@ -129,6 +129,7 @@ export function createSignIn(server: { name: string; url: string }, services: Si
         throw new Error(`${server.name} asked to sign in on a page that is not secure.`);
       }
       if (slack) url.searchParams.set("scope", SLACK_SCOPES.join(" "));
+      await attempt.open();
       if (!await openExternal(url.toString())) throw new Error("The browser did not open.");
     },
     invalidateCredentials: async scope => {
@@ -142,6 +143,8 @@ export function createSignIn(server: { name: string; url: string }, services: Si
 export interface SignInAttempt {
   readonly state: string;
   readonly code: Promise<string>;
+  /** Start waiting. Until then the attempt needs no port and has no time limit. */
+  open(): Promise<void>;
   cancel(): void;
 }
 
@@ -150,7 +153,7 @@ function donePage(message: string): string {
 <body style="display:grid;place-content:center;height:90vh;font:16px system-ui;color-scheme:light dark">${message}</body></html>`;
 }
 
-export async function startSignIn(): Promise<SignInAttempt> {
+export function startSignIn(): SignInAttempt {
   const state = randomUUID();
   let finish!: (code: string) => void;
   let fail!: (error: Error) => void;
@@ -177,16 +180,26 @@ export async function startSignIn(): Promise<SignInAttempt> {
       fail(new Error("Sign-in was not completed."));
     }
   });
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", (error: NodeJS.ErrnoException) => reject(error.code === "EADDRINUSE"
-      ? new Error(`Another app is using port ${REDIRECT_PORT}, which sign-in needs. Close it and try again.`) : error));
-    server.listen(REDIRECT_PORT, "127.0.0.1", resolve);
-  });
-  const timer = setTimeout(() => fail(new Error("Sign-in took too long. Try again.")), SIGN_IN_TIMEOUT_MS);
-  const close = () => { clearTimeout(timer); server.close(); };
+  let timer: NodeJS.Timeout | undefined;
+  let done = false;
+  const close = () => {
+    done = true;
+    clearTimeout(timer);
+    server.close();
+  };
   code.then(close, close);
   return {
     state, code,
+    open: async () => {
+      if (done) throw new Error("Sign-in was cancelled.");
+      if (server.listening) return;
+      await new Promise<void>((resolve, reject) => {
+        server.once("error", (error: NodeJS.ErrnoException) => reject(error.code === "EADDRINUSE"
+          ? new Error(`Another app is using port ${REDIRECT_PORT}, which sign-in needs. Close it and try again.`) : error));
+        server.listen(REDIRECT_PORT, "127.0.0.1", resolve);
+      });
+      timer = setTimeout(() => fail(new Error("Sign-in took too long. Try again.")), SIGN_IN_TIMEOUT_MS);
+    },
     cancel: () => {
       fail(new Error("Sign-in was cancelled."));
       close(); // Right away, because another sign-in may need the port.

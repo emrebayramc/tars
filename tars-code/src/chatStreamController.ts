@@ -62,7 +62,7 @@ interface ChatStreamControllerOptions {
   broadcastToWebviews: (message: Record<string, unknown>) => void;
   gatherWorkspaceContext: (wsFolder: string, diag: (line: string) => void) => string | undefined;
   gatherLocalProjectSkills: (wsFolder: string) => string | undefined;
-  collectIdeContext: () => string | undefined;
+  collectIdeContext: (repositoryPath: string) => string | undefined;
   repositoryPathForSession: (sessionId: string | undefined) => string | undefined;
   prepareExecutionContext?: (webview: ChatSurface, sessionId: string, workspaceDir: string) => Promise<void>;
 }
@@ -199,7 +199,7 @@ export function createChatStreamController(opts: ChatStreamControllerOptions): C
     if (wsCtx) { fd.append("workspace_context", wsCtx); }
     const localSkills = opts.gatherLocalProjectSkills(wsFolder ?? "");
     if (localSkills) { fd.append("local_project_skills", localSkills); }
-    const ideCtx = opts.collectIdeContext();
+    const ideCtx = opts.collectIdeContext(wsFolder ?? "");
     if (ideCtx) { fd.append("ide_context", ideCtx); }
     for (const f of files ?? []) {
       const bytes = Buffer.from(f.data, "base64");

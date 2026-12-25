@@ -32,13 +32,14 @@
   const makeRoom = () => { if (isCramped()) document.body.classList.add('no-sidebar'); };
   addEventListener('resize', makeRoom);
 
-  function open(next = tab) {
+  /** Only something the user did may move the keyboard to the terminal. */
+  function open(next = tab, focus = true) {
     tab = TABS.includes(next) ? next : 'changes';
     localStorage.setItem('panelTab', tab);
     localStorage.setItem('panelOpen', '1');
     document.body.classList.add('panel');
     makeRoom();
-    draw();
+    draw(focus);
   }
 
   function close() {
@@ -50,7 +51,7 @@
 
   const toggle = next => isOpen() && (!next || next === tab) ? close() : open(next);
 
-  function draw() {
+  function draw(focus = false) {
     $('togglePanel').ariaExpanded = String(isOpen());
     for (const name of TABS) {
       const shown = isOpen() && name === tab;
@@ -61,7 +62,7 @@
     if (!isOpen()) return;
     if (tab === 'changes') void refreshChanges();
     if (tab === 'files' && !$('fileView').childElementCount) void refreshFiles();
-    if (tab === 'terminal') void showTerminals();
+    if (tab === 'terminal') void showTerminals(focus);
   }
 
   $('togglePanel').addEventListener('click', () => toggle());
@@ -327,23 +328,23 @@
 
   const visibleTerminals = () => terminals.filter(terminal => !terminal.folder || terminal.folder === folder);
 
-  async function showTerminals() {
+  async function showTerminals(focus) {
     terminals = await call('terminals');
-    if (!visibleTerminals().some(terminal => terminal.folder) && folder) await newTerminal();
-    else drawTerminals();
+    if (!visibleTerminals().some(terminal => terminal.folder) && folder) await newTerminal(focus);
+    else drawTerminals(focus);
   }
 
-  async function newTerminal() {
+  async function newTerminal(focus) {
     try {
       currentTerminal = await call('terminal-open');
       terminals = await call('terminals');
-      drawTerminals();
+      drawTerminals(focus);
     } catch (error) {
       showProblem(error);
     }
   }
 
-  function drawTerminals() {
+  function drawTerminals(focus = false) {
     for (const [id, screen] of screens) {
       if (terminals.some(terminal => terminal.id === id)) continue;
       screen.view.dispose();
@@ -356,7 +357,7 @@
     }
     $('terminalList').replaceChildren(...shown.map(({ id, title, folder: owner }) => {
       const select = make('button', { textContent: title, ariaPressed: String(id === currentTerminal) });
-      select.addEventListener('click', () => { currentTerminal = id; drawTerminals(); });
+      select.addEventListener('click', () => { currentTerminal = id; drawTerminals(true); });
       if (!owner) return select;
       const end = make('button', { className: 'end', title: `Close ${title}`, ariaLabel: `Close ${title}`, textContent: '✕' });
       end.addEventListener('click', () => call('terminal-close', id));
@@ -366,10 +367,10 @@
     const current = screenFor(currentTerminal);
     for (const screen of screens.values()) screen.element.hidden = screen !== current;
     current.fit.fit();
-    current.view.focus();
+    if (focus) current.view.focus();
   }
 
-  $('newTerminal').addEventListener('click', newTerminal);
+  $('newTerminal').addEventListener('click', () => newTerminal(true));
   new ResizeObserver(() => {
     if (isOpen() && tab === 'terminal') screens.get(currentTerminal)?.fit.fit();
   }).observe($('screens'));
@@ -394,6 +395,6 @@
       if (isOpen() && tab === 'terminal') drawTerminals();
     }
   });
-  if (localStorage.getItem('panelOpen')) open();
+  if (localStorage.getItem('panelOpen')) open(tab, false);
   else draw();
 })();

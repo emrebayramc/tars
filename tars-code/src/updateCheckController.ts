@@ -38,7 +38,9 @@ export function createRunManualUpdateCheck(opts: CreateRunManualUpdateCheckOptio
     if (backendStatus === "update" || releaseStatus === "update") {
       return;
     }
-    if (releaseStatus === "current") {
+    if (!host().settings.get<string>("releaseManifestUrl")) {
+      void host().ui.info("The check for updates is turned off in settings.json.");
+    } else if (releaseStatus === "current") {
       void host().ui.info("TARS is up to date.");
     } else {
       void host().ui.info("Could not check for updates. Check your internet connection and try again.");

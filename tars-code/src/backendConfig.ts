@@ -9,6 +9,7 @@ export type BackendMode = "local" | "remote";
 
 let apiKey = "";
 let apiKeyStorage: SecretStore | undefined;
+let savingApiKey = false;
 const apiKeyListeners = new Set<() => void>();
 
 export function onDidChangeApiKey(listener: () => void): Disposable {
@@ -77,7 +78,7 @@ async function migrateApiKeySetting(): Promise<void> {
   const { settings } = host();
   const legacy = (settings.getUser<string>("apiKey") || "").trim();
   if (!legacy) return;
-  await storeApiKey(legacy);
+  await saveConnection({ key: legacy });
   await settings.setUser("apiKey", undefined);
 }
 
@@ -102,7 +103,7 @@ export async function initializeApiKey(context: HostContext): Promise<void> {
   await moveApiKeySetting();
   apiKey = await readApiKey(context.secrets);
   context.subscriptions.push(context.secrets.onDidChange(async event => {
-    if (event.key !== API_KEY_SECRET) return;
+    if (event.key !== API_KEY_SECRET || savingApiKey) return;
     const next = await readApiKey(context.secrets);
     if (next === apiKey) return;
     apiKey = next;
@@ -113,13 +114,24 @@ export async function initializeApiKey(context: HostContext): Promise<void> {
   }));
 }
 
-export async function storeApiKey(value: string): Promise<void> {
+async function writeApiKey(value: string): Promise<void> {
   if (!apiKeyStorage) throw new Error("TARS credential storage is unavailable");
-  const next = value.trim();
-  if (next) await apiKeyStorage.store(API_KEY_SECRET, next);
-  else await apiKeyStorage.delete(API_KEY_SECRET);
-  if (next !== apiKey) {
-    apiKey = next;
-    fireApiKeyChanged();
+  savingApiKey = true;
+  try {
+    if (value) await apiKeyStorage.store(API_KEY_SECRET, value);
+    else await apiKeyStorage.delete(API_KEY_SECRET);
+  } finally {
+    savingApiKey = false;
   }
+}
+
+/** Changes the address, the key, or both. No request ever pairs one server's address with the other's key. */
+export async function saveConnection({ url, key }: { url?: string; key?: string }): Promise<void> {
+  const next = key?.trim() ?? apiKey;
+  if (key !== undefined) await writeApiKey(next);
+  const keyChanged = next !== apiKey;
+  apiKey = next;
+  // Its listeners run right away and see the new key too.
+  if (url !== undefined) await host().settings.setUser("serverUrl", url);
+  if (keyChanged) fireApiKeyChanged();
 }

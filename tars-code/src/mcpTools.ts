@@ -1,15 +1,9 @@
 import * as fs from "fs";
 import * as path from "path";
-import { host, type McpGateway } from "./host";
-import { isMcpRateLimitedResponse, MCP_RATE_LIMIT_TERMINAL, mcpToolResultText } from "./mcpResult";
+import { host } from "./host";
+import { isMcpRateLimited, MCP_RATE_LIMIT_TERMINAL, mcpToolResultText } from "./mcpResult";
 
 const MCP_SERVER_NAME_RE = /^[A-Za-z0-9_.-]{1,80}$/;
-
-let mcpGateway: McpGateway | undefined;
-let mcpGatewaySessionId: string | undefined;
-let mcpGatewayInitialization: Promise<void> | undefined;
-let mcpGatewayGeneration = 0;
-let mcpGatewayRequestId = 0;
 
 function mcpConfigPath(cwd: string): string {
   return path.join(cwd, ".tars", "mcp.json");
@@ -188,219 +182,24 @@ export async function toolManageMcpServers(args: Record<string, any>, cwd: strin
   throw new Error("operation must be one of: list, add, remove");
 }
 
-interface McpJsonRpcResponse {
-  jsonrpc: string;
-  id: string | number | null;
-  result?: any;
-  error?: { code?: number; message?: string; data?: unknown };
-}
-
-async function ensureMcpGateway(): Promise<McpGateway> {
-  if (mcpGateway) {
-    return mcpGateway;
-  }
-  const generation = mcpGatewayGeneration;
-  const gateway = await host().mcp.startGateway();
-  if (generation !== mcpGatewayGeneration) {
-    gateway?.dispose();
-    throw new Error("MCP gateway context changed during startup");
-  }
-  if (!gateway) {
-    throw new Error("TARS Code could not start the MCP gateway");
-  }
-  mcpGateway = gateway;
-  return gateway;
-}
-
-async function postMcpGateway(
-  method: string,
-  params?: Record<string, unknown>,
-  options?: { notification?: boolean; generation?: number },
-): Promise<McpJsonRpcResponse | undefined> {
-  const notification = options?.notification === true;
-  const generation = options?.generation ?? mcpGatewayGeneration;
-  if (generation !== mcpGatewayGeneration) {
-    throw new Error("MCP gateway context changed before request");
-  }
-  const gateway = await ensureMcpGateway();
-  const assertCurrentGateway = () => {
-    if (generation !== mcpGatewayGeneration || mcpGateway !== gateway) {
-      throw new Error("MCP gateway context changed during request");
-    }
-  };
-  const headersBase: Record<string, string> = {
-    "Content-Type": "application/json",
-    "Accept": "application/json",
-  };
-  const body: Record<string, unknown> = {
-    jsonrpc: "2.0",
-    method,
-  };
-  if (!notification) {
-    body.id = ++mcpGatewayRequestId;
-  }
-  if (params !== undefined) {
-    body.params = params;
-  }
-
-  const sendOnce = async (): Promise<Response> => {
-    assertCurrentGateway();
-    const headers = { ...headersBase };
-    if (mcpGatewaySessionId) {
-      headers["Mcp-Session-Id"] = mcpGatewaySessionId;
-    }
-    return fetch(gateway.address, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(60_000),
-    });
-  };
-
-  let response = await sendOnce();
-  let sessionId = response.headers.get("Mcp-Session-Id");
-  if (sessionId && generation === mcpGatewayGeneration && mcpGateway === gateway) {
-    mcpGatewaySessionId = sessionId;
-  }
-  if (isMcpRateLimitedResponse(response.status) && !notification) {
-    const retryAfter = response.headers.get("Retry-After");
-    let waitMs = 2_000;
-    if (retryAfter) {
-      const asSeconds = Number(retryAfter);
-      if (Number.isFinite(asSeconds) && asSeconds >= 0) {
-        waitMs = Math.min(Math.max(asSeconds * 1000, 500), 15_000);
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
-    response = await sendOnce();
-    sessionId = response.headers.get("Mcp-Session-Id");
-    if (sessionId && generation === mcpGatewayGeneration && mcpGateway === gateway) {
-      mcpGatewaySessionId = sessionId;
-    }
-  }
-  if (notification) {
-    if (!response.ok) {
-      throw new Error(`MCP gateway HTTP ${response.status} for ${method}`);
-    }
-    return undefined;
-  }
-  if (response.status === 202) {
-    throw new Error(`MCP gateway returned no JSON-RPC response for ${method}`);
-  }
-  if (isMcpRateLimitedResponse(response.status)) {
-    throw new Error(MCP_RATE_LIMIT_TERMINAL);
-  }
-  const payload = await response.json() as McpJsonRpcResponse;
-  if (!payload || Array.isArray(payload) || payload.jsonrpc !== "2.0" || payload.id !== body.id) {
-    throw new Error(`MCP gateway returned a mismatched JSON-RPC response for ${method}`);
-  }
-  if (!response.ok || payload.error) {
-    const message = payload.error?.message || `MCP gateway HTTP ${response.status}`;
-    if (isMcpRateLimitedResponse(response.status, payload.error?.code)) {
-      throw new Error(MCP_RATE_LIMIT_TERMINAL);
-    }
-    throw new Error(message);
-  }
-  if (!Object.prototype.hasOwnProperty.call(payload, "result")) {
-    throw new Error(`MCP gateway returned no result for ${method}`);
-  }
-  return payload;
-}
-
-async function ensureMcpGatewaySession(): Promise<void> {
-  if (mcpGatewayInitialization) {
-    return mcpGatewayInitialization;
-  }
-  if (mcpGatewaySessionId) {
-    return;
-  }
-  const generation = mcpGatewayGeneration;
-  const initialization = (async () => {
-    await postMcpGateway("initialize", {
-      protocolVersion: "2025-11-25",
-      clientInfo: { name: "TARS", version: "1.0.0" },
-      capabilities: {},
-    }, { generation });
-    await postMcpGateway("notifications/initialized", undefined, { notification: true, generation });
-  })();
-  mcpGatewayInitialization = initialization;
-  try {
-    await initialization;
-  } catch (error) {
-    if (generation === mcpGatewayGeneration) {
-      resetMcpGateway();
-    }
-    throw error;
-  } finally {
-    if (mcpGatewayInitialization === initialization) {
-      mcpGatewayInitialization = undefined;
-    }
-  }
-}
-
-function resetMcpGateway(): void {
-  mcpGatewayGeneration++;
-  const gateway = mcpGateway;
-  mcpGateway = undefined;
-  mcpGatewaySessionId = undefined;
-  mcpGatewayInitialization = undefined;
-  gateway?.dispose();
-}
-
-async function prepareMcpGateway(cwd: string): Promise<number> {
-  const repositoryUpdate = await host().mcp.setRepositoryRoot(cwd);
-  if (repositoryUpdate.changed) {
-    resetMcpGateway();
-  }
-  const generation = mcpGatewayGeneration;
-  await repositoryUpdate.ready();
-  if (generation !== mcpGatewayGeneration) {
-    throw new Error("MCP gateway context changed while loading definitions");
-  }
-  await ensureMcpGatewaySession();
-  if (generation !== mcpGatewayGeneration) {
-    throw new Error("MCP gateway context changed during initialization");
-  }
-  return generation;
-}
-
 export async function toolMcpListTools(args: Record<string, any>, cwd: string): Promise<string> {
   const toolName = String(args.tool_name || "").trim();
   const query = String(args.query || "").trim().toLowerCase();
   if (toolName && query) {
     throw new Error("MCPListTools accepts either tool_name or query, not both");
   }
-  const generation = await prepareMcpGateway(cwd);
+  const available = await host().mcp.listTools(cwd);
   if (toolName) {
-    let cursor: string | undefined = args.cursor || undefined;
-    const visited = new Set<string>();
-    while (true) {
-      if (cursor) {
-        if (visited.has(cursor)) throw new Error("MCP tools/list repeated a pagination cursor");
-        visited.add(cursor);
-      }
-      const response = await postMcpGateway("tools/list", cursor ? { cursor } : undefined, { generation });
-      const result = response?.result;
-      if (!result || !Array.isArray(result.tools)) throw new Error("MCP tools/list returned no tools array");
-      const tool = result.tools.find((entry: any) => entry.name === toolName);
-      if (tool) return JSON.stringify({ tools: [tool] }, null, 2);
-      if (!result.nextCursor) return JSON.stringify({ tools: [] }, null, 2);
-      cursor = result.nextCursor;
-    }
+    return JSON.stringify({ tools: available.filter(tool => tool.name === toolName) }, null, 2);
   }
-  const response = await postMcpGateway(
-    "tools/list", args.cursor ? { cursor: args.cursor } : undefined, { generation },
-  );
-  const result = response?.result;
-  if (!result || !Array.isArray(result.tools)) throw new Error("MCP tools/list returned no tools array");
   const terms = query.split(/\s+/).filter(Boolean);
-  const tools = result.tools
-    .filter((tool: any) => terms.every(term => `${tool.name} ${tool.description || ""}`.toLowerCase().includes(term)))
-    .map((tool: any) => ({
+  const tools = available
+    .filter(tool => terms.every(term => `${tool.name} ${tool.description || ""}`.toLowerCase().includes(term)))
+    .map(tool => ({
       name: tool.name,
       description: String(tool.description || "").replace(/\s+/g, " ").trim().slice(0, 160),
     }));
-  return JSON.stringify({ tools, nextCursor: result.nextCursor }, null, 2);
+  return JSON.stringify({ tools }, null, 2);
 }
 
 export async function toolMcpCallTool(args: Record<string, any>, cwd: string): Promise<string> {
@@ -408,10 +207,11 @@ export async function toolMcpCallTool(args: Record<string, any>, cwd: string): P
   if (!toolName) {
     throw new Error("MCPCallTool requires tool_name");
   }
-  const generation = await prepareMcpGateway(cwd);
-  const response = await postMcpGateway("tools/call", {
-    name: toolName,
-    arguments: args.arguments && typeof args.arguments === "object" ? args.arguments : {},
-  }, { generation });
-  return mcpToolResultText(response?.result);
+  const input = args.arguments && typeof args.arguments === "object" ? args.arguments : {};
+  try {
+    return mcpToolResultText(await host().mcp.callTool(cwd, toolName, input));
+  } catch (error) {
+    if (isMcpRateLimited(error)) throw new Error(MCP_RATE_LIMIT_TERMINAL);
+    throw error;
+  }
 }

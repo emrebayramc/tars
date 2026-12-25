@@ -20,6 +20,7 @@ const TERMINAL_FILES: Record<string, string> = {
 const MAX_LOADED_CHATS = 8;
 
 interface Question {
+  request: Record<string, unknown>;
   reply(value: unknown): void;
   /** Returns the problem with an answer, if any. */
   validate?(value: string): string | undefined;
@@ -43,6 +44,8 @@ export class Shell {
   /** The folder the side panel works in. */
   folder: () => string | undefined = () => undefined;
   private window: BrowserWindow | undefined;
+  /** Whether the window's own page can show questions. */
+  private ready = false;
   private readonly pages = new Map<string, Page>();
   private readonly questions = new Map<string, Question>();
   private readonly theme = fs.readFileSync(path.join(PAGES, "theme.css"), "utf8");
@@ -105,7 +108,12 @@ export class Shell {
     window.show();
   }
 
+  get isOpen(): boolean {
+    return !!this.window;
+  }
+
   private detachPages(): void {
+    this.ready = false;
     for (const page of this.pages.values()) page.detach();
   }
 
@@ -223,7 +231,12 @@ export class Shell {
       fromShell(event) ? new Promise(resolve => this.events.emit("start-session", message, resolve)) : false);
     ipcMain.on("shell:action", (event: IpcMainEvent, action: string, value: unknown) => {
       if (!fromShell(event)) return;
-      if (action === "ready") this.changed();
+      if (action === "ready") {
+        this.ready = true;
+        this.changed();
+        // Also those a reloaded page has lost.
+        for (const { request } of this.questions.values()) this.emit("ask", request);
+      }
       else if (action === "focus-message") this.activePage?.focusMessage();
       else if (action === "answer") this.answer(value as { id: string; value: unknown });
       else if (action === "close-page") {
@@ -262,7 +275,9 @@ export class Shell {
         this.emit("withdraw", id);
         resolve(undefined);
       };
+      const question = { id, kind, ...request };
       this.questions.set(id, {
+        request: question,
         validate: options.validate,
         reply: value => {
           options.signal?.removeEventListener("abort", cancel);
@@ -270,7 +285,7 @@ export class Shell {
         },
       });
       options.signal?.addEventListener("abort", cancel, { once: true });
-      this.emit("ask", { id, kind, ...request });
+      if (this.ready) this.emit("ask", question);
     });
   }
 
@@ -364,9 +379,9 @@ export class Shell {
   }
 }
 
-/** A draft or queued message exists only in the page, so such a page must stay open. */
+/** A draft, attachment or queued message exists only in the page, so such a page must stay open. */
 function hasUnsentText(page: Page): boolean {
   const drafts = Object.values((page.state?.composerDrafts ?? {}) as Record<string, string>);
   const queued = page.state?.queuedMessages;
-  return drafts.some(draft => draft.trim()) || (Array.isArray(queued) && queued.length > 0);
+  return page.state?.hasFiles === true || drafts.some(draft => draft.trim()) || (Array.isArray(queued) && queued.length > 0);
 }

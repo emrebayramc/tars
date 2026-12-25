@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { host, type ChatSurface } from "./host";
-import { normalizeUrl, resolveApiKey, storeApiKey, validateHttpUrl } from "./backendConfig";
+import { normalizeUrl, resolveApiKey, saveConnection, validateHttpUrl } from "./backendConfig";
 import { backendScopeId } from "./backendSessionScope";
 
 export interface CreateSettingsControllerOptions {
@@ -30,6 +30,9 @@ export interface SettingsController {
 }
 
 export function createSettingsController(opts: CreateSettingsControllerOptions): SettingsController {
+  /** What the backend last sent, to tell what the user changed. */
+  let loaded: Record<string, string> = {};
+
   async function loadSettings(webview: ChatSurface) {
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
@@ -42,7 +45,8 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
       if (scope !== backendScopeId(opts.serverUrl())) return;
       opts.updateCookie(res);
       if (res.ok) {
-        Object.assign(settings, await res.json() as Record<string, string>);
+        loaded = await res.json() as Record<string, string>;
+        Object.assign(settings, loaded);
       } else {
         const body = await res.text().catch(() => "");
         settings._settingsError = `Backend settings unavailable: HTTP ${res.status}${body ? ` ${body.slice(0, 120)}` : ""}`;
@@ -120,18 +124,18 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
     delete settings.TARS_CLIENT_QWEN_API_BASE;
     delete settings.TARS_CLIENT_QWEN_API_KEY;
     delete settings.TARS_CLIENT_QWEN_CLEAR_KEY;
-    if (clientServerUrl !== savedServerUrl) {
-      await host().settings.setUser("serverUrl", clientServerUrl);
-      updated.push("TARS_CLIENT_SERVER_URL");
-    }
-    if (apiKeyChanged) {
+    if (connectionChanged) {
       try {
-        await storeApiKey(clearApiKey ? "" : clientApiKey);
+        await saveConnection({
+          url: clientServerUrl !== savedServerUrl ? clientServerUrl : undefined,
+          key: !apiKeyChanged ? undefined : clearApiKey ? "" : clientApiKey,
+        });
       } catch (err) {
-        webview.postMessage({ type: "settingsSaved", error: `Could not save the TARS API key: ${opts.formatError(err)}` });
+        webview.postMessage({ type: "settingsSaved", error: `Could not save the connection: ${opts.formatError(err)}` });
         return;
       }
-      updated.push("TARS_CLIENT_API_KEY");
+      if (clientServerUrl !== savedServerUrl) updated.push("TARS_CLIENT_SERVER_URL");
+      if (apiKeyChanged) updated.push("TARS_CLIENT_API_KEY");
     }
     delete settings.TARS_CLIENT_SERVER_URL;
     delete settings.TARS_CLIENT_API_KEY;
@@ -153,11 +157,13 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
       if (qwenKey || clearQwenKey) updated.push("TARS_CLIENT_QWEN_API_KEY");
     }
     let backendProblem: string | undefined;
-    try {
+    // Only changes, so that switching servers does not copy the old server's settings to the new one.
+    const changes = Object.fromEntries(Object.entries(settings).filter(([key, value]) => (value || "") !== (loaded[key] || "")));
+    if (Object.keys(changes).length) try {
       const res = await opts.nodeFetch(`${base}/api/settings`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...opts.requestHeaders() },
-        body: JSON.stringify(settings),
+        body: JSON.stringify(changes),
       });
       if (scope !== backendScopeId(opts.serverUrl())) return;
       opts.updateCookie(res);

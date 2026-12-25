@@ -6,15 +6,16 @@ import {
   isPlaceholderUrl,
   normalizeUrl,
   resolveApiKey,
-  storeApiKey,
+  serverUrl,
+  saveConnection,
   validateHttpUrl,
 } from "./backendConfig";
 
 let skippedSetupThisSession = false;
 
 export function needsConnectionSetup(): boolean {
-  const activeUrl = configuredServerUrl();
-  if (!activeUrl || isPlaceholderUrl(activeUrl)) {
+  const activeUrl = serverUrl();
+  if (isPlaceholderUrl(activeUrl)) {
     return true;
   }
   if (isLocalUrl(activeUrl)) {
@@ -81,8 +82,7 @@ export async function promptForConnectionSetup(force = false): Promise<boolean> 
     return false;
   }
 
-  await host().settings.setUser("serverUrl", normalizedUrl);
-  if (accessKey.trim()) await storeApiKey(accessKey);
+  await saveConnection({ url: normalizedUrl, key: accessKey.trim() || undefined });
   skippedSetupThisSession = false;
   return true;
 }

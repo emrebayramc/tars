@@ -145,7 +145,8 @@ export function createFiles(
   settings: HostSettings, scratchPath: string, view: (filePath: string, line?: number) => Promise<void>,
 ): HostFiles {
   // Text shown last time, such as session logs, is not needed anymore.
-  fs.rmSync(scratchPath, { recursive: true, force: true });
+  fs.promises.rm(scratchPath, { recursive: true, force: true })
+    .catch(error => console.error(`Could not remove ${scratchPath}: ${String(error)}`));
   return {
     showText: (filePath, { lines }) => view(filePath, lines?.start),
     showUntitled: async (content, language) => {

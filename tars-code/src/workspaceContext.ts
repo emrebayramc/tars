@@ -16,7 +16,9 @@ const FILE_TREE_MAX_FILES_PER_DIR = 20;
 const FILE_TREE_MAX_DIRS_PER_DIR = 15;
 const FILE_TREE_MAX_BYTES = 10 * 1024;
 
-const RECENTLY_VIEWED_MAX = 15;
+const RECENTLY_VIEWED_MAX = 100;
+const RECENTLY_VIEWED_SENT = 15;
+/** Absolute paths, newest first, of every repository. */
 const recentlyViewedFiles: string[] = [];
 
 function gatherFileTree(wsDir: string): string {
@@ -185,22 +187,22 @@ export function gatherWorkspaceContext(wsDir: string, log?: (line: string) => vo
   return JSON.stringify(files);
 }
 
-export function trackRecentlyViewed(fsPath: string, wsFolder: string | undefined): void {
-  let rel = fsPath;
-  if (wsFolder && rel.startsWith(wsFolder)) {
-    rel = rel.slice(wsFolder.length + 1);
-  }
-  const idx = recentlyViewedFiles.indexOf(rel);
+export function trackRecentlyViewed(filePath: string): void {
+  const idx = recentlyViewedFiles.indexOf(filePath);
   if (idx !== -1) {
     recentlyViewedFiles.splice(idx, 1);
   }
-  recentlyViewedFiles.unshift(rel);
+  recentlyViewedFiles.unshift(filePath);
   if (recentlyViewedFiles.length > RECENTLY_VIEWED_MAX) {
     recentlyViewedFiles.length = RECENTLY_VIEWED_MAX;
   }
 }
 
-/** What the user looked at lately in the side panel. */
-export function collectIdeContext(): string | undefined {
-  return recentlyViewedFiles.length ? JSON.stringify({ recently_viewed_files: recentlyViewedFiles }) : undefined;
+/** What the user looked at lately in this repository. */
+export function collectIdeContext(repositoryPath: string): string | undefined {
+  if (!fs.existsSync(repositoryPath)) return undefined;
+  const root = fs.realpathSync.native(repositoryPath);
+  const files = recentlyViewedFiles.map(file => path.relative(root, file))
+    .filter(file => !file.startsWith("..") && !path.isAbsolute(file)).slice(0, RECENTLY_VIEWED_SENT);
+  return files.length ? JSON.stringify({ recently_viewed_files: files }) : undefined;
 }

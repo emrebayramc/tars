@@ -31,7 +31,7 @@ footer span { color: var(--muted); font-size: 13px; }
 .server { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
 .server div { flex: 1; min-width: 0; }
 .server b { display: block; font-weight: 550; }
-.server small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.server small { display: block; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
 .server::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
 .server.connected::before { background: var(--good); }
 .server.failed::before { background: var(--bad); }

@@ -51,8 +51,10 @@ export function createDesktopHost(shell: Shell, appPath: string): {
   const ui = shell.createUi({
     createLog: name => createLog(logsPath, name),
     folderSelected: folder => {
-      if (folders().includes(folder)) return;
-      void globalState.update(FOLDERS_KEY, [...folders(), folder]);
+      // Keeps folders on a drive that is not connected now.
+      const saved = globalState.get<string[]>(FOLDERS_KEY) ?? [];
+      if (saved.includes(folder)) return;
+      void globalState.update(FOLDERS_KEY, [...saved, folder]);
       folderChanges.emit("change");
     },
   });
@@ -61,10 +63,13 @@ export function createDesktopHost(shell: Shell, appPath: string): {
   const mcp = createMcp({ secrets, ui, openExternal: url => openSignInPage(settings, url) }, globalState, {
     warn: message => { void ui.warn(message); },
     offerSignIn: async message => await ui.info(message, "Sign in") === "Sign in",
-    allowServers: async (root, servers) => await ui.modal(
-      "warn", `Let ${path.basename(root)} use its MCP servers?`,
-      `They run with your access, so allow them only if you trust this repository.\n\n${servers.join("\n")}`, "Allow",
-    ) === "Allow",
+    allowServers: async (root, servers) => {
+      const answer = await ui.modal(
+        "warn", `Let ${path.basename(root)} use its MCP servers?`,
+        `They run with your access, so allow them only if you trust this repository.\n\n${servers.join("\n\n")}`, "Allow",
+      );
+      return shell.isOpen ? answer === "Allow" : undefined;
+    },
   });
 
   const host: EditorHost = {

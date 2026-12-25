@@ -63,7 +63,7 @@ h2 { margin-bottom: 22px; font-size: 27px; font-weight: 500; letter-spacing: -.0
 
 dialog { width: min(480px, calc(100vw - 48px)); margin: 16vh auto auto; padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--raised); color: var(--text); box-shadow: 0 18px 60px rgba(0, 0, 0, .25); }
 dialog::backdrop { background: rgba(20, 16, 10, .28); }
-dialog form { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
+dialog form { outline: 0; display: flex; flex-direction: column; gap: 12px; padding: 20px; }
 dialog h3 { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 dialog p { color: var(--muted); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
 dialog input { width: 100%; padding: 9px 11px; border: 1px solid var(--border-strong); border-radius: 9px; outline: 0; background: var(--bg); }

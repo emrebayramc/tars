@@ -436,6 +436,8 @@ function restoreLiveStream(liveStream) {
 }
 
 function renderThumbs() {
+  // The app keeps a chat with attachments open.
+  vsc.setState(Object.assign({}, vsc.getState() || {}, { hasFiles: pendingFiles.length > 0 }));
   thumbs.innerHTML = '';
   pendingFiles.forEach(function(f, i) {
     const wrap = document.createElement('div');

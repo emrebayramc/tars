@@ -49,8 +49,16 @@ PY
   fi
 fi
 
+# A .env with only a remote server and no model cannot run a local one.
+if [[ -n "${TARS_REMOTE_URL:-}" && -z "${TARS_AGENTIC_MODEL:-}" ]]; then
+  echo "Using a remote TARS server. The first time, enter its address and access key in the app: $TARS_REMOTE_URL"
+  LOCAL_BACKEND=false
+else
+  LOCAL_BACKEND=true
+fi
+
 HEALTH_URL="http://127.0.0.1:8787/api/health"
-if ! curl -fsS "$HEALTH_URL" >/dev/null 2>&1; then
+if $LOCAL_BACKEND && ! curl -fsS "$HEALTH_URL" >/dev/null 2>&1; then
   tars serve --host 127.0.0.1 --port 8787 &
   server=$!
   trap 'kill "$server" 2>/dev/null || true' EXIT

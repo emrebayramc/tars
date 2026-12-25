@@ -44,7 +44,7 @@ export { killAllActiveProcessGroups, killActiveProcessGroupsForSession };
 // const MIN_RANGED_READ_SPAN = 500;
 
 interface CodebaseIndexConnection {
-	serverUrl: string;
+	serverUrl: () => string;
 	getApiKey: () => string;
 }
 

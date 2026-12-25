@@ -48,6 +48,7 @@ new versions. Empty turns the check off. Restart the app after editing the file.
 Servers come from `.tars/mcp.json` in each repository. TARS can use them only
 when the app has an access key, because the app runs the tools then. The app asks
 before it runs a repository's servers for the first time, and again when their
-configuration changes. A server that needs a sign-in opens it in your browser and returns to `http://localhost:33418/`. If
-the server does not register clients itself, the app asks for a client ID;
+configuration changes. A server that needs a sign-in opens it in your browser
+and returns to `http://localhost:33418/`. If the server does not register
+clients itself, the app asks for a client ID;
 Slack is one of these.

@@ -72,6 +72,12 @@
     if (!problem) setTimeout(() => say(form, ''), 2500);
   }
 
+  function load() {
+    // Until the rules arrive, saving would replace them.
+    $('rulesText').disabled = $('rules').querySelector('button').disabled = true;
+    for (const type of ['openSettings', 'loadUserRules', 'mcp.load']) api.postMessage({ type });
+  }
+
   function fill(form, settings) {
     for (const field of form.elements) {
       if (!field.name) continue;
@@ -84,6 +90,8 @@
       } else field.value = settings[field.name] ?? '';
     }
   }
+
+  let appSettings = {};
 
   // Submitting
 
@@ -102,7 +110,9 @@
   $('app').addEventListener('submit', event => {
     event.preventDefault();
     saving($('app'), 'Saving…');
-    api.postMessage({ type: 'app.save', settings: values($('app')) });
+    // Only what was changed here, so that edits made in settings.json stay.
+    const changed = Object.entries(values($('app'))).filter(([name, value]) => value !== (appSettings[name] ?? ''));
+    api.postMessage({ type: 'app.save', settings: Object.fromEntries(changed) });
   });
   for (const button of document.querySelectorAll('[data-send]')) {
     button.addEventListener('click', () => api.postMessage({ type: button.dataset.send }));
@@ -114,7 +124,7 @@
     connecting: 'Connecting…', 'sign-in': 'Sign in to use it', blocked: 'Not allowed to run. Connect to allow it', failed: 'Could not connect', unused: 'Connects when TARS first needs it',
   };
 
-  function serverRow({ name, target, state, signedIn, tools, problem }) {
+  function serverRow({ name, id, target, state, signedIn, tools, problem }) {
     const status = tools === undefined ? STATES[state] : `Ready with ${tools} ${tools === 1 ? 'tool' : 'tools'}`;
     const row = make('div', { className: `server ${tools === undefined ? state : 'connected'}` }, make('div', {},
       make('b', { textContent: name }), make('small', { textContent: `${status} · ${target}`, title: problem || target })));
@@ -122,7 +132,7 @@
       const button = make('button', { textContent: label, ariaLabel: `${label} ${name}` });
       button.addEventListener('click', () => {
         $('mcpProblem').hidden = true;
-        api.postMessage({ type, name });
+        api.postMessage({ type, name, id });
         if (type === 'mcp.connect') wait(row, name);
       });
       row.append(button);
@@ -159,23 +169,23 @@
       Object.assign($('tarsProblem'), { textContent: data.settings._settingsError ?? '', hidden: !data.settings._settingsError });
     } else if (data?.type === 'settingsSaved') {
       saved($('tars'), data.error);
-      if (!data.error) {
-        api.postMessage({ type: 'openSettings' });
-        api.postMessage({ type: 'loadUserRules' });
-        api.postMessage({ type: 'mcp.load' });
-      }
-    } else if (data?.type === 'userRulesData') {
+      // The rules reload only with another server, because unsaved ones may be in the box.
+      if (!data.error) for (const type of ['openSettings', 'mcp.load']) api.postMessage({ type });
+    } else if (data?.type === 'backendChanged') load();
+    else if (data?.type === 'userRulesData') {
       // Saving rules that did not load would replace the real ones.
       $('rulesText').value = data.error ? '' : data.text;
       $('rulesText').disabled = $('rules').querySelector('button').disabled = !!data.error;
       say($('rules'), data.error ?? '', !!data.error);
     } else if (data?.type === 'userRulesSaved') saved($('rules'), data.ok ? '' : 'TARS could not save your rules.');
     else if (data?.type === 'appSettings') {
+      appSettings = data.settings;
       fill($('app'), data.settings);
       $('version').textContent = data.version;
     } else if (data?.type === 'appSaved') saved($('app'));
     else if (data?.type === 'mcpServers') showServers(data);
     else if (data?.type === 'mcpProblem') Object.assign($('mcpProblem'), { textContent: data.text, hidden: false });
   });
-  for (const type of ['openSettings', 'loadUserRules', 'app.load', 'mcp.load']) api.postMessage({ type });
+  api.postMessage({ type: 'app.load' });
+  load();
 })();

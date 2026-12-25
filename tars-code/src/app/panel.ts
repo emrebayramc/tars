@@ -39,7 +39,7 @@ export function createPanel(shell: Shell, openInEditor: (filePath: string, line?
   /** Show a file. Paths outside the repository come only from TARS itself, such as its own logs. */
   async function view(filePath: string, line?: number): Promise<void> {
     const folder = shell.folder();
-    if (folder) trackRecentlyViewed(filePath, await fs.promises.realpath(folder));
+    trackRecentlyViewed(await fs.promises.realpath(filePath));
     const relative = folder ? path.relative(await fs.promises.realpath(folder), filePath) : filePath;
     shell.emit("view-file", {
       path: filePath, line, name: relative.startsWith("..") || path.isAbsolute(relative) ? filePath : relative,

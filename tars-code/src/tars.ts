@@ -497,7 +497,7 @@ export async function startTars(
   });
   startTarsUpdateChecks(context, tarsBuild, nodeFetch, tarsDiagLine);
   const getApiKey = () => resolveApiKey();
-  setCodebaseIndexConnection({ serverUrl: serverUrl(), getApiKey });
+  setCodebaseIndexConnection({ serverUrl, getApiKey });
   setCodebaseIndexProgressSink((msg) => tarsDiag?.appendLine(msg));
   context.subscriptions.push({ dispose: () => disposeCodebaseIndex() });
   const runManualUpdateCheck = createRunManualUpdateCheck({

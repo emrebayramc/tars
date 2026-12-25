@@ -1,6 +1,6 @@
 import { strict as assert } from "assert";
 import { suite, test } from "mocha";
-import { isMcpRateLimitedResponse, mcpToolResultText } from "./mcpResult";
+import { mcpToolResultText } from "./mcpResult";
 
 suite("MCP result status", () => {
   test("does not infer a rate limit from successful notebook output", () => {
@@ -9,7 +9,6 @@ suite("MCP result status", () => {
       isError: false,
     };
 
-    assert.strictEqual(isMcpRateLimitedResponse(200), false);
     assert.deepStrictEqual(JSON.parse(mcpToolResultText(result)), result);
     assert.ok(!mcpToolResultText(result).includes("RATE_LIMITED:"));
   });

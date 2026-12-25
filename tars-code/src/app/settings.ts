@@ -20,6 +20,8 @@ const APP_SETTINGS = [
 interface Request {
   type?: string;
   name?: string;
+  /** The server configuration a button was shown for. */
+  id?: string;
   settings?: Record<string, string>;
 }
 
@@ -57,18 +59,29 @@ export function createSettingsPage({ shell, tars, host, mcp, version, openLogs }
     "app.save": async ({ settings = {} }) => {
       for (const name of APP_SETTINGS) if (name in settings) await host.settings.setUser(name, settings[name].trim() || undefined);
       void page?.postMessage({ type: "appSaved" });
+      void sendApp();
     },
     "app.update": tars.runManualUpdateCheck,
     "app.log": tars.openRuntimeLog,
     "app.logs": openLogs,
     "mcp.load": sendServers,
-    "mcp.connect": ({ name = "" }) => changeServer(() => mcp.connect(name, shell.folder())),
-    "mcp.signOut": ({ name = "" }) => changeServer(() => mcp.signOut(name, shell.folder())),
+    "mcp.connect": ({ name = "", id }) => changeServer(() => mcp.connect(name, id, shell.folder())),
+    "mcp.signOut": ({ name = "", id }) => changeServer(() => mcp.signOut(name, id, shell.folder())),
     "mcp.cancel": mcp.cancelSignIn,
   };
 
+  let backend: string | undefined;
   shell.sidebar.onPost(message => {
-    if (TARS_REPLIES.has((message as Request).type ?? "")) void page?.postMessage(message);
+    const { type = "", backendScope } = message as Request & { backendScope?: string };
+    if (TARS_REPLIES.has(type)) void page?.postMessage(message);
+    if (type !== "backendContext" || backendScope === backend) return;
+    // The page still shows the settings and rules of the server before.
+    if (backend) void page?.postMessage({ type: "backendChanged" });
+    backend = backendScope;
+  });
+  // The repository may have changed while the page was in the background.
+  shell.events.on("shown", () => {
+    if (page && shell.activePage === page) sendServers().catch(error => { void host.ui.error(String(error)); });
   });
 
   return () => {
