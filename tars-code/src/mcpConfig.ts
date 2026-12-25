@@ -21,8 +21,10 @@ export type McpServer = {
   name: string;
   /** Changes whenever the configuration does. */
   version: string;
+  /** Why it cannot be used as configured. */
+  problem?: string;
 } & (
-  | { kind: "http"; url: string; sse: boolean; headers: Record<string, string> }
+  | { kind: "http"; url: string; sse: boolean; headers: Record<string, string>; headerFiles: string[] }
   | { kind: "stdio"; command: string; args: string[]; env: Record<string, string>; cwd: string }
 );
 
@@ -52,6 +54,10 @@ function resolveHeaders(root: string, value: unknown): Record<string, string> {
   ]));
 }
 
+function headerFiles(value: unknown): string[] {
+  return Object.values(asStringMap(value)).flatMap(raw => [...raw.matchAll(HEADER_FILE_REFERENCE_RE)].map(match => match[1].trim()));
+}
+
 function readServers(root: string): Record<string, McpServerConfig> {
   const filePath = path.join(root, ".tars", "mcp.json");
   if (!fs.existsSync(filePath)) {
@@ -65,20 +71,22 @@ function readServers(root: string): Record<string, McpServerConfig> {
   }
 }
 
-/** Every configured entry, including ones without a usable command or URL. */
-export function repositoryMcpVersions(root: string): { label: string; version: string }[] {
-  return Object.entries(readServers(root)).map(([label, server]) => ({ label, version: JSON.stringify(server) }));
-}
-
 /** The MCP servers in this repository's `.tars/mcp.json`. */
 export function repositoryMcpServers(root: string): McpServer[] {
   const servers: McpServer[] = [];
   for (const [name, server] of Object.entries(readServers(root))) {
     const version = JSON.stringify(server);
     if (server.url) {
+      let headers: Record<string, string> = {};
+      let problem: string | undefined;
+      try {
+        headers = resolveHeaders(root, server.headers);
+      } catch (error) {
+        problem = `A file its headers need could not be read. ${String(error)}`;
+      }
       servers.push({
-        name, version, kind: "http", url: server.url, sse: server.transport === "sse",
-        headers: resolveHeaders(root, server.headers),
+        name, version, problem, kind: "http", url: server.url, sse: server.transport === "sse",
+        headers, headerFiles: headerFiles(server.headers),
       });
       continue;
     }

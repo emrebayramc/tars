@@ -34,18 +34,20 @@ release package for your system in `release/`; see
 ## Settings
 
 Settings (`Cmd+,` or `Ctrl+,`) covers where TARS runs, models, MCP servers,
-your rules, web search and the command for "Open in my editor". They are stored
-in `settings.json` in the `TARS Desktop` folder of the system's application
-data; keys and sign-ins are encrypted separately. Pass
+your rules, web search and the command for "Open in my editor". The backend
+stores the model settings and your rules. The rest is in `settings.json` in the
+`TARS Desktop` folder of the system's application data; the access key,
+QwenCloud key and sign-ins are encrypted separately. Pass
 `--user-data-dir=<folder>` to use another folder.
 
 `tars.releaseManifestUrl`, set only in that file, is where the app looks for
-new versions. Empty turns the check off.
+new versions. Empty turns the check off. Restart the app after editing the file.
 
 ## MCP servers
 
 Servers come from `.tars/mcp.json` in each repository. TARS can use them only
-when the app has an access key, because the app runs the tools then. A server that needs
-a sign-in opens it in your browser and returns to `http://localhost:33418/`. If
+when the app has an access key, because the app runs the tools then. The app asks
+before it runs a repository's servers for the first time, and again when their
+configuration changes. A server that needs a sign-in opens it in your browser and returns to `http://localhost:33418/`. If
 the server does not register clients itself, the app asks for a client ID;
 Slack is one of these.

@@ -111,7 +111,7 @@
   // MCP servers
 
   const STATES = {
-    connecting: 'Connecting…', 'sign-in': 'Sign in to use it', failed: 'Could not connect', unused: 'Connects when TARS first needs it',
+    connecting: 'Connecting…', 'sign-in': 'Sign in to use it', blocked: 'Not allowed to run. Connect to allow it', failed: 'Could not connect', unused: 'Connects when TARS first needs it',
   };
 
   function serverRow({ name, target, state, signedIn, tools, problem }) {
@@ -165,8 +165,10 @@
         api.postMessage({ type: 'mcp.load' });
       }
     } else if (data?.type === 'userRulesData') {
-      $('rulesText').value = data.text;
-      $('rulesText').disabled = $('rules').querySelector('button').disabled = false;
+      // Saving rules that did not load would replace the real ones.
+      $('rulesText').value = data.error ? '' : data.text;
+      $('rulesText').disabled = $('rules').querySelector('button').disabled = !!data.error;
+      say($('rules'), data.error ?? '', !!data.error);
     } else if (data?.type === 'userRulesSaved') saved($('rules'), data.ok ? '' : 'TARS could not save your rules.');
     else if (data?.type === 'appSettings') {
       fill($('app'), data.settings);

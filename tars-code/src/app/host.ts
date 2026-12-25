@@ -61,6 +61,10 @@ export function createDesktopHost(shell: Shell, appPath: string): {
   const mcp = createMcp({ secrets, ui, openExternal: url => openSignInPage(settings, url) }, globalState, {
     warn: message => { void ui.warn(message); },
     offerSignIn: async message => await ui.info(message, "Sign in") === "Sign in",
+    allowServers: async (root, servers) => await ui.modal(
+      "warn", `Let ${path.basename(root)} use its MCP servers?`,
+      `They run with your access, so allow them only if you trust this repository.\n\n${servers.join("\n")}`, "Allow",
+    ) === "Allow",
   });
 
   const host: EditorHost = {

@@ -22,20 +22,6 @@
     api.setState(Object.assign({}, api.getState() || {}, { composerDrafts: drafts }));
   }
 
-  function migrateDrafts(legacyScope, nextScope) {
-    if (!legacyScope || legacyScope === nextScope) return;
-    var prefix = legacyScope + ':';
-    var changed = false;
-    Object.keys(drafts).forEach(function(key) {
-      if (key.indexOf(prefix) !== 0) return;
-      var nextKey = nextScope + ':' + key.slice(prefix.length);
-      if (!Object.prototype.hasOwnProperty.call(drafts, nextKey)) drafts[nextKey] = drafts[key];
-      delete drafts[key];
-      changed = true;
-    });
-    if (changed) persist();
-  }
-
   function save() {
     var id = sessionId();
     if (!id || !backendScope || restoring) return;
@@ -77,7 +63,6 @@
         message.backendScope !== backendScope) return;
     if (message.type === 'backendContext') {
       if (!message.backendScope || message.backendScope === backendScope) return;
-      migrateDrafts(message.legacyBackendScope, message.backendScope);
       backendScope = message.backendScope;
       shownSessionId = null;
       showDraft('');

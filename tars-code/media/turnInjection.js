@@ -124,16 +124,9 @@
     var message = event.data || {};
     if (message.type === 'backendContext') {
       var nextScope = message.backendScope;
-      if (!nextScope || (nextScope === backendScope && !message.legacyBackendScope)) return;
+      if (!nextScope || nextScope === backendScope) return;
       if (backendScope && backendScope !== nextScope) persist();
       var byScope = Object.assign({}, (vsc.getState() || {}).turnInjectionSubmissionsByBackend || {});
-      var legacyScope = message.legacyBackendScope;
-      if (legacyScope && legacyScope !== nextScope &&
-          Object.prototype.hasOwnProperty.call(byScope, legacyScope)) {
-        // An explicitly saved empty current list is authoritative too.
-        if (!Object.prototype.hasOwnProperty.call(byScope, nextScope)) byScope[nextScope] = byScope[legacyScope];
-        delete byScope[legacyScope];
-      }
       backendScope = nextScope;
       submissions = restore(backendScope, byScope);
       persist(byScope);

@@ -12,21 +12,21 @@ export function listen<T>(emitter: EventEmitter, name: string, listener: (value:
 
 /** A small JSON object kept in memory and written through to disk. */
 class JsonFile {
-  private readonly data: Record<string, unknown>;
+  private data: Record<string, unknown>;
 
   constructor(private readonly filePath: string) {
-    this.data = this.read();
+    this.data = this.read() ?? {};
   }
 
-  private read(): Record<string, unknown> {
-    if (!fs.existsSync(this.filePath)) return {};
+  private read(): Record<string, unknown> | undefined {
+    if (!fs.existsSync(this.filePath)) return undefined;
     try {
       return JSON.parse(fs.readFileSync(this.filePath, "utf8")) as Record<string, unknown>;
     } catch (error) {
       const kept = `${this.filePath}.invalid-${Date.now()}`;
       fs.renameSync(this.filePath, kept);
       console.error(`Could not read ${this.filePath}; kept it as ${kept}: ${String(error)}`);
-      return {};
+      return undefined;
     }
   }
 
@@ -39,6 +39,7 @@ class JsonFile {
   }
 
   set(key: string, value: unknown): void {
+    this.data = this.read() ?? this.data; // Keeps what someone changed in the file by hand.
     if (value === undefined) delete this.data[key];
     else this.data[key] = value;
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
@@ -72,7 +73,7 @@ export function createSettings(filePath: string): HostSettings {
     setUser: async (name, value) => {
       if (getUser(name) === value) return;
       file.set(`tars.${name}`, value);
-      changes.emit("change", (affected: string) => affected === name);
+      changes.emit("change", (affected: string) => name === affected || name.startsWith(`${affected}.`));
     },
     onDidChange: listener => listen(changes, "change", listener),
   };

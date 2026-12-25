@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import type { HostFiles, HostSettings } from "../host";
+import { enrichedEnv } from "../shellEnv";
 
 const BOM = "\uFEFF";
 /** Types the system opens. Everything else shows in the side panel, because opening a script can run it. */
@@ -25,7 +26,26 @@ function matchFormat(original: string, content: string): string {
   return original.startsWith(BOM) ? BOM + text : text;
 }
 
-async function replaceContents(
+/** Other encodings would lose characters when the file is written back. */
+async function readText(filePath: string): Promise<string> {
+  const content = await fs.promises.readFile(filePath);
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(content);
+  } catch {
+    throw new Error(`${filePath} is not UTF-8 text, so this edit would damage it. No edits applied. Use a command that keeps its encoding.`);
+  }
+}
+
+let lastEdit: Promise<void> = Promise.resolve();
+
+/** One at a time, so that sessions editing the same file cannot overwrite each other. */
+function replaceContents(...edit: Parameters<typeof applyEdits>): Promise<void> {
+  const applied = lastEdit.then(() => applyEdits(...edit));
+  lastEdit = applied.catch(() => { }); // The caller reports this.
+  return applied;
+}
+
+async function applyEdits(
   replacements: ReadonlyMap<string, string>, expectedOriginals?: ReadonlyMap<string, string>,
 ): Promise<void> {
   const edits: Edit[] = [];
@@ -33,7 +53,7 @@ async function replaceContents(
     for (const [requestedPath, content] of replacements) {
       // Write through links instead of replacing them.
       const filePath = await fs.promises.realpath(requestedPath);
-      const before = await fs.promises.readFile(filePath, "utf8");
+      const before = await readText(filePath);
       if (expectedOriginals?.has(requestedPath) && expectedOriginals.get(requestedPath) !== before) {
         throw new Error(`File changed while preparing the edit: ${requestedPath}. No edits applied.`);
       }
@@ -72,12 +92,28 @@ async function replaceContents(
   }
 }
 
-export function launch(command: string, args: string[]): Promise<void> {
+export function launch(command: string, args: string[], env = process.env): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { detached: true, stdio: "ignore" });
+    const child = spawn(command, args, { detached: true, stdio: "ignore", env });
     child.once("error", reject);
     child.once("spawn", () => { child.unref(); resolve(); });
   });
+}
+
+/** Runs a command the user typed, which a terminal would find. */
+async function launchTyped(command: string, args: string[]): Promise<void> {
+  if (process.platform === "win32") {
+    // Commands such as code are .cmd files, which only cmd.exe runs. It needs its own quoting.
+    const line = [command, ...args].map(part => `"${part}"`).join(" ");
+    const child = spawn(line, { shell: true, stdio: "ignore", windowsHide: true });
+    await new Promise<void>((resolve, reject) => {
+      child.once("error", reject);
+      child.once("exit", code => code ? reject(new Error(`exit code ${code}`)) : resolve());
+    });
+    return;
+  }
+  // An app opened from Finder or a desktop menu has a shorter PATH than a terminal.
+  await launch(command, args, { ...process.env, PATH: enrichedEnv().PATH });
 }
 
 /**
@@ -89,7 +125,12 @@ export async function openInEditor(settings: HostSettings, filePath: string, lin
   // Quotes keep a path with spaces together.
   const [command, ...args] = (settings.get<string>("editorCommand") ?? "").match(/"[^"]*"|\S+/g)?.map(part => part.replaceAll('"', "")) ?? [];
   if (command) {
-    await launch(command, args.map(arg => arg.replaceAll("{file}", filePath).replaceAll("{line}", String(line))));
+    const values: Record<string, string> = { "{file}": filePath, "{line}": String(line) };
+    try {
+      await launchTyped(command, args.map(arg => arg.replace(/\{file\}|\{line\}/g, name => values[name])));
+    } catch (error) {
+      throw new Error(`Could not run “${command}”. Check “My editor” in Settings. ${String(error)}`);
+    }
   } else if (process.platform === "darwin") {
     await launch("/usr/bin/open", ["-t", filePath]);
   } else if (process.platform === "win32") {
@@ -103,6 +144,8 @@ export async function openInEditor(settings: HostSettings, filePath: string, lin
 export function createFiles(
   settings: HostSettings, scratchPath: string, view: (filePath: string, line?: number) => Promise<void>,
 ): HostFiles {
+  // Text shown last time, such as session logs, is not needed anymore.
+  fs.rmSync(scratchPath, { recursive: true, force: true });
   return {
     showText: (filePath, { lines }) => view(filePath, lines?.start),
     showUntitled: async (content, language) => {

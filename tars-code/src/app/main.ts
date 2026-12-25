@@ -1,4 +1,4 @@
-import { app, Menu, protocol, shell as system, type MenuItemConstructorOptions } from "electron";
+import { app, dialog, Menu, protocol, shell as system, type MenuItemConstructorOptions } from "electron";
 import * as path from "node:path";
 
 import { buildChatSurfaceHtml } from "../chatSurfaceBody";
@@ -146,6 +146,7 @@ if (app.requestSingleInstanceLock()) {
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
   app.whenReady().then(start).catch(error => {
     console.error(error);
+    dialog.showErrorBox("TARS could not start", error instanceof Error ? error.message : String(error));
     app.exit(1);
   });
 } else {

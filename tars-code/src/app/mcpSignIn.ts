@@ -20,6 +20,13 @@ export class SignInNeededError extends Error {
   }
 }
 
+/** The user has to type in the app registration. Thrown so that no connection timer runs meanwhile. */
+export class ClientNeededError extends Error {
+  constructor(readonly enter: () => Promise<void>) {
+    super("This server needs a client ID.");
+  }
+}
+
 interface Saved {
   client?: OAuthClientInformationMixed;
   tokens?: OAuthTokens;
@@ -34,8 +41,13 @@ export interface SignInServices {
 const secretKey = (url: string) => `tars.mcp.signIn:${url}`;
 
 async function read(secrets: SecretStore, url: string): Promise<Saved> {
-  const text = await secrets.get(secretKey(url));
-  return text ? JSON.parse(text) as Saved : {};
+  try {
+    const text = await secrets.get(secretKey(url));
+    return text ? JSON.parse(text) as Saved : {};
+  } catch (error) {
+    console.error(`The saved sign-in for ${url} cannot be read, so it is needed again: ${String(error)}`);
+    return {};
+  }
 }
 
 export async function isSignedIn(secrets: SecretStore, url: string): Promise<boolean> {
@@ -101,9 +113,7 @@ export function createSignIn(server: { name: string; url: string }, services: Si
       if (!attempt) throw new SignInNeededError(server.name);
       const metadata = discovered?.authorizationServerMetadata;
       if (!metadata || metadata.registration_endpoint) return undefined;
-      const entered = await askForClient();
-      await update({ client: entered });
-      return entered;
+      throw new ClientNeededError(async () => update({ client: await askForClient() }));
     },
     saveClientInformation: client => update({ client }),
     tokens: async () => (await read(secrets, server.url)).tokens,
@@ -175,5 +185,11 @@ export async function startSignIn(): Promise<SignInAttempt> {
   const timer = setTimeout(() => fail(new Error("Sign-in took too long. Try again.")), SIGN_IN_TIMEOUT_MS);
   const close = () => { clearTimeout(timer); server.close(); };
   code.then(close, close);
-  return { state, code, cancel: () => fail(new Error("Sign-in was cancelled.")) };
+  return {
+    state, code,
+    cancel: () => {
+      fail(new Error("Sign-in was cancelled."));
+      close(); // Right away, because another sign-in may need the port.
+    },
+  };
 }

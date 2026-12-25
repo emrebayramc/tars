@@ -1,5 +1,5 @@
 import * as fs from "fs";
-import { createHash, scryptSync } from "crypto";
+import { scryptSync } from "crypto";
 import { disposeAll, host, type ChatPanel, type ChatSurface, type Disposable, type KeyValueStore } from "./host";
 
 import { backendModeForUrl, onDidChangeApiKey, resolveApiKey } from "./backendConfig";
@@ -31,19 +31,8 @@ export function backendScopeId(url: string): string {
   return derived;
 }
 
-export function matchingLegacyBackendScope(url: string, storedScopes: unknown): string | undefined {
-  if (!Array.isArray(storedScopes) || !storedScopes.some(scope => typeof scope === "string" && scope.length === 64)) {
-    return undefined;
-  }
-  const current = backendScopeId(url);
-  const candidates = storedScopes.filter(scope => typeof scope === "string" && scope.length === 64 && scope !== current);
-  if (!candidates.length) return undefined;
-  const legacy = createHash("sha256").update(JSON.stringify([url, resolveApiKey()])).digest("hex");
-  return candidates.includes(legacy) ? legacy : undefined;
-}
-
 export function backendContextMessage(url: string): Record<string, unknown> {
-  // Only opaque identifiers leave the extension host, never the key or its input tuple.
+  // Only opaque identifiers leave this process, never the key or its input tuple.
   return {
     type: "backendContext",
     backendEnvironment: backendModeForUrl(url),
@@ -54,25 +43,13 @@ export function backendContextMessage(url: string): Record<string, unknown> {
 const lastSessionKey = (scope: string): string => `tars.lastSessionByBackend.${scope}`;
 
 export function backendLastSessionId(state: KeyValueStore | undefined, url: string): string | undefined {
-  const current = state?.get<string>(lastSessionKey(backendScopeId(url)));
-  // An explicitly cleared current entry must not fall back to an old session.
-  if (current !== undefined || !state) return current;
-  const legacy = matchingLegacyBackendScope(url, state.keys()
-    .filter(key => key.startsWith("tars.lastSessionByBackend."))
-    .map(key => key.slice("tars.lastSessionByBackend.".length)));
-  return legacy ? state.get<string>(lastSessionKey(legacy)) : undefined;
+  return state?.get<string>(lastSessionKey(backendScopeId(url)));
 }
 
 export async function persistBackendLastSessionId(
   state: KeyValueStore | undefined, url: string, id: string,
 ): Promise<void> {
-  if (!state) return;
-  const currentKey = lastSessionKey(backendScopeId(url));
-  const legacy = matchingLegacyBackendScope(url, state.keys()
-    .filter(key => key.startsWith("tars.lastSessionByBackend."))
-    .map(key => key.slice("tars.lastSessionByBackend.".length)));
-  await state.update(currentKey, id);
-  if (legacy) await state.update(lastSessionKey(legacy), undefined);
+  await state?.update(lastSessionKey(backendScopeId(url)), id);
 }
 
 function isDirectory(path: string): boolean {

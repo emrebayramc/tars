@@ -24,7 +24,7 @@ It does not grant device consent. Restart the existing local backend or Desktop
 after setup; do not start a competing backend or change your active backend.
 Explicit `TARS_CHROME_PAIRING_UI=native` on the backend remains an alternative.
 Persistent Python opt-in requires an established loopback-only, single-user Mac
-backend; Desktop requires a local Mac extension host. Do not enable on shared servers.
+backend; the desktop app must run on that Mac. Do not enable on shared servers.
 
 ## Chat
 

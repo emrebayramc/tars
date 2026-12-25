@@ -1,6 +1,6 @@
 import { host, type ChatSurface } from "./host";
 
-import type { TarsUpdateStatus } from "./updateIndicator";
+import { forgetUpdateNotices, type TarsUpdateStatus } from "./updateIndicator";
 
 interface CreateRunManualUpdateCheckOptions {
   activeChatWebview: () => ChatSurface | undefined;
@@ -16,6 +16,7 @@ interface CreateRunManualUpdateCheckOptions {
 
 export function createRunManualUpdateCheck(opts: CreateRunManualUpdateCheckOptions): () => Promise<void> {
   return async () => {
+    forgetUpdateNotices();
     const webview = opts.activeChatWebview();
     let backendStatus: TarsUpdateStatus = "unknown";
     try {

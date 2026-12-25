@@ -39,8 +39,7 @@ opt-in; it does not remove existing opt-in. Owner opt-in and device consent are
 separate. Restart the existing backend/Desktop after installation, not a competing
 backend. Explicit `TARS_CHROME_PAIRING_UI=native` on the backend remains an alternative.
 Persistent Python opt-in requires an established loopback-only single-user Mac
-backend; Desktop requires a local Mac extension host, never remote/web/workspace
-configuration. Do not enable native pairing for shared backends.
+backend; the desktop app must run on that Mac. Do not enable native pairing for shared backends.
 
 Remove `~/.tars/chrome-native/enabled-v1` to prevent future marker activation. This
 neither stops an existing connection nor overrides explicit native process settings.

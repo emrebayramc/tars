@@ -34,14 +34,7 @@ function resumeDrainedQueue(sessionId) {
   if (target) {
     var index = window.TARS_QUEUED_MESSAGES.firstIndex(queuedMessage, sessionId);
     if (index === -1 || queuedMessage[index].id !== target || queuedMessage[index].backendUnverified) return true;
-    if (queuedMessage[index].migrationRetryBlocked) {
-      delete queuedMessage[index].migrationRetryBlocked;
-      queuedMessage[index].retryBlocked = false;
-      queuedMessage[index].sending = false;
-      saveQueuedMessages();
-    } else {
-      releaseSendingQueue(sessionId);
-    }
+    releaseSendingQueue(sessionId);
   }
   flushQueue();
   return true;
@@ -77,7 +70,7 @@ function handleQueuedChatDeferred(message) {
   });
   if (!item) return;
   item.sending = false;
-  item.retryBlocked = !!(item.migrationRetryBlocked || item.backendUnverified);
+  item.retryBlocked = !!item.backendUnverified;
   deferQueueUntilDrained(sessionId);
   saveQueuedMessages();
   if (sessionId !== queueSessionId()) {
@@ -147,22 +140,8 @@ window.addEventListener('message', function(event) {
     byScope[state.queuedMessageScope] = queuedMessage;
   }
   var hasCurrent = Object.prototype.hasOwnProperty.call(byScope, nextScope);
-  var legacyScope = message.legacyBackendScope;
   var nextQueue = hasCurrent ? byScope[nextScope] :
     state.queuedMessageScope === nextScope ? queuedMessage : undefined;
-  if (!hasCurrent && state.queuedMessageScope !== nextScope && legacyScope && legacyScope !== nextScope) {
-    var legacyQueue = Object.prototype.hasOwnProperty.call(byScope, legacyScope) ? byScope[legacyScope] :
-      state.queuedMessageScope === legacyScope ? queuedMessage : undefined;
-    if (Array.isArray(legacyQueue)) {
-      nextQueue = legacyQueue.map(function(item) {
-        return Object.assign({}, item, {
-          sending: false,
-          retryBlocked: true,
-          migrationRetryBlocked: true
-        });
-      });
-    }
-  }
   // Only the first context can recover pre-scope messages; their backend is unknown.
   if (!queuedBackendScope && !state.queuedMessageScope && nextQueue === undefined &&
       Object.keys(byScope).length === 0 && queuedMessage.length) {
@@ -174,8 +153,6 @@ window.addEventListener('message', function(event) {
       });
     });
   }
-  // Consume even a superseded legacy entry in the same update as its replacement.
-  if (legacyScope && legacyScope !== nextScope) delete byScope[legacyScope];
   queuedMessage = Array.isArray(nextQueue) ? nextQueue.map(function(item) {
     return Object.assign({}, item, {
       sending: false,

@@ -43,10 +43,11 @@ Actions tab or with `gh workflow run distribute.yml`. It has two modes:
   gh workflow run distribute.yml --ref <branch> -f publish=false
   ```
 
-- **Publish** (`publish` on, `version` required): bumps version markers with
-  `scripts/bump_distribution_version.py`, commits `chore: release <version>`
-  to the branch it runs on, pushes tag `v<version>`, builds from that tag, and
-  creates the GitHub Release.
+- **Publish** (`publish` on, `version` required, `main` only): builds and
+  validates like a dry run. Once every build passes, it bumps the version
+  markers with `scripts/bump_distribution_version.py`, commits
+  `chore: release <version>` to `main`, pushes tag `v<version>`, and creates the
+  GitHub Release.
 
   ```bash
   gh workflow run distribute.yml --ref main -f publish=true -f version=0.3.0
@@ -81,8 +82,8 @@ source maps, or source files.
 
 ### Code signing
 
-Signing turns on by itself when its secrets are set (Settings > Secrets and
-variables > Actions). Without them the build stays unsigned and the job log
+Signing turns on by itself on `main` when its secrets are set (Settings >
+Secrets and variables > Actions). Otherwise the build stays unsigned and the job log
 shows a notice. Secrets are only passed to the steps that use them.
 
 **macOS (Developer ID + notarization).** Needs an Apple Developer Program
@@ -125,13 +126,12 @@ signed.
 
 - **Actions enabled**, with GitHub-hosted `ubuntu-latest`, `ubuntu-22.04`,
   `macos-latest` and `windows-2022` runners.
-- **`contents: write`** for the `version` and `release` jobs. The workflow
-  requests it per job, so the default workflow token can stay read-only, but
-  an organization policy must not cap `GITHUB_TOKEN` at read.
-- **Push access for `github-actions[bot]`** (publish only) to the branch the
-  workflow runs on and to `v*` tags. If `main` is protected against direct
-  pushes, run the workflow from a release branch or allow the bot to bypass
-  the rule.
+- **`contents: write`** for the `release` job. The workflow requests it there,
+  so the default workflow token can stay read-only, but an organization policy
+  must not cap `GITHUB_TOKEN` at read.
+- **Push access for `github-actions[bot]`** (publish only) to `main` and to
+  `v*` tags. If `main` is protected against direct pushes, allow the bot to
+  bypass the rule.
 
 ## Update notifications
 

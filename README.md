@@ -102,7 +102,7 @@ exist on the backend's machine, because that is where the tools run.
 ## TARS for Chrome
 
 [Mini-TARS for Chrome 0.5.0](chrome-extension/README.md) connects Chrome to a local Mac
-terminal backend or Desktop extension host without remote debugging. Install the
+terminal backend or the TARS desktop app without remote debugging. Install the
 separate source native host `com.tars.chrome` for the extension's actual ID. The
 installer's `--enable` flag saves explicit user opt-in in
 `~/.tars/chrome-native/enabled-v1` after successful host installation. Without that
@@ -110,7 +110,7 @@ flag, installation does not create opt-in or remove an existing marker. Explicit
 `TARS_CHROME_PAIRING_UI=native` launch remains an alternative. See the extension README
 for the install command and manual alternatives. Do not enable native pairing for a shared backend.
 Persistent opt-in activates Python pairing only on an established loopback-only,
-single-user Mac backend; Desktop requires a local Mac extension host. It does not
+single-user Mac backend; the desktop app must run on that Mac. It does not
 switch your configured backend or browser source, or authorize actions by itself.
 
 Use the minimal chat side panel with History, New chat, model selection and streaming

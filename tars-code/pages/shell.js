@@ -225,7 +225,7 @@ $('dialog').addEventListener('cancel', event => {
   finish(id);
 });
 
-function modal({ id, message, detail, actions }, reply) {
+function modal({ id, level, message, detail, actions }, reply) {
   const choose = (label, value) => {
     const button = make('button', { type: 'button', textContent: label });
     button.addEventListener('click', () => { reply(value); finish(id); });
@@ -235,7 +235,8 @@ function modal({ id, message, detail, actions }, reply) {
   const choices = actions.map(action => choose(action, action)).reverse();
   const primary = choices.at(-1) ?? choose('OK');
   primary.classList.add('primary');
-  primary.autofocus = true;
+  // A key pressed while typing must not accept a warning.
+  primary.autofocus = level !== 'warn' || !actions.length;
   return make('form', {},
     make('h3', { textContent: message }),
     ...detail ? [make('p', { textContent: detail })] : [],

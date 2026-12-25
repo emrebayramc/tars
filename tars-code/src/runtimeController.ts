@@ -411,7 +411,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     process.on("exit", (code) => {
       outputChannel.appendLine(`Backend exited with code ${code}`);
       opts.tarsDiagLine(`startBackend: backend exited with code ${code}`);
-      opts.setBackendProcess(undefined);
+      if (opts.getBackendProcess() === process) opts.setBackendProcess(undefined);
     });
 
     for (let i = 0; i < 15; i++) {

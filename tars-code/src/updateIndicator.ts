@@ -33,6 +33,11 @@ let availableUpdate: TarsUpdateInfo | undefined;
 const noticeInFlight = new Set<string>();
 const notifiedUpdateKeys = new Set<string>();
 
+/** Someone who asks for updates gets an answer, even after closing the same notice. */
+export function forgetUpdateNotices(): void {
+	notifiedUpdateKeys.clear();
+}
+
 function updateMessage(latestBuild: string): string {
 	return `TARS ${latestBuild} is available. You have an older version.`;
 }

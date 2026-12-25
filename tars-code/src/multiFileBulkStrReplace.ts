@@ -78,7 +78,7 @@ async function stageFile(file: Record<string, any>, cwd: string, args: Record<st
 		if (!count) { failures.push(`ERROR: files[${index}].edits[${editIndex + 1}] old_str not found in ${filePath}.`); break; }
 		if (count > 1) { failures.push(`ERROR: files[${index}].edits[${editIndex + 1}] old_str found ${count} times in ${filePath}; add context.`); break; }
 		const newStr = alignNewlines(rawNewStr, style);
-		after = after.replace(oldStr, newStr);
+		after = after.replace(oldStr, () => newStr); // A plain string would expand "$&" and "$$".
 		replacements.push({ oldStr, newStr });
 	}
 	if (failures.length) { return `${failures.join("\n")}\nNo files were written.`; }

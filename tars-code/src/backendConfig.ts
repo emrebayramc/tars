@@ -81,22 +81,35 @@ async function migrateApiKeySetting(): Promise<void> {
   await settings.setUser("apiKey", undefined);
 }
 
+/** A key that this computer can no longer decrypt has to be entered again. */
+async function readApiKey(secrets: SecretStore): Promise<string> {
+  try {
+    return (await secrets.get(API_KEY_SECRET)) || "";
+  } catch (error) {
+    void host().ui.error(`TARS could not read your saved access key. Enter it again in Settings. ${String(error)}`);
+    return "";
+  }
+}
+
+function moveApiKeySetting(): Promise<void> {
+  return migrateApiKeySetting().catch(error => {
+    void host().ui.error(`TARS could not move tars.apiKey into secure storage: ${String(error)}`);
+  });
+}
+
 export async function initializeApiKey(context: HostContext): Promise<void> {
   apiKeyStorage = context.secrets;
-  await migrateApiKeySetting();
-  apiKey = (await context.secrets.get(API_KEY_SECRET)) || "";
+  await moveApiKeySetting();
+  apiKey = await readApiKey(context.secrets);
   context.subscriptions.push(context.secrets.onDidChange(async event => {
     if (event.key !== API_KEY_SECRET) return;
-    const next = (await context.secrets.get(API_KEY_SECRET)) || "";
+    const next = await readApiKey(context.secrets);
     if (next === apiKey) return;
     apiKey = next;
     fireApiKeyChanged();
   }));
   context.subscriptions.push(host().settings.onDidChange(affects => {
-    if (!affects("apiKey")) return;
-    migrateApiKeySetting().catch(error => {
-      void host().ui.error(`TARS: could not move tars.apiKey into secure storage: ${String(error)}`);
-    });
+    if (affects("apiKey")) void moveApiKeySetting();
   }));
 }
 

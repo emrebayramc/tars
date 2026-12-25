@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { host, type ChatSurface } from "./host";
-import { resolveApiKey, storeApiKey } from "./backendConfig";
+import { normalizeUrl, resolveApiKey, storeApiKey, validateHttpUrl } from "./backendConfig";
 import { backendScopeId } from "./backendSessionScope";
 
 export interface CreateSettingsControllerOptions {
@@ -65,7 +65,12 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
     const previousBase = opts.serverUrl();
     const savedServerUrl = host().settings.get<string>("serverUrl") || "";
     const updated: string[] = [];
-    const clientServerUrl = (settings.TARS_CLIENT_SERVER_URL || "").trim();
+    const clientServerUrl = normalizeUrl(settings.TARS_CLIENT_SERVER_URL || "");
+    const addressProblem = clientServerUrl ? validateHttpUrl(clientServerUrl) : undefined;
+    if (addressProblem) {
+      webview.postMessage({ type: "settingsSaved", error: `The address is not valid. ${addressProblem}` });
+      return;
+    }
     // The webview never receives the stored key: a blank field keeps it.
     const clientApiKey = (settings.TARS_CLIENT_API_KEY || "").trim();
     const clearApiKey = settings.TARS_CLIENT_CLEAR_API_KEY === "true";
@@ -185,9 +190,20 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
   async function loadUserRules(webview: ChatSurface) {
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
-    const res = await opts.nodeFetch(`${base}/api/user_rules`, { headers: opts.requestHeaders() });
+    let res: Response;
+    try {
+      res = await opts.nodeFetch(`${base}/api/user_rules`, { headers: opts.requestHeaders() });
+    } catch (err) {
+      if (scope !== backendScopeId(opts.serverUrl())) return;
+      webview.postMessage({ type: "userRulesData", error: `TARS could not load your rules: ${opts.formatError(err)}` });
+      return;
+    }
     if (scope !== backendScopeId(opts.serverUrl())) return;
     opts.updateCookie(res);
+    if (!res.ok) {
+      webview.postMessage({ type: "userRulesData", error: `TARS could not load your rules: HTTP ${res.status}` });
+      return;
+    }
     const data = await res.json() as { text: string };
     if (scope !== backendScopeId(opts.serverUrl())) return;
     webview.postMessage({ type: "userRulesData", text: data.text || "" });

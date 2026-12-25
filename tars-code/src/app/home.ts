@@ -1,4 +1,4 @@
-import { isLocalUrl, serverUrl } from "../backendConfig";
+import { isLocalUrl, serverUrl, validateHttpUrl } from "../backendConfig";
 import type { FileAttachment } from "../chatStreamController";
 import type { HostUi, KeyValueStore } from "../host";
 import type { TarsApp } from "../tars";
@@ -29,7 +29,7 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
 
   function showBackend(): void {
     const url = serverUrl();
-    home.backend.label = isLocalUrl(url) ? "Local" : new URL(url).hostname;
+    home.backend.label = isLocalUrl(url) ? "Local" : validateHttpUrl(url) ? url : new URL(url).hostname;
     shell.changed();
   }
 

@@ -8,7 +8,7 @@ const SCRIPTS: Record<TarsChatSurface, string[]> = {
 	chat: [
 		"marked.min", "chatModes", "tarsSounds", "statusWidgets", "liveTurnWatchdog", "questionCard", "turnIds", "sessionLoadRefresh",
 		"tabCacheDiagnostics", "tabSessionCache", "sessionPicker", "queuedMessages", "chat",
-		"backendScopeCompatibility", "chatResourceSyntax", "chatArtifacts", "chatSessionUi", "backendQueueScope", "chatTurnFlow",
+		"chatResourceSyntax", "chatArtifacts", "chatSessionUi", "backendQueueScope", "chatTurnFlow",
 		"chatComposer", "chatDeliveryProgress", "chatCommentary", "chatMessages", "chatBackendScope",
 		"composerDraft", "repositoryDeletionUi", "surfaceReady", "nextActionControls", "turnInjection", "repositoryBar", "approvals",
 	],
