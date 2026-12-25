@@ -219,7 +219,6 @@ function showMsgMenu(e, msgEl, rawText, cls, selectedText) {
     newChatItem.textContent = 'Start New Chat';
     newChatItem.addEventListener('click', function() {
       closeMsgMenu();
-      pendingComposerFocusForNewSession = true;
       vsc.postMessage({ type: 'newSession' });
     });
     menu.appendChild(newChatItem);
@@ -241,6 +240,8 @@ function closeMsgMenu() {
 }
 
 document.addEventListener('click', closeMsgMenu);
+// A click elsewhere in the window.
+window.addEventListener('blur', closeMsgMenu);
 document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeMsgMenu(); });
 document.addEventListener('contextmenu', function(e) {
   var msgEl = e.target.closest('.msg');
@@ -248,7 +249,7 @@ document.addEventListener('contextmenu', function(e) {
     var sel = window.getSelection();
     var savedSel = sel ? sel.toString().trim() : '';
     e.preventDefault();
-    var rawText = msgEl.tarsMessageText || msgEl.textContent || '';
+    var rawText = msgEl.tarsMessageText || '';
     var cls = msgEl.className || '';
     showMsgMenu(e, msgEl, rawText, cls, savedSel);
   }

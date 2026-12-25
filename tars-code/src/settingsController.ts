@@ -4,6 +4,7 @@ import * as path from "path";
 import { host, type ChatSurface } from "./host";
 import { isOtherServer, normalizeUrl, resolveApiKey, saveConnection, validateHttpUrl } from "./backendConfig";
 import { backendScopeId } from "./backendSessionScope";
+import { sanitizeHttpError } from "./chatRetryQueue";
 
 export interface CreateSettingsControllerOptions {
   serverUrl: () => string;
@@ -50,7 +51,7 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
         Object.assign(settings, received);
       } else {
         const body = await res.text().catch(() => "");
-        settings._settingsError = `Backend settings unavailable: HTTP ${res.status}${body ? ` ${body.slice(0, 120)}` : ""}`;
+        settings._settingsError = `Backend settings unavailable: ${sanitizeHttpError(res.status, body).slice(0, 200)}`;
       }
     } catch (err) {
       settings._settingsError = `Backend settings unavailable: ${opts.formatError(err)}`;
@@ -60,6 +61,8 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
       settings.TARS_CLIENT_QWEN_API_BASE = await opts.qwenCredentials.base();
       settings._qwenKeyConfigured = (await opts.qwenCredentials.configured()) ? "true" : "";
     } catch (error) {
+      // Something is saved, so the page offers to remove it.
+      settings._qwenKeyConfigured = "true";
       settings._settingsError = "Saved QwenCloud credentials could not be read. Remove and re-enter them.";
     }
     if (scope !== backendScopeId(opts.serverUrl())) return;
@@ -77,6 +80,10 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
     const addressProblem = clientServerUrl ? validateHttpUrl(clientServerUrl) : undefined;
     if (addressProblem) {
       webview.postMessage({ type: "settingsSaved", error: `The address is not valid. ${addressProblem}` });
+      return;
+    }
+    if (shown.TARS_AGENTIC_MODEL && !settings.TARS_AGENTIC_MODEL?.trim()) {
+      webview.postMessage({ type: "settingsSaved", error: "Enter a default model. TARS does not start without one." });
       return;
     }
     // The webview never receives the stored key: a blank field keeps it.
@@ -179,7 +186,7 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
         const result = await res.json() as { ok: boolean; updated: string[] };
         updated.push(...(result.updated || []));
       } else {
-        backendProblem = `TARS did not save the model settings: HTTP ${res.status}`;
+        backendProblem = `TARS did not save the model settings: ${sanitizeHttpError(res.status, await res.text())}`;
       }
     } catch (err) {
       opts.tarsDiagLine(`saveSettings: backend settings save skipped: ${opts.formatError(err)}`);

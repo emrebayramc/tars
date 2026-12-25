@@ -16,6 +16,8 @@ import {
   ClientNeededError, createSignIn, isSignedIn, signOut, SignInNeededError, SLACK_URL, startSignIn, type SignInAttempt, type SignInServices,
 } from "./mcpSignIn";
 
+/** What a failed connection to an MCP server means to the user. */
+export const UNREACHABLE = "its address can’t be reached.";
 const CONNECT_TIMEOUT_MS = 20_000;
 const RETRY_AFTER_MS = 60_000;
 const SLACK_KEY = "desktop.slack";
@@ -228,12 +230,12 @@ export function createMcp(services: SignInServices, state: KeyValueStore, notify
     if (error instanceof NotAllowedError || reported.has(key)) return;
     reported.add(key);
     if (!(error instanceof SignInNeededError)) {
-      notify.warn(`Could not connect to the MCP server "${server.name}": ${describeError(error)}`);
+      notify.warn(`Could not connect to the MCP server "${server.name}": ${describeError(error, UNREACHABLE)}`);
       return;
     }
     void notify.offerSignIn(error.message).then(async accepted => {
       if (accepted) await signInAndConnect(server, root);
-    }).catch(problem => notify.warn(`Could not sign in to ${server.name}: ${String(problem)}`));
+    }).catch(problem => notify.warn(`Could not sign in to ${server.name}: ${describeError(problem, UNREACHABLE)}`));
   }
 
   async function status(server: McpServer, root: string | undefined): Promise<McpServerStatus> {

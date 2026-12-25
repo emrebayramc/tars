@@ -8,6 +8,7 @@ import { createLatestRequestCoordinator } from "./latestRequestCoordinator";
 import { loadSessionHistoryCache, reconcileHistoryPayload, saveSessionHistoryCache } from "./sessionHistoryCache";
 import { markWatchTerminalsDeliveredFromHistory, type SurfaceState } from "./watchState";
 import { backendScopeId } from "./backendSessionScope";
+import { sanitizeHttpError } from "./chatRetryQueue";
 
 export interface SessionControllerOptions {
   stopWatchStream: (webview?: ChatSurface) => void;
@@ -39,7 +40,8 @@ export interface SessionController {
   adoptSessionMessage(target: ChatSurface, source: ChatSurface, loadMessage: Record<string, unknown>): void;
   exportSession(webview: ChatSurface, sessionId: string): Promise<void>;
   fetchSessionDebugLogs(webview: ChatSurface, sessionId: string, tailLines?: number): Promise<void>;
-  importSession(webview: ChatSurface): Promise<void>;
+  /** The id of the imported session, unless the user chose no file. */
+  importSession(webview: ChatSurface): Promise<string | undefined>;
   deleteSession(webview: ChatSurface, sessionId: string): Promise<void>;
   requestRenameSession(webview: ChatSurface, sessionId: string, currentTitle?: string): Promise<void>;
   renameSession(webview: ChatSurface, sessionId: string, title: string): Promise<void>;
@@ -360,7 +362,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
     }
   }
 
-  async function importSession(webview: ChatSurface): Promise<void> {
+  async function importSession(webview: ChatSurface): Promise<string | undefined> {
     const filePath = await host().ui.selectFile({
       filters: { "JSON": ["json"] },
       openLabel: "Import Session",
@@ -383,15 +385,9 @@ export function createSessionController(opts: SessionControllerOptions): Session
     });
     if (scope !== backendScopeId(opts.serverUrl())) return;
     opts.updateCookie(res, webview);
-    if (!res.ok) throw new Error(`Could not import the session: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
-    const result = await res.json() as { session_id?: string };
-    if (scope !== backendScopeId(opts.serverUrl())) return;
-    if (result.session_id) {
-      opts.setSurfaceSession(webview, result.session_id);
-      opts.surfaceState(webview).lastConfirmedSessionId = result.session_id;
-    }
-    await opts.initPanel(webview);
-    host().ui.info("Session imported");
+    if (!res.ok) throw new Error(`Could not import the session: ${sanitizeHttpError(res.status, await res.text()).slice(0, 200)}`);
+    const { session_id: sessionId } = await res.json() as { session_id?: string };
+    return scope === backendScopeId(opts.serverUrl()) ? sessionId : undefined;
   }
 
   async function deleteSession(webview: ChatSurface, sessionId: string): Promise<void> {

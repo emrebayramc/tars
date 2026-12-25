@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { describeError, resolveApiKey } from "../backendConfig";
 import type { EditorHost } from "../host";
 import type { TarsApp } from "../tars";
-import type { Mcp } from "./mcp";
+import { UNREACHABLE, type Mcp } from "./mcp";
 import type { Page } from "./page";
 import type { Shell } from "./shell";
 import { PAGES } from "./skin";
@@ -48,7 +48,7 @@ export function createSettingsPage({ shell, tars, host, mcp, version, openLogs }
     try {
       await change();
     } catch (error) {
-      problem = `${name}: ${describeError(error)}`;
+      problem = `${name}: ${describeError(error, UNREACHABLE)}`;
     }
     await sendServers();
     if (problem) void page?.postMessage({ type: "mcpProblem", text: problem });

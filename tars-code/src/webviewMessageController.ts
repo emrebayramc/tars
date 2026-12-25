@@ -17,6 +17,7 @@ import { createRequestInspectorController } from "./requestInspectorController";
 import { approvalDecision } from "./chatRetryQueue";
 import type { FileAttachment } from "./chatStreamController";
 import type {
+  OpenedSession,
   StartSessionRequest,
   WebviewMessageController,
   WebviewMessageControllerOptions,
@@ -35,7 +36,7 @@ const SKILL_IMPROVEMENT_REVIEW_PROMPT = [
 export function createWebviewMessageController(
   opts: WebviewMessageControllerOptions,
 ): WebviewMessageController {
-  const pullRequestActions = createPullRequestReviewActions(opts);
+  const pullRequestActions = createPullRequestReviewActions(opts, openNewSession);
   const requestInspector = createRequestInspectorController(opts);
 
   async function revealSessionInChatPanel(
@@ -55,6 +56,26 @@ export function createWebviewMessageController(
     }
   }
 
+  /** Creates a session and opens it in its own page, so other chats keep their queue and draft. */
+  async function openNewSession(repositoryPath: string, model: string): Promise<OpenedSession | undefined> {
+    const dashboardWebview = opts.getDashboardWebview();
+    if (!dashboardWebview) return undefined;
+    const scope = backendScopeId(opts.serverUrl());
+    const sessionMessage = await opts.newSession(dashboardWebview, repositoryPath, model);
+    const sessionId = String(sessionMessage?.sessionId || "").trim();
+    if (!sessionMessage || !sessionId || scope !== backendScopeId(opts.serverUrl())) return undefined;
+    await opts.openTarsPanel({ pinnedSessionId: sessionId });
+    const webview = opts.getChatPanelWebview();
+    if (!webview || scope !== backendScopeId(opts.serverUrl())) return undefined;
+    opts.stopWatchStream(webview);
+    opts.setSurfaceSession(webview, sessionId);
+    opts.setLastKnownHistoryLength(webview, 0);
+    opts.setWatchResumeCursor(webview, null);
+    webview.postMessage(sessionMessage);
+    opts.startWatchStream(webview);
+    return { sessionId, webview };
+  }
+
   async function startSession(webview: ChatSurface, request: StartSessionRequest): Promise<boolean> {
     const { repositoryId, repositoryPath: repositoryPathHint, firstMessage } = request;
     const scope = backendScopeId(opts.serverUrl());
@@ -70,49 +91,16 @@ export function createWebviewMessageController(
     if (repositoryId && repositoryPathHint) {
       opts.registerBackendRepository(repositoryId, repositoryPathHint);
     }
-    const repositoryPath = repositoryId ? opts.repositoryPathForId(repositoryId) : undefined;
-    if (repositoryId && !repositoryPath) {
+    const repositoryPath = repositoryId ? opts.repositoryPathForId(repositoryId) : repositoryPathHint;
+    if (!repositoryPath) {
       host().ui.warn(
         "This repository has no checkout on this machine. Use \u201c+ Add repository\u201d to point TARS at your local clone.",
       );
       return false;
     }
-    const dashboardWebview = opts.getDashboardWebview();
-    if (dashboardWebview !== undefined && webview === dashboardWebview) {
-      const sidebarMessage = await opts.newSession(webview, repositoryPath, model);
-      if (!sidebarMessage || scope !== backendScopeId(opts.serverUrl())) {
-        return false;
-      }
-      const sessionId = String(sidebarMessage.sessionId || "").trim();
-      if (!sessionId) {
-        return false;
-      }
-      void (async () => {
-        await opts.openTarsPanel({ pinnedSessionId: sessionId });
-        if (scope !== backendScopeId(opts.serverUrl())) return;
-        const chatWebview = opts.getChatPanelWebview();
-        if (!chatWebview) {
-          return;
-        }
-        opts.stopWatchStream(chatWebview);
-        opts.setSurfaceSession(chatWebview, sessionId);
-        opts.setLastKnownHistoryLength(chatWebview, 0);
-        opts.setWatchResumeCursor(chatWebview, null);
-        chatWebview.postMessage(sidebarMessage);
-        opts.startWatchStream(chatWebview);
-        if (firstMessage) chatWebview.postMessage({ type: "sendPrompt", sessionId, ...firstMessage });
-      })();
-      return true;
-    }
-
-    const sessionMessage = await opts.newSession(webview, repositoryPath, model);
-    if (!sessionMessage || scope !== backendScopeId(opts.serverUrl())) {
-      return false;
-    }
-    await opts.syncChatPanel(webview);
-    if (scope !== backendScopeId(opts.serverUrl())) return true;
-    await opts.syncDashboardSessionFromChatWebview(webview);
-    return true;
+    const opened = await openNewSession(repositoryPath, model);
+    if (opened && firstMessage) opened.webview.postMessage({ type: "sendPrompt", sessionId: opened.sessionId, ...firstMessage });
+    return !!opened;
   }
 
   async function handleWebviewMessage(webview: ChatSurface, msg: unknown): Promise<void> {
@@ -213,11 +201,8 @@ export function createWebviewMessageController(
     if (typed.type === "saveSettings") return opts.saveSettings(webview, typed.settings as Record<string, string>);
     if (typed.type === "loadUserRules") return opts.loadUserRules(webview);
     if (typed.type === "saveUserRules") return opts.saveUserRules(webview, typed.text as string);
-    if (typed.type === "newSessionMenu" || typed.type === "newSession") {
-      await startSession(webview, {
-        repositoryId: String(typed.repositoryId || "").trim() || undefined,
-        repositoryPath: String(typed.repositoryPath || "").trim() || undefined,
-      });
+    if (typed.type === "newSession") {
+      await startSession(webview, { repositoryPath: opts.repositoryPathForSession(opts.surfaceState(webview).currentSessionId) });
       return;
     }
     if (typed.type === "cachedTabInvalidated") {
@@ -367,8 +352,10 @@ export function createWebviewMessageController(
       );
     }
     if (typed.type === "importSession") {
-      await opts.importSession(webview);
-      await opts.syncChatPanel(webview);
+      const sessionId = await opts.importSession(webview);
+      if (!sessionId) return;
+      await opts.openTarsPanel({ pinnedSessionId: sessionId, initializePinnedSession: true });
+      host().ui.info("Session imported");
       return;
     }
     if (typed.type === "deleteSession") {

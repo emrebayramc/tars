@@ -106,6 +106,8 @@ def _save_settings(working_dir: str, body: dict[str, object]) -> list[str]:
                 continue
             if value == current:
                 continue
+            if key == "TARS_AGENTIC_MODEL" and not value:
+                raise ValueError("The default model cannot be empty: TARS does not start without one")
             updates[key] = value
 
         if updates:

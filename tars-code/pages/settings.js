@@ -74,6 +74,8 @@
 
   /** What the server did not send. The page asks again when the server is back. */
   let failed = false;
+  /** The next answer comes because the server is back, so what was typed meanwhile stays. */
+  let keepTyped = false;
   let rulesFailed = false;
   let filled = {};
 
@@ -178,8 +180,7 @@
 
   window.addEventListener('message', ({ data }) => {
     if (data?.type === 'settingsData') {
-      // Keep what was typed while the server was away.
-      const typed = Object.entries(values($('tars'))).filter(([name, value]) => failed && value !== (filled[name] ?? ''));
+      const typed = Object.entries(values($('tars'))).filter(([name, value]) => keepTyped && value !== (filled[name] ?? ''));
       fill($('tars'), data.settings);
       filled = values($('tars'));
       for (const [name, value] of typed) {
@@ -187,15 +188,20 @@
         if (field.type === 'checkbox') field.checked = !!value;
         else field.value = value;
       }
+      keepTyped = false;
       failed = !!data.settings._settingsError;
       Object.assign($('tarsProblem'), { textContent: data.settings._settingsError ?? '', hidden: !data.settings._settingsError });
     } else if (data?.type === 'settingsSaved') {
       saved($('tars'), data.error);
+      if (!data.error) keepTyped = false;
       // The rules reload only with another server, because unsaved ones may be in the box.
       if (!data.error) for (const type of ['openSettings', 'mcp.load']) api.postMessage({ type });
     } else if (data?.type === 'backendChanged') load();
     else if (data?.type === 'backendOnline') {
-      if (failed) api.postMessage({ type: 'openSettings' });
+      if (failed) {
+        keepTyped = true;
+        api.postMessage({ type: 'openSettings' });
+      }
       if (rulesFailed) api.postMessage({ type: 'loadUserRules' });
     }
     else if (data?.type === 'userRulesData') {

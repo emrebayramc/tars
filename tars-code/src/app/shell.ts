@@ -124,6 +124,10 @@ export class Shell {
     window.show();
   }
 
+  get isVisible(): boolean {
+    return !!this.window?.isVisible();
+  }
+
   get isOpen(): boolean {
     return !!this.window;
   }

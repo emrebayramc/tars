@@ -1,3 +1,4 @@
+import { describeError } from "./backendConfig";
 import type { ChatSurface } from "./host";
 import { randomUUID } from "crypto";
 
@@ -58,7 +59,7 @@ export function createTurnInjectionController(
         sessionId,
         messageId,
         definitive,
-        text: `${definitive ? "Could not send" : "Delivery unconfirmed"}: ${error instanceof Error ? error.message : String(error)}`,
+        text: `${definitive ? "Could not send" : "Delivery unconfirmed"}: ${describeError(error)}`,
       });
     }
   };

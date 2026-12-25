@@ -1,3 +1,4 @@
+import type { OpenTarsPanelOptions } from "./panelController";
 import type { ChatSurface } from "./host";
 
 import type {
@@ -6,10 +7,6 @@ import type {
 } from "./chatStreamController";
 import type { SessionSummary, SessionStatePayload } from "./sessionMessages";
 import type { SurfaceState } from "./watchState";
-
-export interface OpenTarsPanelOptions {
-  pinnedSessionId?: string;
-}
 
 export interface WebviewMessageControllerOptions {
   handleChat: (
@@ -57,7 +54,7 @@ export interface WebviewMessageControllerOptions {
   adoptSessionMessage: (target: ChatSurface, source: ChatSurface, loadMessage: Record<string, unknown>) => void;
   exportSession: (webview: ChatSurface, sessionId: string) => Promise<void>;
   fetchSessionDebugLogs: (webview: ChatSurface, sessionId: string, tailLines?: number) => Promise<void>;
-  importSession: (webview: ChatSurface) => Promise<void>;
+  importSession: (webview: ChatSurface) => Promise<string | undefined>;
   deleteSession: (webview: ChatSurface, sessionId: string) => Promise<void>;
   clearDeletedSessionState: (sessionIds: string[]) => void;
   requestRenameSession: (webview: ChatSurface, sessionId: string, currentTitle?: string) => Promise<void>;
@@ -77,6 +74,11 @@ export interface StartSessionRequest {
   /** Ask for a model when omitted. */
   model?: string;
   firstMessage?: { text: string; files?: import("./chatStreamController").FileAttachment[] };
+}
+
+export interface OpenedSession {
+  sessionId: string;
+  webview: ChatSurface;
 }
 
 export interface WebviewMessageController {

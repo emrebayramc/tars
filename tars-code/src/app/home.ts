@@ -139,9 +139,12 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
       return;
     }
     if (type === "newSessionMenu") {
-      home.repository = repositories.find(entry => entry.id === repositoryId) ?? home.repository;
-      save();
+      const repository = repositories.find(entry => entry.id === repositoryId);
       shell.show(undefined);
+      // A new server lists its own folder before any repository is added.
+      if (!repository) return void run("pick-repository");
+      home.repository = repository;
+      save();
       return;
     }
     tars.handleWebviewMessage(sidebar, message).catch(error => { void ui.error(describeError(error)); });

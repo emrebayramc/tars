@@ -91,9 +91,9 @@
 
   function renderReviewActions(sessionId, pullRequestNumber) {
     if (String(sessionId || '') !== currentSessionId) return;
-    if (reviewActionSessionId === sessionId && reviewActionNumber === pullRequestNumber) return;
     var log = document.getElementById('log');
-    if (!log) return;
+    // Redrawing the session removes the card, so look for the card itself.
+    if (!log || log.querySelector('.pr-review-actions')) return;
     reviewActionSessionId = String(sessionId || '');
     reviewActionNumber = Number(pullRequestNumber || 0);
     var card = document.createElement('div');
@@ -171,7 +171,7 @@
       activeReviewSessionId = currentSessionId;
       activeReviewNumber = Number(message.pullRequestNumber || 0);
     } else if (
-      message.type === 'pullRequestReviewStartFailed'
+      message.type === 'pullRequestReviewStartEnded'
       && String(message.sessionId || '') === currentSessionId
       && pullRequests
     ) {

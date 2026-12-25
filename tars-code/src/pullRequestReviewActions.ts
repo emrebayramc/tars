@@ -2,8 +2,9 @@ import { host, type ChatSurface } from "./host";
 
 import { listActivePullRequests, type ActivePullRequest } from "./githubFetch";
 import { pickSessionModel } from "./sessionModelSelection";
+import { describeError } from "./backendConfig";
 import { backendScopeId } from "./backendSessionScope";
-import type { WebviewMessageControllerOptions } from "./webviewMessageTypes";
+import type { OpenedSession, WebviewMessageControllerOptions } from "./webviewMessageTypes";
 
 interface PullRequestReviewSession {
   pullRequest: ActivePullRequest;
@@ -39,7 +40,10 @@ function pullRequestSubmitPrompt(pullRequest: ActivePullRequest): string {
   ].join("\n");
 }
 
-export function createPullRequestReviewActions(opts: WebviewMessageControllerOptions): {
+export function createPullRequestReviewActions(
+  opts: WebviewMessageControllerOptions,
+  openNewSession: (repositoryPath: string, model: string) => Promise<OpenedSession | undefined>,
+): {
   handle(webview: ChatSurface, typed: Record<string, unknown>): Promise<boolean>;
 } {
   const reviewSessions = new Map<string, PullRequestReviewSession>();
@@ -47,6 +51,42 @@ export function createPullRequestReviewActions(opts: WebviewMessageControllerOpt
   /** The page sends it like a typed message, so it is not lost when the server refuses it. */
   function sendPrompt(webview: ChatSurface, sessionId: string, text: string): void {
     webview.postMessage({ type: "sendPrompt", sessionId, text });
+  }
+
+  /** Starts the review in its own session. */
+  async function startReview(webview: ChatSurface, sourceSessionId: string, pullRequestNumber: number): Promise<void> {
+    const repositoryPath = opts.repositoryPathForSession(sourceSessionId);
+    if (!sourceSessionId || !repositoryPath || !Number.isInteger(pullRequestNumber)) return;
+    let pullRequests: ActivePullRequest[];
+    try {
+      pullRequests = await listActivePullRequests(repositoryPath);
+    } catch (error) {
+      host().ui.warn(`Could not load pull requests: ${describeError(error)}`);
+      return;
+    }
+    const pullRequest = pullRequests.find(item => item.number === pullRequestNumber);
+    if (!pullRequest) {
+      host().ui.warn(`Pull request #${pullRequestNumber} is no longer active in this repository.`);
+      return;
+    }
+    const scope = backendScopeId(opts.serverUrl());
+    const model = await pickSessionModel("Choose a model for the pull request review session", {
+      fetch: opts.nodeFetch, serverUrl: opts.serverUrl,
+      requestHeaders: () => opts.providerHeaders(webview),
+      authHeaders: () => opts.requestHeaders(webview),
+      configureQwen: opts.configureQwen,
+    });
+    if (!model || scope !== backendScopeId(opts.serverUrl())) return;
+    const review = await openNewSession(repositoryPath, model);
+    if (!review) return;
+    reviewSessions.set(review.sessionId, { pullRequest, status: "reviewing" });
+    review.webview.postMessage({
+      type: "pullRequestReviewStarted",
+      sessionId: review.sessionId,
+      pullRequestNumber: pullRequest.number,
+    });
+    await opts.renameSession(review.webview, review.sessionId, `PR #${pullRequest.number} Review`);
+    sendPrompt(review.webview, review.sessionId, pullRequestReviewPrompt(pullRequest));
   }
 
   return {
@@ -84,57 +124,11 @@ export function createPullRequestReviewActions(opts: WebviewMessageControllerOpt
 
       if (typed.type === "startPullRequestReview") {
         const sourceSessionId = String(typed.sessionId || opts.surfaceState(webview).currentSessionId || "").trim();
-        const repositoryPath = opts.repositoryPathForSession(sourceSessionId);
-        const pullRequestNumber = Number(typed.pullRequestNumber);
-        if (!sourceSessionId || !repositoryPath || !Number.isInteger(pullRequestNumber)) {
-          return true;
-        }
-        let pullRequests: ActivePullRequest[];
         try {
-          pullRequests = await listActivePullRequests(repositoryPath);
-        } catch (error) {
-          host().ui.warn(
-            `Could not load pull requests: ${error instanceof Error ? error.message : String(error)}`,
-          );
-          webview.postMessage({ type: "pullRequestReviewStartFailed", sessionId: sourceSessionId });
-          return true;
+          await startReview(webview, sourceSessionId, Number(typed.pullRequestNumber));
+        } finally {
+          webview.postMessage({ type: "pullRequestReviewStartEnded", sessionId: sourceSessionId });
         }
-        const pullRequest = pullRequests.find(item => item.number === pullRequestNumber);
-        if (!pullRequest) {
-          host().ui.warn(`Pull request #${pullRequestNumber} is no longer active in this repository.`);
-          webview.postMessage({ type: "pullRequestReviewStartFailed", sessionId: sourceSessionId });
-          return true;
-        }
-        if (opts.surfaceState(webview).currentSessionId !== sourceSessionId) {
-          return true;
-        }
-        const scope = backendScopeId(opts.serverUrl());
-        const model = await pickSessionModel("Choose a model for the pull request review session", {
-          fetch: opts.nodeFetch, serverUrl: opts.serverUrl,
-          requestHeaders: () => opts.providerHeaders(webview),
-          authHeaders: () => opts.requestHeaders(webview),
-          configureQwen: opts.configureQwen,
-        });
-        if (!model || scope !== backendScopeId(opts.serverUrl())) {
-          return true;
-        }
-        const sessionMessage = await opts.newSession(webview, repositoryPath, model);
-        if (!sessionMessage) {
-          return true;
-        }
-        const reviewSessionId = String(sessionMessage.sessionId || "").trim();
-        if (!reviewSessionId) {
-          throw new Error("TARS did not create a pull request review session.");
-        }
-        reviewSessions.set(reviewSessionId, { pullRequest, status: "reviewing" });
-        webview.postMessage({
-          type: "pullRequestReviewStarted",
-          sessionId: reviewSessionId,
-          pullRequestNumber: pullRequest.number,
-        });
-        await opts.renameSession(webview, reviewSessionId, `PR #${pullRequest.number} Review`);
-        await opts.syncDashboardSessionFromChatWebview(webview, reviewSessionId);
-        sendPrompt(webview, reviewSessionId, pullRequestReviewPrompt(pullRequest));
         return true;
       }
 

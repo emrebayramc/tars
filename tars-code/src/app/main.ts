@@ -47,18 +47,20 @@ function showSessionMenu(shell: Shell): void {
 function createMenu(shell: Shell, panel: Panel, actions: {
   run(action: string): Promise<void>; openSettings(): void; checkForUpdates(): void; openRuntimeLog(): void; openLogs(): void;
 }): Menu {
+  /** On a Mac the menu outlives the window, so show the window first. */
+  const inWindow = (click: () => unknown) => () => { void shell.open().then(click); };
   const settings: MenuItemConstructorOptions = {
     label: "Settings…", accelerator: "CmdOrCtrl+,",
-    click: actions.openSettings,
+    click: inWindow(actions.openSettings),
   };
   const template: MenuItemConstructorOptions[] = [
     {
       label: "File",
       submenu: [
-        { label: "New Session", accelerator: "CmdOrCtrl+N", click: () => { void actions.run("home"); } },
+        { label: "New Session", accelerator: "CmdOrCtrl+N", click: inWindow(() => actions.run("home")) },
         {
           label: "Close Session", accelerator: "CmdOrCtrl+W",
-          click: () => { if (shell.activePage) shell.closePage(shell.activePage); },
+          click: () => { if (shell.isVisible && shell.activePage) shell.closePage(shell.activePage); },
         },
         ...process.platform === "darwin" ? [] : [settings, { role: "quit" } as const],
       ],
@@ -67,15 +69,15 @@ function createMenu(shell: Shell, panel: Panel, actions: {
     {
       label: "View",
       submenu: [
-        { label: "Toggle Sidebar", accelerator: "CmdOrCtrl+B", click: () => shell.toggleSidebar() },
-        { label: "Toggle Side Panel", accelerator: "CmdOrCtrl+Alt+B", click: () => panel.toggle() },
+        { label: "Toggle Sidebar", accelerator: "CmdOrCtrl+B", click: inWindow(() => shell.toggleSidebar()) },
+        { label: "Toggle Side Panel", accelerator: "CmdOrCtrl+Alt+B", click: inWindow(() => panel.toggle()) },
         { type: "separator" },
-        { label: "Changes", accelerator: "CmdOrCtrl+Shift+G", click: () => panel.show("changes") },
-        { label: "Files", accelerator: "CmdOrCtrl+Shift+E", click: () => panel.show("files") },
-        { label: "Terminal", accelerator: "Ctrl+`", click: () => panel.toggle("terminal") },
-        { label: "Tasks", accelerator: "CmdOrCtrl+Shift+T", click: () => panel.show("tasks") },
+        { label: "Changes", accelerator: "CmdOrCtrl+Shift+G", click: inWindow(() => panel.show("changes")) },
+        { label: "Files", accelerator: "CmdOrCtrl+Shift+E", click: inWindow(() => panel.show("files")) },
+        { label: "Terminal", accelerator: "Ctrl+`", click: inWindow(() => panel.toggle("terminal")) },
+        { label: "Tasks", accelerator: "CmdOrCtrl+Shift+T", click: inWindow(() => panel.show("tasks")) },
         { type: "separator" },
-        { label: "Focus Message Box", accelerator: "CmdOrCtrl+L", click: () => shell.focusMessage() },
+        { label: "Focus Message Box", accelerator: "CmdOrCtrl+L", click: inWindow(() => shell.focusMessage()) },
         { type: "separator" },
         { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { role: "togglefullscreen" },
       ],
@@ -84,9 +86,9 @@ function createMenu(shell: Shell, panel: Panel, actions: {
     {
       role: "help",
       submenu: [
-        { label: "Runtime Log", click: actions.openRuntimeLog },
+        { label: "Runtime Log", click: inWindow(actions.openRuntimeLog) },
         { label: "Show Logs Folder", click: actions.openLogs },
-        ...process.platform === "darwin" ? [] : [{ label: "Check for Updates…", click: actions.checkForUpdates }],
+        ...process.platform === "darwin" ? [] : [{ label: "Check for Updates…", click: inWindow(actions.checkForUpdates) }],
         { role: "toggleDevTools" },
       ],
     },
@@ -95,7 +97,7 @@ function createMenu(shell: Shell, panel: Panel, actions: {
     template.unshift({
       label: "TARS",
       submenu: [
-        { role: "about" }, { label: "Check for Updates…", click: actions.checkForUpdates }, { type: "separator" }, settings, { type: "separator" },
+        { role: "about" }, { label: "Check for Updates…", click: inWindow(actions.checkForUpdates) }, { type: "separator" }, settings, { type: "separator" },
         { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit" },
       ],
     });

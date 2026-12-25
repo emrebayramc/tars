@@ -176,6 +176,8 @@ function renderQueue() {
     saveQueuedMessages();
     renderQueue();
     updateSendButton();
+    // The deleted message may have been holding up the next one.
+    if (!busy) flushQueue();
   });
 
   actions.appendChild(editBtn);
