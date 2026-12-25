@@ -27,7 +27,7 @@ from tars.agentic.turn.turn_loop_prelude import (
     reset_stale_in_progress_tasks,
 )
 from tars.agentic.turn.turn_question import question_pause_text
-from tars.agentic.terminal.terminal_repair_tools import read_repair_tools
+from tars.agentic.terminal.terminal_repair_tools import cache_preserving_tools, read_repair_tools
 from tars.agentic.turn.turn_commentary import commentary_count
 from tars.agentic.turn.turn_response_commentary import extract_turn_response
 from tars.agentic.turn.turn_terminal_phase import (
@@ -256,6 +256,7 @@ def run_agentic_turn(
     _active_model_state.update_active_model_state(state, model=model, iteration=iteration + 1)
 
     terminal_only = False
+    turn_tools: list[dict[str, Any]] | None = None
     while True:
         iteration += 1
         if _remote_tool_bridge._turn_was_invalidated(state, turn_ref):
@@ -318,6 +319,9 @@ def run_agentic_turn(
         emit({"type": "iteration", "n": iteration})
         first_commentary_message = commentary_count(state)
 
+        request_tools, tool_choice = cache_preserving_tools(model, tools_for_turn, turn_tools)
+        if tool_choice is None:
+            turn_tools = tools_for_turn
         resp = _call_llm_with_retries(
             state,
             iteration=iteration,
@@ -326,6 +330,8 @@ def run_agentic_turn(
             instructions=iteration_instructions,
             input_items=input_items,
             tools_for_turn=tools_for_turn,
+            request_tools=request_tools,
+            tool_choice=tool_choice,
             user_text=user_text,
             sid=str(sid),
             chain_mode=chain_mode,
