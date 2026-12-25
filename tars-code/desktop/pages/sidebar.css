@@ -6,7 +6,11 @@
     #newSession{font-weight:550}
     #newSession:hover,#connection:hover,body.home #newSession{background:var(--hover)}
     #newSession svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
-    #connection{color:var(--muted)}
+    #foot{display:flex;flex:none}
+    #connection{flex:1;min-width:0;color:var(--muted)}
+    #settings{display:grid;place-items:center;width:34px;border:0;border-radius:8px;background:none;color:var(--muted)}
+    #settings:hover{background:var(--hover);color:var(--text)}
+    #settings svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
     #connection::before{content:'';width:7px;height:7px;margin:0 4px;border-radius:50%;background:var(--border-strong)}
     #connection.online::before{background:var(--good)}
     #connection.offline::before{background:var(--bad)}

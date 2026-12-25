@@ -123,7 +123,7 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
   sidebar.onDidReceiveMessage(message => {
     const { type, repositoryId } = message as { type?: string; repositoryId?: string };
     if (type?.startsWith("desktop.")) {
-      void run(type.slice("desktop.".length));
+      shell.events.emit("action", type.slice("desktop.".length));
       return;
     }
     if (type === "addRepository") {

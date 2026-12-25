@@ -1,0 +1,179 @@
+(function() {
+  const api = acquireVsCodeApi();
+  const $ = id => document.getElementById(id);
+  const make = (tag, properties = {}, ...children) => {
+    const element = Object.assign(document.createElement(tag), properties);
+    element.append(...children);
+    return element;
+  };
+
+  // `saved` names the flag that says a key exists; TARS never sends the key itself. `remove` clears it.
+  const FIELDS = {
+    connection: [
+      { key: 'TARS_CLIENT_SERVER_URL', label: 'Address', placeholder: 'http://127.0.0.1:8787' },
+      { key: 'TARS_CLIENT_API_KEY', label: 'Access key', help: 'Only a remote server needs one.', secret: true, saved: '_apiKeyConfigured', remove: 'TARS_CLIENT_CLEAR_API_KEY' },
+    ],
+    models: [
+      { key: 'TARS_AGENTIC_MODEL', label: 'Default model' },
+      { key: 'TARS_ORCHESTRATOR_MODEL', label: 'Subagents', placeholder: 'Same as the default model' },
+      { key: 'TARS_CODING_MODEL', label: 'Coding agent', placeholder: 'Same as the default model' },
+      { key: 'TARS_MEMORY_MODEL', label: 'Memory' },
+    ],
+    azure: [
+      { key: 'AZURE_OPENAI_ENDPOINT', label: 'Endpoint', placeholder: 'https://your-resource.openai.azure.com/' },
+      { key: 'AZURE_OPENAI_API_KEY', label: 'API key', secret: true },
+      { key: 'AZURE_OPENAI_API_VERSION', label: 'API version', placeholder: '2025-04-01-preview' },
+    ],
+    qwen: [
+      { key: 'TARS_CLIENT_QWEN_API_BASE', label: 'Address', placeholder: 'https://token-plan.maas.qwencloudapi.com/compatible-mode/v1' },
+      { key: 'TARS_CLIENT_QWEN_API_KEY', label: 'API key', help: 'Kept on this computer.', secret: true, saved: '_qwenKeyConfigured', remove: 'TARS_CLIENT_QWEN_CLEAR_KEY' },
+    ],
+    app: [
+      { key: 'editorCommand', label: 'My editor', placeholder: 'code --goto {file}:{line}', help: 'The command that “Open in my editor” runs. Leave it empty to use the default text editor.' },
+      { key: 'rootPath', label: 'TARS folder', help: 'The TARS repository on this computer. The app starts the local server from it.' },
+    ],
+    search: [
+      { key: 'webSearch.provider', label: 'Provider', placeholder: 'searxng', help: 'Leave it empty for a hosted search service.' },
+      { key: 'webSearch.endpoint', label: 'Address', placeholder: 'https://search.example.com/?q={q}' },
+      { key: 'webSearch.apiKey', label: 'API key', secret: true },
+    ],
+    browser: [
+      { key: 'oauthBrowserApp', label: 'Browser', placeholder: 'Default browser', help: 'Such as Google Chrome.' },
+      { key: 'oauthChromeProfileDirectory', label: 'Chrome profile', placeholder: 'Profile 2' },
+    ],
+  };
+
+  for (const box of document.querySelectorAll('[data-fields]')) {
+    for (const { key, label, help, placeholder, secret, saved, remove } of FIELDS[box.dataset.fields]) {
+      const input = make('input', { name: key, type: secret ? 'password' : 'text', placeholder: placeholder ?? '', autocomplete: 'off', spellcheck: false });
+      if (saved) Object.assign(input.dataset, { saved, placeholder: placeholder ?? '' });
+      const field = make('label', { className: 'field' }, make('span', { textContent: label }), input);
+      if (help) field.append(make('small', { textContent: help }));
+      if (remove) field.append(make('span', { className: 'remove', hidden: true }, make('input', { type: 'checkbox', name: remove }), 'Remove the saved key'));
+      box.append(field);
+    }
+  }
+
+  const values = form => Object.fromEntries([...form.elements].filter(field => field.name)
+    .map(field => [field.name, field.type === 'checkbox' ? (field.checked ? 'true' : '') : field.value]));
+
+  function saving(form, text) {
+    form.querySelector('footer button').disabled = true;
+    say(form, text);
+  }
+
+  function say(form, text, problem = false) {
+    Object.assign(form.querySelector('footer span'), { textContent: text, className: problem ? 'problem' : '' });
+  }
+
+  function saved(form, problem) {
+    form.querySelector('footer button').disabled = false;
+    say(form, problem || 'Saved', !!problem);
+    if (!problem) setTimeout(() => say(form, ''), 2500);
+  }
+
+  function fill(form, settings) {
+    for (const field of form.elements) {
+      if (!field.name) continue;
+      if (field.type === 'checkbox') field.checked = false;
+      else if (field.dataset.saved) {
+        const exists = !!settings[field.dataset.saved];
+        field.value = '';
+        field.placeholder = exists ? 'Saved. Type to replace it.' : field.dataset.placeholder;
+        field.closest('.field').querySelector('.remove').hidden = !exists;
+      } else field.value = settings[field.name] ?? '';
+    }
+  }
+
+  // Submitting
+
+  $('tars').addEventListener('submit', event => {
+    event.preventDefault();
+    const { TARS_CLIENT_QWEN_API_KEY: key, TARS_CLIENT_QWEN_API_BASE: address } = $('tars').elements;
+    if (key.value && !address.value) address.value = address.placeholder;
+    saving($('tars'), 'Saving…');
+    api.postMessage({ type: 'saveSettings', settings: values($('tars')) });
+  });
+  $('rules').addEventListener('submit', event => {
+    event.preventDefault();
+    saving($('rules'), 'Saving…');
+    api.postMessage({ type: 'saveUserRules', text: $('rulesText').value });
+  });
+  $('app').addEventListener('submit', event => {
+    event.preventDefault();
+    saving($('app'), 'Saving…');
+    api.postMessage({ type: 'app.save', settings: values($('app')) });
+  });
+  for (const button of document.querySelectorAll('[data-send]')) {
+    button.addEventListener('click', () => api.postMessage({ type: button.dataset.send }));
+  }
+
+  // MCP servers
+
+  const STATES = {
+    connecting: 'Connecting…', 'sign-in': 'Sign in to use it', failed: 'Could not connect', unused: 'Connects when TARS first needs it',
+  };
+
+  function serverRow({ name, target, state, signedIn, tools, problem }) {
+    const status = tools === undefined ? STATES[state] : `Ready with ${tools} ${tools === 1 ? 'tool' : 'tools'}`;
+    const row = make('div', { className: `server ${tools === undefined ? state : 'connected'}` }, make('div', {},
+      make('b', { textContent: name }), make('small', { textContent: `${status} · ${target}`, title: problem || target })));
+    const send = (type, label) => {
+      const button = make('button', { textContent: label, ariaLabel: `${label} ${name}` });
+      button.addEventListener('click', () => {
+        $('mcpProblem').hidden = true;
+        api.postMessage({ type, name });
+        if (type === 'mcp.connect') wait(row, name);
+      });
+      row.append(button);
+    };
+    if (tools === undefined && state !== 'connecting') send('mcp.connect', state === 'sign-in' ? 'Sign in' : 'Connect');
+    if (signedIn) send('mcp.signOut', 'Sign out');
+    return row;
+  }
+
+  function wait(row, name) {
+    for (const button of row.querySelectorAll('button')) button.remove();
+    row.querySelector('small').textContent = 'Connecting. If a sign-in page opens, finish there.';
+    const cancel = make('button', { textContent: 'Cancel', ariaLabel: `Cancel ${name}` });
+    cancel.addEventListener('click', () => api.postMessage({ type: 'mcp.cancel' }));
+    row.append(cancel);
+  }
+
+  function showServers({ servers, repository, localBackend }) {
+    const list = servers.some(server => server.name === 'Slack') ? servers : [...servers, { name: 'Slack', target: 'Read public channels', state: 'none' }];
+    $('mcpNote').textContent = [
+      repository ? `${repository} sets its servers in .tars/mcp.json. You can also ask TARS to add one.` : 'Choose a repository to see its servers.',
+      ...localBackend ? ['TARS can use them only with a remote server for now.'] : [],
+    ].join(' ');
+    $('servers').replaceChildren(...list.map(server => {
+      const row = serverRow(server);
+      if (server.state === 'none') row.querySelector('small').textContent = server.target;
+      return row;
+    }));
+  }
+
+  window.addEventListener('message', ({ data }) => {
+    if (data?.type === 'settingsData') {
+      fill($('tars'), data.settings);
+      Object.assign($('tarsProblem'), { textContent: data.settings._settingsError ?? '', hidden: !data.settings._settingsError });
+    } else if (data?.type === 'settingsSaved') {
+      saved($('tars'), data.error);
+      if (!data.error) {
+        api.postMessage({ type: 'openSettings' });
+        api.postMessage({ type: 'loadUserRules' });
+        api.postMessage({ type: 'mcp.load' });
+      }
+    } else if (data?.type === 'userRulesData') {
+      $('rulesText').value = data.text;
+      $('rulesText').disabled = $('rules').querySelector('button').disabled = false;
+    } else if (data?.type === 'userRulesSaved') saved($('rules'), data.ok ? '' : 'TARS could not save your rules.');
+    else if (data?.type === 'appSettings') {
+      fill($('app'), data.settings);
+      $('version').textContent = data.version;
+    } else if (data?.type === 'appSaved') saved($('app'));
+    else if (data?.type === 'mcpServers') showServers(data);
+    else if (data?.type === 'mcpProblem') Object.assign($('mcpProblem'), { textContent: data.text, hidden: false });
+  });
+  for (const type of ['openSettings', 'loadUserRules', 'app.load', 'mcp.load']) api.postMessage({ type });
+})();

@@ -142,11 +142,12 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
       try {
         await opts.qwenCredentials.update(qwenBase, qwenKey, clearQwenKey);
       } catch {
-        webview.postMessage({ type: "settingsSaved", error: "Could not save QwenCloud credentials in the IDE." });
+        webview.postMessage({ type: "settingsSaved", error: "Could not save QwenCloud credentials on this computer." });
         return;
       }
       if (qwenKey || clearQwenKey) updated.push("TARS_CLIENT_QWEN_API_KEY");
     }
+    let backendProblem: string | undefined;
     try {
       const res = await opts.nodeFetch(`${base}/api/settings`, {
         method: "POST",
@@ -158,9 +159,12 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
       if (res.ok) {
         const result = await res.json() as { ok: boolean; updated: string[] };
         updated.push(...(result.updated || []));
+      } else {
+        backendProblem = `TARS did not save the model settings: HTTP ${res.status}`;
       }
     } catch (err) {
       opts.tarsDiagLine(`saveSettings: backend settings save skipped: ${opts.formatError(err)}`);
+      backendProblem = "TARS could not be reached, so the model settings were not saved.";
     }
     if (scope !== backendScopeId(opts.serverUrl())) return;
     let qwenKeyConfigured: boolean;
@@ -172,7 +176,7 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
     }
     if (scope !== backendScopeId(opts.serverUrl())) return;
     webview.postMessage({
-      type: "settingsSaved", updated, qwenKeyConfigured, qwenBase: clearQwenKey ? "" : qwenBase,
+      type: "settingsSaved", error: backendProblem, updated, qwenKeyConfigured, qwenBase: clearQwenKey ? "" : qwenBase,
       apiKeyConfigured: !!resolveApiKey(),
     });
     await opts.initPanel(webview);

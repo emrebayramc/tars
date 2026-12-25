@@ -4,7 +4,7 @@
     button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
     #banner{margin:0 var(--gutter);padding:9px 10px 9px 14px;border:0;border-radius:12px;background:var(--panel);font-size:13px}
     #banner span{flex:1}
-    #log{gap:14px;padding:12px var(--gutter) 28px}
+    #log{overflow-x:hidden;gap:14px;padding:12px var(--gutter) 28px}
     #log:focus{outline:0}
     .msg{padding:0;max-width:100%;line-height:1.6;border-radius:14px}
     .user{max-width:85%;padding:9px 15px;background:var(--panel);color:var(--text);white-space:pre-wrap}

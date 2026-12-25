@@ -18,17 +18,18 @@ setWidth(Number(localStorage.getItem(WIDTH_KEY)) || 272);
 document.body.classList.toggle('mac', navigator.platform.startsWith('Mac'));
 const toggleSidebar = () => document.body.classList.toggle('no-sidebar');
 $('toggleSidebar').addEventListener('click', toggleSidebar);
-$('resizer').addEventListener('pointerdown', event => {
-  const resizer = event.currentTarget;
-  resizer.setPointerCapture(event.pointerId);
-  document.body.classList.add('resizing');
-  const move = moved => setWidth(moved.clientX);
-  resizer.addEventListener('pointermove', move);
-  resizer.addEventListener('lostpointercapture', () => {
-    resizer.removeEventListener('pointermove', move);
-    document.body.classList.remove('resizing');
-  }, { once: true });
-});
+function dragToResize(resizer, move) {
+  resizer.addEventListener('pointerdown', event => {
+    resizer.setPointerCapture(event.pointerId);
+    document.body.classList.add('resizing');
+    resizer.addEventListener('pointermove', move);
+    resizer.addEventListener('lostpointercapture', () => {
+      resizer.removeEventListener('pointermove', move);
+      document.body.classList.remove('resizing');
+    }, { once: true });
+  });
+}
+dragToResize($('resizer'), event => setWidth(event.clientX));
 
 // Pages
 
@@ -46,11 +47,11 @@ function render({ active, home, pages }) {
     if (!frames.has(id)) {
       const frame = make('iframe', { src: `tars://page/view/${id}` });
       frames.set(id, frame);
-      (kind === 'sidebar' ? $('sidebar') : document.querySelector('main')).append(frame);
+      ({ sidebar: $('sidebar'), tasks: $('tasksTab') }[kind] ?? document.querySelector('main')).append(frame);
     }
     const frame = frames.get(id);
     frame.title = title;
-    if (kind !== 'sidebar') frame.hidden = id !== active;
+    if (kind === 'chat' || kind === 'other') frame.hidden = id !== active;
   }
 
   const page = pages.find(candidate => candidate.id === active);

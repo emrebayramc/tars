@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+  <title>Tasks</title>
+  <style></style>
+</head>
+<body class="tasks">
+  <p id="noTasks">Tasks, context, and usage appear here once TARS works on a session.</p>
+  <div id="taskWidget" hidden aria-label="Tasks"></div>
+  <div id="objectiveTreeWidget" hidden aria-label="Objective tree"></div>
+  <div id="contextWidget" hidden aria-label="Context"></div>
+  <div id="usageWidget" hidden aria-label="Usage"></div>
+  <script src="/pages/tasks.js"></script>
+  <script src="/media/usageWidget.js"></script>
+  <script src="/media/statusWidgets.js"></script>
+  <script src="/media/objectiveTreeWidget.js"></script>
+  <link rel="stylesheet" href="/pages/tasks.css">
+</body>
+</html>

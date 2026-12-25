@@ -1,12 +1,12 @@
 import { app, clipboard, shell as system } from "electron";
-import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import type { EditorHost, HostContext, HostLog } from "../../overlay/extensions/tars-chat/src/host";
-import { createFiles } from "./files";
-import { createMcp } from "./mcp";
+import type { EditorHost, HostContext, HostLog, HostSettings } from "../../overlay/extensions/tars-chat/src/host";
+import { createFiles, launch, openInEditor } from "./files";
+import { createMcp, type Mcp } from "./mcp";
+import { createPanel, type Panel } from "./panel";
 import type { Shell } from "./shell";
 import { createSecrets, createSettings, createState, listen } from "./store";
 
@@ -24,17 +24,24 @@ function createLog(folder: string, name: string): HostLog {
   };
 }
 
-function openSystemTerminal(folder: string): void {
-  const [command, ...args] = process.platform === "darwin" ? ["/usr/bin/open", "-a", "Terminal", folder]
-    : process.platform === "win32" ? ["cmd.exe", "/c", "start", "powershell.exe"]
-      : ["x-terminal-emulator"];
-  spawn(command, args, { cwd: folder, detached: true, stdio: "ignore" })
-    .on("error", error => console.error(`Could not open a terminal: ${String(error)}`))
-    .unref();
+/** Sign-in pages can open in a chosen browser or Chrome profile, for people with separate work accounts. */
+async function openSignInPage(settings: HostSettings, url: string): Promise<boolean> {
+  const browser = settings.get<string>("oauthBrowserApp");
+  const profile = settings.get<string>("oauthChromeProfileDirectory");
+  if (!browser && !profile) {
+    await system.openExternal(url);
+    return true;
+  }
+  const args = [...profile ? [`--profile-directory=${profile}`] : [], url];
+  if (process.platform === "darwin") await launch("/usr/bin/open", ["-na", browser || "Google Chrome", "--args", ...args]);
+  else await launch(browser || (process.platform === "win32" ? "chrome.exe" : "google-chrome"), args);
+  return true;
 }
 
 /** Runs TARS in its own window, without VS Code. */
-export function createDesktopHost(shell: Shell, extensionPath: string): { host: EditorHost; context: HostContext; logsPath: string } {
+export function createDesktopHost(shell: Shell, extensionPath: string): {
+  host: EditorHost; context: HostContext; logsPath: string; panel: Panel; mcp: Mcp;
+} {
   const data = app.getPath("userData");
   const logsPath = path.join(data, "logs");
   const settings = createSettings(path.join(data, "settings.json"), path.join(extensionPath, "package.json"));
@@ -49,7 +56,12 @@ export function createDesktopHost(shell: Shell, extensionPath: string): { host: 
       folderChanges.emit("change");
     },
   });
-  const mcp = createMcp(message => { void ui.warn(message); });
+  const panel = createPanel(shell, (filePath, line) => openInEditor(settings, filePath, line));
+  const secrets = createSecrets(path.join(data, "secrets.json"));
+  const mcp = createMcp({ secrets, ui, openExternal: url => openSignInPage(settings, url) }, globalState, {
+    warn: message => { void ui.warn(message); },
+    offerSignIn: async message => await ui.info(message, "Sign in") === "Sign in",
+  });
 
   const host: EditorHost = {
     isLocalDesktop: true,
@@ -63,13 +75,10 @@ export function createDesktopHost(shell: Shell, extensionPath: string): { host: 
       offerFolder: () => { },
       snapshot: () => ({ openFiles: [], diagnostics: [], terminals: [] }),
     },
-    files: createFiles(settings, path.join(data, "scratch")),
+    files: createFiles(settings, path.join(data, "scratch"), panel.view),
     terminals: {
-      openOutput: (name, output) => {
-        const log = createLog(logsPath, `${name} commands`);
-        output.opened(chunk => log.appendLine(chunk.trimEnd()));
-      },
-      toggleRepository: repository => openSystemTerminal(repository.path),
+      openOutput: panel.terminals.openOutput,
+      toggleRepository: () => panel.toggle("terminal"),
     },
     mcp,
     updates: { setAvailable: () => { }, install: async () => false },
@@ -82,13 +91,15 @@ export function createDesktopHost(shell: Shell, extensionPath: string): { host: 
   return {
     host,
     logsPath,
+    panel,
+    mcp,
     context: {
       appPath: extensionPath,
       storagePath: path.join(data, "storage"),
       globalState,
       workspaceState: createState(path.join(data, "workspace-state.json")),
-      secrets: createSecrets(path.join(data, "secrets.json")),
-      subscriptions: [mcp],
+      secrets,
+      subscriptions: [mcp, panel.terminals],
     },
   };
 }

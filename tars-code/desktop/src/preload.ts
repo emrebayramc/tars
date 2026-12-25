@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from "electron";
 if (location.origin === "tars://shell") {
   contextBridge.exposeInMainWorld("tarsShell", {
     send: (action: string, value?: unknown) => ipcRenderer.send("shell:action", action, value),
+    panel: (method: string, ...values: unknown[]) => ipcRenderer.invoke("shell:panel", method, values),
     startSession: (message: unknown) => ipcRenderer.invoke("shell:start-session", message),
     onEvent: (listener: (name: string, value: unknown) => void) => {
       ipcRenderer.on("shell:event", (_event, name: string, value: unknown) => listener(name, value));

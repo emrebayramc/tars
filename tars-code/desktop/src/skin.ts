@@ -3,7 +3,7 @@ import * as path from "node:path";
 
 import type { ChatSurfaceSkin, TarsChatSurface } from "../../overlay/extensions/tars-chat/src/chatSurfaceBody";
 
-const PAGES = path.join(__dirname, "..", "..", "..", "pages");
+export const PAGES = path.join(__dirname, "..", "..", "..", "pages");
 const read = (name: string) => fs.readFileSync(path.join(PAGES, name), "utf8");
 
 /** This app's layout for the shared chat and sidebar pages. */

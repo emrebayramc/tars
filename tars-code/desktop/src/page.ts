@@ -6,7 +6,7 @@ import { listen } from "./store";
 
 const PAGE_RESOURCES: PageResources = { cspSource: "'self'", mediaUri: name => `/media/${name}` };
 
-/** One frame showing TARS UI: the sidebar, a chat, or the request inspector. */
+/** One frame showing TARS UI: the sidebar, the Tasks tab, a chat, or the request inspector. */
 export class Page implements ChatSurface, ChatPanel {
   readonly webview: ChatSurface = this;
   html = "";
@@ -22,7 +22,7 @@ export class Page implements ChatSurface, ChatPanel {
   private closed = false;
 
   constructor(
-    readonly id: string, readonly kind: "sidebar" | "chat" | "other", private currentTitle: string,
+    readonly id: string, readonly kind: "sidebar" | "tasks" | "chat" | "other", private currentTitle: string,
     private readonly shell: { theme: string; changed(): void; activate(page: Page): void },
   ) { }
 

@@ -6,10 +6,8 @@ import * as path from "node:path";
 import type { HostFiles, HostSettings } from "../../overlay/extensions/tars-chat/src/host";
 
 const BOM = "\uFEFF";
-/** Types the system opens in a viewer. Anything else opens as text, because opening a script can run it. */
-const VIEWED_TYPES = new Set([
-  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff", ".heic", ".pdf", ".mp4", ".mov", ".webm", ".mp3", ".wav",
-]);
+/** Types the system opens. Everything else shows in the side panel, because opening a script can run it. */
+const SYSTEM_TYPES = new Set([".bmp", ".tiff", ".heic", ".pdf", ".mp4", ".mov", ".webm", ".mp3", ".wav"]);
 
 interface Edit {
   filePath: string;
@@ -74,7 +72,7 @@ async function replaceContents(
   }
 }
 
-function launch(command: string, args: string[]): Promise<void> {
+export function launch(command: string, args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { detached: true, stdio: "ignore" });
     child.once("error", reject);
@@ -84,11 +82,12 @@ function launch(command: string, args: string[]): Promise<void> {
 
 /**
  * Text opens in the user's editor: `tars.editorCommand` in settings, such as
- * ["code", "--goto", "{file}:{line}"], or the system's default text editor.
+ * code --goto {file}:{line}, or the system's default text editor.
  */
-async function openText(settings: HostSettings, filePath: string, line = 1): Promise<void> {
+export async function openInEditor(settings: HostSettings, filePath: string, line = 1): Promise<void> {
   await fs.promises.access(filePath);
-  const [command, ...args] = settings.get<string[]>("editorCommand") ?? [];
+  // Quotes keep a path with spaces together.
+  const [command, ...args] = (settings.get<string>("editorCommand") ?? "").match(/"[^"]*"|\S+/g)?.map(part => part.replaceAll('"', "")) ?? [];
   if (command) {
     await launch(command, args.map(arg => arg.replaceAll("{file}", filePath).replaceAll("{line}", String(line))));
   } else if (process.platform === "darwin") {
@@ -100,17 +99,20 @@ async function openText(settings: HostSettings, filePath: string, line = 1): Pro
   }
 }
 
-export function createFiles(settings: HostSettings, scratchPath: string): HostFiles {
+/** `view` shows a file in the side panel. */
+export function createFiles(
+  settings: HostSettings, scratchPath: string, view: (filePath: string, line?: number) => Promise<void>,
+): HostFiles {
   return {
-    showText: (filePath, { lines }) => openText(settings, filePath, lines?.start),
+    showText: (filePath, { lines }) => view(filePath, lines?.start),
     showUntitled: async (content, language) => {
       await fs.promises.mkdir(scratchPath, { recursive: true });
       const filePath = path.join(scratchPath, `tars-${Date.now()}.${language === "markdown" ? "md" : "txt"}`);
       await fs.promises.writeFile(filePath, content);
-      await openText(settings, filePath);
+      await view(filePath);
     },
     open: async (filePath, position) => {
-      if (!VIEWED_TYPES.has(path.extname(filePath).toLowerCase())) return openText(settings, filePath, position?.line);
+      if (!SYSTEM_TYPES.has(path.extname(filePath).toLowerCase())) return view(filePath, position?.line);
       const problem = await shell.openPath(filePath);
       if (problem) throw new Error(problem);
     },

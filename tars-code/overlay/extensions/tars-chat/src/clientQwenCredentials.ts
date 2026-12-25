@@ -93,7 +93,7 @@ export function createClientQwenCredentials(
     if (base === undefined || scope !== backendScopeId(serverUrl())) return false;
     const key = await host().ui.input({
       title: "QwenCloud API key",
-      prompt: "Stored in this IDE for the selected TARS account.",
+      prompt: "Stored on this computer for the selected TARS account.",
       password: true,
       validateInput: value => value.trim() ? undefined : "Enter your QwenCloud API key.",
     });
@@ -102,7 +102,7 @@ export function createClientQwenCredentials(
       await update(base, key, false);
       return scope === backendScopeId(serverUrl());
     } catch {
-      void host().ui.error("Could not save QwenCloud credentials in the IDE.");
+      void host().ui.error("Could not save QwenCloud credentials on this computer.");
       return false;
     }
   }

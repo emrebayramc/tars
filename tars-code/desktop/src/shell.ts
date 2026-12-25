@@ -7,9 +7,15 @@ import { pathToFileURL } from "node:url";
 
 import type { ChatPanelOptions, HostUi, PickItem } from "../../overlay/extensions/tars-chat/src/host";
 import { Page } from "./page";
+import { PAGES } from "./skin";
 
-const PAGES = path.join(__dirname, "..", "..", "..", "pages");
 const FILE_NAME = /^[\w-]+(\.[\w-]+)+$/;
+/** The terminal's own files, served next to the app's pages. */
+const TERMINAL_FILES: Record<string, string> = {
+  "xterm.js": require.resolve("@xterm/xterm/lib/xterm.js"),
+  "xterm.css": require.resolve("@xterm/xterm/css/xterm.css"),
+  "addon-fit.js": require.resolve("@xterm/addon-fit/lib/addon-fit.js"),
+};
 /** Chats kept loaded in the background so that switching back is instant. */
 const MAX_LOADED_CHATS = 8;
 
@@ -33,6 +39,9 @@ export class Shell {
   readonly events = new EventEmitter();
   home: HomeState = { backend: { label: "", online: undefined } };
   readonly sidebar: Page;
+  readonly tasks: Page;
+  /** The folder the side panel works in. */
+  folder: () => string | undefined = () => undefined;
   private window: BrowserWindow | undefined;
   private readonly pages = new Map<string, Page>();
   private readonly questions = new Map<string, Question>();
@@ -45,6 +54,7 @@ export class Shell {
   constructor(private readonly mediaPath: string) {
     this.sidebar = this.addPage("sidebar", "Sessions");
     this.sidebar.onPost(message => this.trackSessions(message));
+    this.tasks = this.addPage("tasks", "Tasks");
     this.listenToFrames();
   }
 
@@ -103,14 +113,14 @@ export class Shell {
     if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
   }
 
-  private emit(name: string, value?: unknown): void {
+  emit(name: string, value?: unknown): void {
     if (this.window && !this.window.isDestroyed()) this.window.webContents.send("shell:event", name, value);
   }
 
   // Pages
 
-  private addPage(kind: Page["kind"], title: string): Page {
-    const page = new Page(kind === "sidebar" ? kind : randomUUID(), kind, title, {
+  addPage(kind: Page["kind"], title: string): Page {
+    const page = new Page(kind === "sidebar" || kind === "tasks" ? kind : randomUUID(), kind, title, {
       theme: this.theme,
       changed: () => this.changed(),
       activate: target => this.show(target),
@@ -129,23 +139,28 @@ export class Shell {
     this.active = page;
     if (page) page.lastActive = Date.now();
     this.changed();
-    if (changed) page?.activated();
+    if (changed) {
+      this.events.emit("shown");
+      page?.activated();
+    }
     this.closeIdleChats();
   }
 
   closePage(page: Page): void {
-    if (page === this.sidebar || !this.pages.delete(page.id)) return;
+    if (page === this.sidebar || page === this.tasks || !this.pages.delete(page.id)) return;
     page.close();
     if (this.active !== page) {
       this.changed();
       return;
     }
-    // Closing an inspector returns to the chat it was opened from.
-    const previous = page.kind === "other"
-      ? [...this.pages.values()].filter(candidate => candidate.kind === "chat")
-        .sort((left, right) => right.lastActive - left.lastActive)[0]
-      : undefined;
-    this.show(previous);
+    this.show(page.kind === "other" ? this.recentChat : undefined);
+  }
+
+  /** The visible chat, or the one an inspector was opened from. */
+  get recentChat(): Page | undefined {
+    if (!this.active || this.active.kind === "chat") return this.active;
+    return [...this.pages.values()].filter(page => page.kind === "chat")
+      .sort((left, right) => right.lastActive - left.lastActive)[0];
   }
 
   private closeIdleChats(): void {
@@ -176,6 +191,7 @@ export class Shell {
       const { home, active } = this;
       this.emit("state", {
         active: active?.id,
+        folder: this.folder(),
         home: { repository: home.repository?.name, model: home.model, backend: home.backend },
         pages: [...this.pages.values()].filter(page => page.html).map(page => ({
           id: page.id, kind: page.kind, title: page.title.replace(/^TARS · /, ""),
@@ -226,6 +242,7 @@ export class Shell {
         if (page) return text(page.html, "text/html");
       }
       const file = url.host === "shell" ? folder : name;
+      if (url.host === "shell" && Object.hasOwn(TERMINAL_FILES, file)) return net.fetch(pathToFileURL(TERMINAL_FILES[file]).toString());
       const root = url.host === "page" && folder === "media" ? this.mediaPath : PAGES;
       if (!FILE_NAME.test(file ?? "")) return new Response("Not found", { status: 404 });
       return net.fetch(pathToFileURL(path.join(root, file)).toString());
@@ -315,7 +332,11 @@ export class Shell {
         page.onDidDispose(() => this.closePage(page));
         page.onPost(message => {
           const loaded = message as { type?: string; sessionId?: string; background?: boolean };
-          if (loaded.type === "loadSession" && loaded.sessionId && !loaded.background) page.sessionId = loaded.sessionId;
+          if (loaded.type === "loadSession" && loaded.sessionId && !loaded.background) {
+            page.sessionId = loaded.sessionId;
+            this.changed();
+          }
+          this.events.emit("chat-post", page, message);
         });
         if (preserveFocus) this.changed();
         else this.show(page);
@@ -323,6 +344,14 @@ export class Shell {
       },
       createLog: options.createLog,
     };
+  }
+
+  /** Answer what the side panel asks for. */
+  handlePanel(handlers: Record<string, (...values: never[]) => unknown>): void {
+    ipcMain.handle("shell:panel", (event, method: string, values: unknown[]) => {
+      if (event.senderFrame?.origin !== "tars://shell" || !Object.hasOwn(handlers, method)) throw new Error("Unknown request");
+      return handlers[method](...values as never[]);
+    });
   }
 
   toggleSidebar(): void {

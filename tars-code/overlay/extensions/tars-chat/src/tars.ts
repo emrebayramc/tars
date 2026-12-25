@@ -540,6 +540,7 @@ export async function startTars(
 
   return {
     defaultRepositoryPath,
+    repositoryPathForSession,
     trackRecentlyViewed,
     getPanelController,
     getRuntimeController,

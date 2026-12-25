@@ -7,8 +7,11 @@ import { setHost, type HostContext } from "../../overlay/extensions/tars-chat/sr
 import { startTars, stopTars } from "../../overlay/extensions/tars-chat/src/tars";
 import { connectHome } from "./home";
 import { createDesktopHost } from "./host";
+import type { Panel } from "./panel";
+import { createSettingsPage } from "./settings";
 import { Shell } from "./shell";
 import { skinFor } from "./skin";
+import { connectTasks } from "./tasks";
 
 /** The TARS code and page scripts shared with the VS Code version. */
 const EXTENSION_PATH = path.join(__dirname, "..", "..", "overlay", "extensions", "tars-chat");
@@ -26,8 +29,6 @@ const SESSION_MENU: ([label: string, elementId: string] | "separator")[] = [
   ["Export…", "exportBtn"],
   ["Import…", "importBtn"],
   "separator",
-  ["Settings", "settingsBtn"],
-  "separator",
   ["Delete…", "deleteBtn"],
 ];
 
@@ -44,15 +45,12 @@ function showSessionMenu(shell: Shell): void {
     : { label: item[0], click: () => page.click(item[1]) })).popup();
 }
 
-function createMenu(shell: Shell, actions: {
-  run(action: string): Promise<void>; openRuntimeLog(): void; openLogs(): void;
+function createMenu(shell: Shell, panel: Panel, actions: {
+  run(action: string): Promise<void>; openSettings(): void; checkForUpdates(): void; openRuntimeLog(): void; openLogs(): void;
 }): Menu {
   const settings: MenuItemConstructorOptions = {
     label: "Settings…", accelerator: "CmdOrCtrl+,",
-    click: () => {
-      if (shell.activePage?.kind === "chat") shell.activePage.click("settingsBtn");
-      else void actions.run("connection");
-    },
+    click: actions.openSettings,
   };
   const template: MenuItemConstructorOptions[] = [
     {
@@ -71,6 +69,13 @@ function createMenu(shell: Shell, actions: {
       label: "View",
       submenu: [
         { label: "Toggle Sidebar", accelerator: "CmdOrCtrl+B", click: () => shell.toggleSidebar() },
+        { label: "Toggle Side Panel", accelerator: "CmdOrCtrl+Alt+B", click: () => panel.toggle() },
+        { type: "separator" },
+        { label: "Changes", accelerator: "CmdOrCtrl+Shift+G", click: () => panel.show("changes") },
+        { label: "Files", accelerator: "CmdOrCtrl+Shift+E", click: () => panel.show("files") },
+        { label: "Terminal", accelerator: "Ctrl+`", click: () => panel.toggle("terminal") },
+        { label: "Tasks", accelerator: "CmdOrCtrl+Shift+T", click: () => panel.show("tasks") },
+        { type: "separator" },
         { label: "Focus Message Box", accelerator: "CmdOrCtrl+L", click: () => shell.focusMessage() },
         { type: "separator" },
         { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { role: "togglefullscreen" },
@@ -82,6 +87,7 @@ function createMenu(shell: Shell, actions: {
       submenu: [
         { label: "Runtime Log", click: actions.openRuntimeLog },
         { label: "Show Logs Folder", click: actions.openLogs },
+        ...process.platform === "darwin" ? [] : [{ label: "Check for Updates…", click: actions.checkForUpdates }],
         { role: "toggleDevTools" },
       ],
     },
@@ -90,7 +96,7 @@ function createMenu(shell: Shell, actions: {
     template.unshift({
       label: "TARS",
       submenu: [
-        { role: "about" }, { type: "separator" }, settings, { type: "separator" },
+        { role: "about" }, { label: "Check for Updates…", click: actions.checkForUpdates }, { type: "separator" }, settings, { type: "separator" },
         { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit" },
       ],
     });
@@ -101,7 +107,7 @@ function createMenu(shell: Shell, actions: {
 async function start(): Promise<void> {
   const shell = new Shell(path.join(EXTENSION_PATH, "media"));
   shell.serve();
-  const { host, context, logsPath } = createDesktopHost(shell, EXTENSION_PATH);
+  const { host, context, logsPath, panel, mcp } = createDesktopHost(shell, EXTENSION_PATH);
   setHost(host);
   shell.sidebar.setHtml(page => buildChatSurfaceHtmlForWebview(page, "dashboard", skinFor("dashboard")));
   await shell.open();
@@ -110,12 +116,20 @@ async function start(): Promise<void> {
   const tars = await startTars(context, version, (page, surface) =>
     buildChatSurfaceHtmlForWebview(page, surface, skinFor(surface)));
   tars.setDashboard(shell.sidebar);
+  shell.folder = () => shell.recentChat
+    ? tars.repositoryPathForSession(shell.recentChat.sessionId) : shell.home.repository?.path;
+  connectTasks(shell, tars.handleWebviewMessage);
   const home = connectHome(shell, tars, host.ui, context.globalState);
   shell.events.on("action", action => { if (action === "session-menu") showSessionMenu(shell); });
-  Menu.setApplicationMenu(createMenu(shell, {
+  const openLogs = () => { void system.openPath(logsPath); };
+  const openSettings = createSettingsPage({ shell, tars, host, mcp, version, openLogs });
+  shell.events.on("action", action => { if (action === "settings") openSettings(); });
+  Menu.setApplicationMenu(createMenu(shell, panel, {
     run: home.run,
     openRuntimeLog: () => { void tars.openRuntimeLog(); },
-    openLogs: () => { void system.openPath(logsPath); },
+    openLogs,
+    openSettings,
+    checkForUpdates: () => { void tars.runManualUpdateCheck(); },
   }));
 
   app.on("activate", () => { void shell.open(); });
