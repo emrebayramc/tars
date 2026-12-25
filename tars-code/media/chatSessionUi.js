@@ -18,7 +18,7 @@ function rebuildSessionDropdown(sessions, currentId) {
 newChatBtn.addEventListener('click', function() {
   saveCurrentTab();
   pendingComposerFocusForNewSession = true;
-  vsc.postMessage({ type: 'newSession' });
+  tarsApi.postMessage({ type: 'newSession' });
 });
 sessionSelect.addEventListener('change', function() {
   window.TARS_SESSION_PICKER.select(sessionSelect, function(selectedId) {
@@ -28,25 +28,25 @@ sessionSelect.addEventListener('change', function() {
 });
 exportBtn.addEventListener('click', function() {
   if (activeTabId) {
-    vsc.postMessage({ type: 'exportSession', sessionId: activeTabId });
+    tarsApi.postMessage({ type: 'exportSession', sessionId: activeTabId });
   }
 });
 if (logsBtn) {
   logsBtn.addEventListener('click', function() {
     if (activeTabId) {
-      vsc.postMessage({ type: 'fetchSessionDebugLogs', sessionId: activeTabId, tailLines: 800 });
+      tarsApi.postMessage({ type: 'fetchSessionDebugLogs', sessionId: activeTabId, tailLines: 800 });
     }
   });
 }
 importBtn.addEventListener('click', function() {
-  vsc.postMessage({ type: 'importSession' });
+  tarsApi.postMessage({ type: 'importSession' });
 });
 if (sessionIdCopyBtn) {
   sessionIdCopyBtn.addEventListener('click', function(e) {
     e.stopPropagation();
     var toCopy = activeTabId || offlineSessionIdHint;
     if (!toCopy) return;
-    vsc.postMessage({ type: 'copySessionId', sessionId: toCopy });
+    tarsApi.postMessage({ type: 'copySessionId', sessionId: toCopy });
   });
 }
 deleteBtn.addEventListener('click', function() {
@@ -55,7 +55,7 @@ deleteBtn.addEventListener('click', function() {
   for (var di = 0; di < openTabs.length; di++) {
     if (openTabs[di].id === activeTabId) { tabTitle = openTabs[di].title; break; }
   }
-  vsc.postMessage({ type: 'deleteSession', sessionId: activeTabId, title: tabTitle });
+  tarsApi.postMessage({ type: 'deleteSession', sessionId: activeTabId, title: tabTitle });
 });
 if (renameBtn) {
   renameBtn.addEventListener('click', function() {
@@ -65,7 +65,7 @@ if (renameBtn) {
 var llmRequestsBtn = document.getElementById('llmRequestsBtn');
 if (llmRequestsBtn) {
   llmRequestsBtn.addEventListener('click', function() {
-    if (activeTabId) vsc.postMessage({ type: 'inspectLlmRequests', sessionId: activeTabId });
+    if (activeTabId) tarsApi.postMessage({ type: 'inspectLlmRequests', sessionId: activeTabId });
   });
 }
 
@@ -98,7 +98,7 @@ function addMsg(cls, text, turnId, turnUid, nextAction, selectedWork, approval) 
     requestButton.innerHTML = llmRequestsBtn.innerHTML;
     requestButton.addEventListener('click', function(event) {
       event.stopPropagation();
-      if (activeTabId) vsc.postMessage({
+      if (activeTabId) tarsApi.postMessage({
         type: 'inspectLlmRequests', sessionId: activeTabId, turnUid: turnUid,
       });
     });
@@ -222,7 +222,7 @@ function showMsgMenu(e, msgEl, rawText, cls, selectedText) {
     newChatItem.textContent = 'Start New Chat';
     newChatItem.addEventListener('click', function() {
       closeMsgMenu();
-      vsc.postMessage({ type: 'newSession' });
+      tarsApi.postMessage({ type: 'newSession' });
     });
     menu.appendChild(newChatItem);
   }

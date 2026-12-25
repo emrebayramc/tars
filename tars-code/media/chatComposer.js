@@ -98,7 +98,7 @@ document.addEventListener('keydown', function(e) {
     if (text && log && sel2.anchorNode && log.contains(sel2.anchorNode)) {
       e.preventDefault();
       e.stopPropagation();
-      vsc.postMessage({ type: 'copyText', text: text });
+      tarsApi.postMessage({ type: 'copyText', text: text });
     }
   }
 }, true);
@@ -138,10 +138,10 @@ document.getElementById('bar').addEventListener('drop', async function(e) {
   await addFiles(Array.from(e.dataTransfer.files));
 });
 document.getElementById('btnStart').addEventListener('click', function() {
-  vsc.postMessage({ type: 'startBackend' });
+  tarsApi.postMessage({ type: 'startBackend' });
   banner.style.display = 'none';
   addMsg('progress-block', 'Starting backend\u2026');
 });
 document.getElementById('btnRetry').addEventListener('click', function() {
-  vsc.postMessage({ type: 'checkHealth' });
+  tarsApi.postMessage({ type: 'checkHealth' });
 });

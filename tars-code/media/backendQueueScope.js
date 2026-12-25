@@ -1,4 +1,4 @@
-var queuedMessage = window.TARS_QUEUED_MESSAGES.restore(vsc);
+var queuedMessage = window.TARS_QUEUED_MESSAGES.restore(tarsApi);
 var queuedBackendScope = '';
 var pendingQueueOriginId = '';
 var queuedSendNowTargets = new Map();
@@ -74,7 +74,7 @@ function handleQueuedChatDeferred(message) {
   deferQueueUntilDrained(sessionId);
   saveQueuedMessages();
   if (sessionId !== queueSessionId()) {
-    window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, sessionId, 'queued message deferred', vsc.postMessage.bind(vsc));
+    window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, sessionId, 'queued message deferred', tarsApi.postMessage.bind(tarsApi));
     return;
   }
   log.querySelectorAll('.msg[data-queued-message-id]').forEach(function(row) {
@@ -114,14 +114,14 @@ function handleChatCancelled(message) {
 }
 
 function saveQueuedMessages(byScope) {
-  var state = vsc.getState() || {};
+  var state = tarsApi.getState() || {};
   if (!queuedBackendScope) {
-    window.TARS_QUEUED_MESSAGES.persist(vsc, queuedMessage);
+    window.TARS_QUEUED_MESSAGES.persist(tarsApi, queuedMessage);
     return;
   }
   byScope = byScope || Object.assign({}, state.queuedMessagesByBackend || {});
   byScope[queuedBackendScope] = queuedMessage;
-  vsc.setState(Object.assign({}, state, {
+  tarsApi.setState(Object.assign({}, state, {
     queuedMessagesByBackend: byScope,
     queuedMessageScope: queuedBackendScope,
     queuedMessages: queuedMessage
@@ -132,7 +132,7 @@ window.addEventListener('message', function(event) {
   var message = event.data || {};
   var nextScope = message.backendScope;
   if (message.type !== 'backendContext' || !nextScope || nextScope === queuedBackendScope) return;
-  var state = vsc.getState() || {};
+  var state = tarsApi.getState() || {};
   var byScope = Object.assign({}, state.queuedMessagesByBackend || {});
   if (queuedBackendScope) byScope[queuedBackendScope] = queuedMessage;
   else if (state.queuedMessageScope && !Object.prototype.hasOwnProperty.call(byScope, state.queuedMessageScope)) {

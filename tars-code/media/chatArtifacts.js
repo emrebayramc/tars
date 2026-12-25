@@ -135,7 +135,7 @@
   function requestImage(href, approve) {
     var record = { href: href, sessionId: activeTabId, requestId: 'image-' + (++nextRequestId), status: 'pending' };
     records.set(recordKey(activeTabId, href), record);
-    vsc.postMessage({
+    tarsApi.postMessage({
       type: approve ? 'approveChatImage' : 'resolveChatImage',
       sessionId: activeTabId, href: href, requestId: record.requestId,
     });
@@ -197,7 +197,7 @@
     if (!link) return;
     event.preventDefault();
     event.stopPropagation();
-    vsc.postMessage({
+    tarsApi.postMessage({
       type: 'openChatResource', sessionId: activeTabId, href: link.dataset.tarsResource,
       literal: link.dataset.tarsLiteral === 'true',
     });

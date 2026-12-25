@@ -13,14 +13,14 @@
 
   var style = document.createElement('style');
   style.textContent =
-    '#objectiveTreeWidget{flex-shrink:0;border-top:1px solid var(--vscode-panel-border);background:var(--vscode-sideBar-background);font-size:11px}' +
+    '#objectiveTreeWidget{flex-shrink:0;border-top:1px solid var(--border);background:var(--panel);font-size:11px}' +
     '#objectiveTreeWidget[hidden]{display:none}' +
-    '#objectiveTreeWidget>details>summary{cursor:pointer;padding:7px 10px;background:var(--vscode-sideBarSectionHeader-background,rgba(255,255,255,.03));font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;list-style-position:inside}' +
-    '#objectiveTreeWidget>details>summary:hover,.ot-node>details>summary:hover{background:var(--vscode-list-hoverBackground,rgba(128,128,128,.12))}' +
-    '#objectiveTreeWidget .ot-count{float:right;color:var(--vscode-descriptionForeground);font-weight:400;letter-spacing:normal;text-transform:none}' +
+    '#objectiveTreeWidget>details>summary{cursor:pointer;padding:7px 10px;background:transparent;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;list-style-position:inside}' +
+    '#objectiveTreeWidget>details>summary:hover,.ot-node>details>summary:hover{background:var(--hover)}' +
+    '#objectiveTreeWidget .ot-count{float:right;color:var(--muted);font-weight:400;letter-spacing:normal;text-transform:none}' +
     '#objectiveTreeWidget .ot-body{max-height:38vh;overflow-y:auto;padding:5px 8px 9px}' +
-    '#objectiveTreeWidget .ot-empty{padding:5px;color:var(--vscode-descriptionForeground)}' +
-    '#objectiveTreeWidget ul{list-style:none;margin:0;padding:0 0 0 12px;border-left:1px solid var(--vscode-widget-border,rgba(128,128,128,.28))}' +
+    '#objectiveTreeWidget .ot-empty{padding:5px;color:var(--muted)}' +
+    '#objectiveTreeWidget ul{list-style:none;margin:0;padding:0 0 0 12px;border-left:1px solid var(--border)}' +
     '#objectiveTreeWidget .ot-body>ul{padding-left:0;border-left:0}' +
     '#objectiveTreeWidget .ot-node{min-width:0}' +
     '#objectiveTreeWidget .ot-node>details>summary{display:flex;align-items:flex-start;cursor:pointer;border-radius:3px}' +
@@ -28,13 +28,13 @@
     '#objectiveTreeWidget .ot-node>details[open]>summary::before{content:"\\25BE"}' +
     '#objectiveTreeWidget .ot-node>details>summary>.ot-row{flex:1}' +
     '#objectiveTreeWidget .ot-row{display:flex;gap:6px;align-items:flex-start;padding:4px 3px;border-radius:3px;min-width:0}' +
-    '#objectiveTreeWidget .ot-current{background:var(--vscode-list-activeSelectionBackground,rgba(55,148,255,.18));color:var(--vscode-list-activeSelectionForeground,var(--vscode-foreground))}' +
+    '#objectiveTreeWidget .ot-current{background:var(--selected);color:var(--text)}' +
     '#objectiveTreeWidget .ot-label{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.4}' +
-    '#objectiveTreeWidget .ot-reason{display:block;color:var(--vscode-descriptionForeground);font-size:10px}' +
-    '#objectiveTreeWidget .ot-status{flex-shrink:0;color:var(--vscode-descriptionForeground);font-size:10px;white-space:nowrap}' +
+    '#objectiveTreeWidget .ot-reason{display:block;color:var(--muted);font-size:10px}' +
+    '#objectiveTreeWidget .ot-status{flex-shrink:0;color:var(--muted);font-size:10px;white-space:nowrap}' +
     '#objectiveTreeWidget .ot-current .ot-status{color:inherit}' +
-    '#objectiveTreeWidget .ot-blocked .ot-status{color:var(--vscode-errorForeground,#f14c4c)}' +
-    '#objectiveTreeWidget .ot-completed .ot-status{color:var(--vscode-testing-iconPassed,#73c991)}';
+    '#objectiveTreeWidget .ot-blocked .ot-status{color:var(--bad)}' +
+    '#objectiveTreeWidget .ot-completed .ot-status{color:var(--good)}';
   document.head.appendChild(style);
 
   function nodeRow(node) {

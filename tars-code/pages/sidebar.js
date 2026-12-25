@@ -1,5 +1,5 @@
 (function() {
-  const api = acquireVsCodeApi();
+  const api = acquireTarsApi();
   const connection = document.getElementById('connection');
   document.getElementById('newSession').addEventListener('click', () => api.postMessage({ type: 'desktop.home' }));
   document.getElementById('settings').addEventListener('click', () => api.postMessage({ type: 'desktop.settings' }));

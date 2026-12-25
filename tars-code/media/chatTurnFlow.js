@@ -78,7 +78,7 @@ function sendMessage(text, files, silent, approval, questionAnswers, queuedMessa
   thinking = addMsg('assistant thinking', 'Sending\u2026');
   progressBlock = null;
   setBusy(true);
-  vsc.postMessage({
+  tarsApi.postMessage({
     type: 'chat',
     text: text,
     files: files,
@@ -229,7 +229,7 @@ var liveTurnWatchdog = typeof liveTurnWatchdogApi === 'function'
         } else {
           thinking = addMsg('assistant thinking', 'Reconnecting…');
         }
-        vsc.postMessage({ type: 'reloadSession', reason: 'live_turn_watchdog', state: state });
+        tarsApi.postMessage({ type: 'reloadSession', reason: 'live_turn_watchdog', state: state });
       },
     })
   : null;
@@ -273,7 +273,7 @@ function setBusy(val) {
           } else {
             thinking = addMsg('assistant thinking', 'Reconnecting…');
           }
-          vsc.postMessage({ type: 'reloadSession' });
+          tarsApi.postMessage({ type: 'reloadSession' });
         }
       }, 30000);
     }
@@ -304,7 +304,7 @@ function requestCancel() {
   if (cancelRequested) return;
   cancelRequested = true;
   updateSendButton();
-  vsc.postMessage({ type: 'cancelChat' });
+  tarsApi.postMessage({ type: 'cancelChat' });
 }
 
 function progressCategory(text) {
@@ -449,7 +449,7 @@ function restoreLiveStream(liveStream) {
 
 function renderThumbs() {
   // The app keeps a chat with attachments open.
-  vsc.setState(Object.assign({}, vsc.getState() || {}, { hasFiles: pendingFiles.length > 0 }));
+  tarsApi.setState(Object.assign({}, tarsApi.getState() || {}, { hasFiles: pendingFiles.length > 0 }));
   thumbs.innerHTML = '';
   pendingFiles.forEach(function(f, i) {
     const wrap = document.createElement('div');

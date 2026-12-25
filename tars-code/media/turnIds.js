@@ -9,8 +9,8 @@
       badge.title = 'Copy turn ID';
       badge.addEventListener('click', function (event) {
         event.stopPropagation();
-        var vscodeApi = window.TARS_WEBVIEW_API;
-        if (vscodeApi) vscodeApi.postMessage({ type: 'copyTurnId', turnUid: turnUid });
+        var tarsApi = window.TARS_WEBVIEW_API;
+        if (tarsApi) tarsApi.postMessage({ type: 'copyTurnId', turnUid: turnUid });
       });
       return badge;
     }

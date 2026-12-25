@@ -1,5 +1,5 @@
 (function() {
-  const api = acquireVsCodeApi();
+  const api = acquireTarsApi();
   let session = '';
   // The list of skills is long, so it starts closed.
   const SKILLS_CLOSED = 'tarsSkillWidget.collapsed.v1';
