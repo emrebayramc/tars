@@ -92,8 +92,13 @@ def concise_exception(tb: str) -> str:
 def run_turn(
     state: dict[str, Any], user_text: str, *, expected_turn: tuple[str, str] | None = None,
 ) -> OrchestratorDecision | None:
+    from tars.project.mapper import wait_for_background_project_maps
+
     with capture_requests(request_capture(state, "turn")):
-        return _run_turn_with_capture(state, user_text, expected_turn=expected_turn)
+        try:
+            return _run_turn_with_capture(state, user_text, expected_turn=expected_turn)
+        finally:
+            wait_for_background_project_maps(state)
 
 
 def _run_turn_with_capture(

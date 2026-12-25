@@ -111,8 +111,15 @@ def _call_llm_with_retries(
     commentary_only: bool = False,
     expected_steering_ids: tuple[str, ...] | None = None,
     turn_ref: object | None = None,
+    request_tools: list[dict[str, Any]] | None = None,
+    tool_choice: Any = None,
 ) -> Any | None:
-    """Call the Responses API for one agent-loop iteration with existing retry semantics."""
+    """Call the Responses API for one agent-loop iteration with existing retry semantics.
+
+    ``request_tools`` and ``tool_choice`` send the turn's unchanged schema with
+    the narrowing in tool_choice (see cache_preserving_tools); calls are still
+    validated against ``tools_for_turn`` by the caller.
+    """
     turn_ref = state.get("_turn_token") if turn_ref is None else turn_ref
     if _turn_was_invalidated(state, turn_ref):
         return None
@@ -122,8 +129,10 @@ def _call_llm_with_retries(
         "text": {"format": {"type": "text"}},
     } if commentary_only else terminal_request_kwargs(
         model, text_format=response_format_for_iteration(state, effort, iteration),
-        tools=tools_for_turn, instructions=instructions,
+        tools=tools_for_turn if tool_choice is None else request_tools, instructions=instructions,
     )
+    if tool_choice is not None and not commentary_only:
+        terminal_kwargs["tool_choice"] = tool_choice
     instructions, tools_for_turn = terminal_kwargs["instructions"], terminal_kwargs["tools"]
     if not commentary_only and uses_terminal_tool(model) and instruction_segments is not None:
         instruction_segments = [

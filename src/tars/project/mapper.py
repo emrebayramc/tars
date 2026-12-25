@@ -1,6 +1,8 @@
+import copy
 import json
 import logging
 import os
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -212,6 +214,7 @@ def _complete_project_map(
 
 def build_project_map(
     working_dir: str, *, force: bool = False, state: dict[str, Any] | None = None,
+    background: bool = False,
 ) -> ProjectContext:
     root = Path(working_dir)
     ctx = ProjectContext.load(working_dir)
@@ -231,6 +234,51 @@ def build_project_map(
     readme = _read_readme(root)
     configs = _read_config_snippets(root)
 
+    if background and _map_in_background():
+        _start_background_map(working_dir, copy.deepcopy(ctx), tree, readme, configs, state)
+        return ctx
+    return _annotate_project_map(working_dir, ctx, tree, readme, configs, state)
+
+
+# The annotated map is optional context. Waiting for it on a repository's
+# first turn, or whenever the map goes stale, delayed the agent's first step by
+# a whole model call; the turn now starts on the raw tree and later turns use
+# the saved map. run_turn waits for unfinished builds before it returns, so
+# their usage is still recorded for the turn that started them.
+_BACKGROUND_MAPS: dict[str, tuple[threading.Thread, int]] = {}
+_BACKGROUND_LOCK = threading.Lock()
+
+
+def _map_in_background() -> bool:
+    return os.environ.get("TARS_PROJECT_MAP_SYNC", "").strip().lower() not in {"1", "true", "yes"}
+
+
+def _start_background_map(working_dir, ctx, tree, readme, configs, state) -> None:
+    with _BACKGROUND_LOCK:
+        running = _BACKGROUND_MAPS.get(working_dir)
+        if running is not None and running[0].is_alive():
+            return
+        thread = threading.Thread(
+            target=_annotate_project_map, name="tars-project-map", daemon=True,
+            args=(working_dir, ctx, tree, readme, configs, state),
+        )
+        _BACKGROUND_MAPS[working_dir] = (thread, id(state))
+        thread.start()
+
+
+def wait_for_background_project_maps(state: dict[str, Any] | None, timeout: float = 120.0) -> None:
+    """Join the project-map builds this state started, so their usage is recorded."""
+    with _BACKGROUND_LOCK:
+        pending = [(wd, t) for wd, (t, owner) in _BACKGROUND_MAPS.items() if owner == id(state)]
+    for working_dir, thread in pending:
+        thread.join(timeout)
+        if not thread.is_alive():
+            with _BACKGROUND_LOCK:
+                if _BACKGROUND_MAPS.get(working_dir, (None,))[0] is thread:
+                    _BACKGROUND_MAPS.pop(working_dir, None)
+
+
+def _annotate_project_map(working_dir, ctx, tree, readme, configs, state) -> ProjectContext:
     model = _model_name()
     kwargs: dict[str, Any] = {
         "model": model,

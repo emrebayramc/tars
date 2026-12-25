@@ -73,7 +73,7 @@ def _prepare_project_context(
 ) -> ProjectContext | None:
     remote = state.get("_remote_execution_required") or state.get("_tool_result_queue") is not None
     if not remote and Path(working_dir).is_dir():
-        return build_project_map(working_dir, state=state)
+        return build_project_map(working_dir, state=state, background=True)
     # Validate source availability before optional project-map generation.
     snapshot = workspace_context_snapshot(workspace_files)
     cached_map = state.get("_remote_project_map_json")
