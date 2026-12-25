@@ -1,3 +1,4 @@
+import { describeError } from "./backendConfig";
 import { host, type ChatSurface } from "./host";
 import { deleteSessionHistoryCache } from "./sessionHistoryCache";
 import { forgetBackendRepository } from "./repositoryContext";
@@ -36,14 +37,6 @@ export function createWebviewMessageController(
 ): WebviewMessageController {
   const pullRequestActions = createPullRequestReviewActions(opts);
   const requestInspector = createRequestInspectorController(opts);
-
-  async function sendAgentPrompt(
-    webview: ChatSurface, sessionId: string, prompt: string, files: FileAttachment[] = [],
-  ): Promise<void> {
-    const text = [prompt, ...files.map(file => `[${file.name}]`)].filter(Boolean).join(" ");
-    webview.postMessage({ type: "userMessage", sessionId, text });
-    await opts.handleChat(webview, prompt, files);
-  }
 
   async function revealSessionInChatPanel(
     source: ChatSurface,
@@ -107,7 +100,7 @@ export function createWebviewMessageController(
         opts.setWatchResumeCursor(chatWebview, null);
         chatWebview.postMessage(sidebarMessage);
         opts.startWatchStream(chatWebview);
-        if (firstMessage) await sendAgentPrompt(chatWebview, sessionId, firstMessage.text, firstMessage.files);
+        if (firstMessage) chatWebview.postMessage({ type: "sendPrompt", sessionId, ...firstMessage });
       })();
       return true;
     }
@@ -194,7 +187,7 @@ export function createWebviewMessageController(
         }
         opts.broadcastToWebviews({ type: "modelUpdate", sessionId, sessionModel: model, activeModel: { model, display_name: model.split("/").pop() } });
       } catch (err) {
-        host().ui.error(`Could not change model: ${String(err)}`);
+        host().ui.error(`Could not change model: ${describeError(err)}`);
       }
       return;
     }
@@ -284,7 +277,8 @@ export function createWebviewMessageController(
         });
       } catch (error) {
         if (scope !== backendScopeId(opts.serverUrl())) return;
-        host().ui.error(`Could not load older sessions: ${String(error)}`);
+        host().ui.error(`Could not load older sessions: ${describeError(error)}`);
+        webview.postMessage({ type: "loadMoreFailed", backendScope: scope });
       }
       return;
     }
@@ -350,7 +344,7 @@ export function createWebviewMessageController(
         if (cacheError) host().ui.error(`TARS data was deleted, but a local transcript cache could not be removed: ${String(cacheError)}`);
       } catch (error) {
         if (scope !== backendScopeId(opts.serverUrl())) return;
-        host().ui.error(`Could not delete workspace: ${String(error)}`);
+        host().ui.error(`Could not delete workspace: ${describeError(error)}`);
       }
       return;
     }
@@ -397,27 +391,9 @@ export function createWebviewMessageController(
     if (typed.type === "requestRenameSession") return opts.requestRenameSession(webview, typed.sessionId as string, typed.currentTitle as string | undefined);
     if (typed.type === "renameSession") return opts.renameSession(webview, typed.sessionId as string, typed.title as string);
     if (typed.type === "requestSkillImprovementReview") {
-      const requestedSessionId = String(typed.sessionId || "").trim();
-      await opts.openTarsPanel(requestedSessionId ? { pinnedSessionId: requestedSessionId } : undefined);
-      const chatWebview = opts.getChatPanelWebview();
-      if (!chatWebview) return;
-      if (requestedSessionId) {
-        const loaded = await opts.selectSession(chatWebview, requestedSessionId);
-        if (!loaded || String((loaded as { sessionId?: string }).sessionId || "").trim() !== requestedSessionId) {
-          const warning = `Could not start Improve for session ${requestedSessionId} in this workspace. Open the session's workspace and try again.`;
-          chatWebview.postMessage({ type: "chatError", sessionId: requestedSessionId, text: warning });
-          void host().ui.warn(warning);
-          await opts.syncDashboardSessionFromChatWebview(chatWebview, requestedSessionId);
-          return;
-        }
-        chatWebview.postMessage(loaded);
-      }
-      await sendAgentPrompt(
-        chatWebview,
-        requestedSessionId || opts.surfaceState(chatWebview).currentSessionId || "",
-        SKILL_IMPROVEMENT_REVIEW_PROMPT,
-      );
-      await opts.syncDashboardSessionFromChatWebview(chatWebview, requestedSessionId || undefined);
+      // The Tasks tab asks for the chat it shows, which is open.
+      const sessionId = String(typed.sessionId || "").trim();
+      opts.revealPanelForSession(sessionId)?.postMessage({ type: "sendPrompt", sessionId, text: SKILL_IMPROVEMENT_REVIEW_PROMPT });
       return;
     }
     if (typed.type === "applyCode") return applyCode(opts, webview, typed);

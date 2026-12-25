@@ -254,8 +254,6 @@ window.addEventListener('message', function(e) {
         var tid = msg.turn_id != null ? msg.turn_id : null;
         var turnUid = msg.turn_uid || null;
         if (msg.role === 'user') {
-          var ut = msg.content.trim().toLowerCase();
-          if (ut === 'build' || ut === 'cancel') return;
           addMsg('user', approvalDecisionText(msg.content) || msg.content, tid, turnUid);
           window.TARS_COMMENTARY.restoreForUser(commentaryByTurn, msg);
           return;
@@ -436,21 +434,19 @@ window.addEventListener('message', function(e) {
   }
   if (m.type === 'chatCancelled') handleChatCancelled(m);
   var isBackgroundEvent = eventSessionId && activeTabId && eventSessionId !== activeTabId;
-  if (isBackgroundEvent && (m.type === 'userMessage' || m.type === 'progress' || m.type === 'toolTurn' || m.type === 'toolNotice' || m.type === 'text_delta' || m.type === 'reasoning_delta' || m.type === 'chatResult' || m.type === 'chatPlan' || m.type === 'chatCancelled' || m.type === 'chatError' || m.type === 'thinking' || m.type === 'serverLoad')) {
+  if (m.type === 'sendPrompt') {
+    if (!isBackgroundEvent && !busy) { sendMessage(m.text, m.files || []); return; }
+    window.TARS_QUEUED_MESSAGES.enqueue(queuedMessage, eventSessionId, m.text, m.files || [], '');
+    saveQueuedMessages();
+    renderQueue();
+    return;
+  }
+  if (isBackgroundEvent && (m.type === 'progress' || m.type === 'toolTurn' || m.type === 'toolNotice' || m.type === 'text_delta' || m.type === 'reasoning_delta' || m.type === 'chatResult' || m.type === 'chatPlan' || m.type === 'chatCancelled' || m.type === 'chatError' || m.type === 'thinking' || m.type === 'serverLoad')) {
     if (m.type === 'chatError' && queuedSendNowPending(eventSessionId)) {
       queuedSendNowTargets.delete(eventSessionId);
       releaseSendingQueue(eventSessionId, true);
     }
     window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, eventSessionId, 'background ' + m.type + ' event', vsc.postMessage.bind(vsc));
-    return;
-  }
-
-  if (m.type === 'userMessage') {
-    if (!m.text) return;
-    addMsg('user', m.text);
-    thinking = addMsg('assistant thinking', 'Sending\u2026');
-    progressBlock = null;
-    setBusy(true);
     return;
   }
 

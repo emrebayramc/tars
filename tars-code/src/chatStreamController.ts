@@ -284,8 +284,9 @@ export function createChatStreamController(opts: ChatStreamControllerOptions): C
           await queueUntilBackendReady();
           return;
         }
-        webview.postMessage({ type: "chatError", sessionId: chatSessionId, text: sanitizeHttpError(res.status, errText).slice(0, 600) });
+        // Loading the session redraws the chat, so the error comes after it.
         await opts.initPanel(webview, true);
+        webview.postMessage({ type: "chatError", sessionId: chatSessionId, text: sanitizeHttpError(res.status, errText).slice(0, 600) });
         return;
       }
       streamAccepted = true;
@@ -486,8 +487,8 @@ export function createChatStreamController(opts: ChatStreamControllerOptions): C
           await queueUntilBackendReady();
           return;
         }
-        webview.postMessage({ type: "chatError", sessionId: chatSessionId, text: opts.formatError(e).slice(0, 600) });
         await opts.initPanel(webview, true);
+        webview.postMessage({ type: "chatError", sessionId: chatSessionId, text: opts.formatError(e).slice(0, 600) });
         return;
       }
       await opts.reconnectAfterChatStreamDrop(webview, chatSessionId);

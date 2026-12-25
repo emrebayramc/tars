@@ -225,10 +225,11 @@ function showMsgMenu(e, msgEl, rawText, cls, selectedText) {
     menu.appendChild(newChatItem);
   }
 
-  var rect = e.target.getBoundingClientRect();
-  menu.style.top = rect.bottom + 2 + 'px';
-  menu.style.left = Math.min(rect.left, window.innerWidth - 180) + 'px';
   document.body.appendChild(menu);
+  var rect = e.target.getBoundingClientRect();
+  var pointer = e.type === 'contextmenu';
+  menu.style.top = Math.max(4, Math.min(pointer ? e.clientY : rect.bottom + 2, window.innerHeight - menu.offsetHeight - 4)) + 'px';
+  menu.style.left = Math.max(4, Math.min(pointer ? e.clientX : rect.left, window.innerWidth - menu.offsetWidth - 4)) + 'px';
   activeMenu = menu;
 }
 
@@ -240,13 +241,14 @@ function closeMsgMenu() {
 }
 
 document.addEventListener('click', closeMsgMenu);
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeMsgMenu(); });
 document.addEventListener('contextmenu', function(e) {
   var msgEl = e.target.closest('.msg');
   if (msgEl) {
     var sel = window.getSelection();
     var savedSel = sel ? sel.toString().trim() : '';
     e.preventDefault();
-    var rawText = msgEl.textContent || '';
+    var rawText = msgEl.tarsMessageText || msgEl.textContent || '';
     var cls = msgEl.className || '';
     showMsgMenu(e, msgEl, rawText, cls, savedSel);
   }

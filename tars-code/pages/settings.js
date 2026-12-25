@@ -69,8 +69,13 @@
   function saved(form, problem) {
     form.querySelector('footer button').disabled = false;
     say(form, problem || 'Saved', !!problem);
-    if (!problem) setTimeout(() => say(form, ''), 2500);
+    if (!problem) setTimeout(() => { if (form.querySelector('footer span').textContent === 'Saved') say(form, ''); }, 2500);
   }
+
+  /** What the server did not send. The page asks again when the server is back. */
+  let failed = false;
+  let rulesFailed = false;
+  let filled = {};
 
   function load() {
     // Until the rules arrive, saving would replace them.
@@ -173,18 +178,32 @@
 
   window.addEventListener('message', ({ data }) => {
     if (data?.type === 'settingsData') {
+      // Keep what was typed while the server was away.
+      const typed = Object.entries(values($('tars'))).filter(([name, value]) => failed && value !== (filled[name] ?? ''));
       fill($('tars'), data.settings);
+      filled = values($('tars'));
+      for (const [name, value] of typed) {
+        const field = $('tars').elements[name];
+        if (field.type === 'checkbox') field.checked = !!value;
+        else field.value = value;
+      }
+      failed = !!data.settings._settingsError;
       Object.assign($('tarsProblem'), { textContent: data.settings._settingsError ?? '', hidden: !data.settings._settingsError });
     } else if (data?.type === 'settingsSaved') {
       saved($('tars'), data.error);
       // The rules reload only with another server, because unsaved ones may be in the box.
       if (!data.error) for (const type of ['openSettings', 'mcp.load']) api.postMessage({ type });
     } else if (data?.type === 'backendChanged') load();
+    else if (data?.type === 'backendOnline') {
+      if (failed) api.postMessage({ type: 'openSettings' });
+      if (rulesFailed) api.postMessage({ type: 'loadUserRules' });
+    }
     else if (data?.type === 'userRulesData') {
       // Saving rules that did not load would replace the real ones.
       $('rulesText').value = data.error ? '' : data.text;
       $('rulesText').disabled = $('rules').querySelector('button').disabled = !!data.error;
       say($('rules'), data.error ?? '', !!data.error);
+      rulesFailed = !!data.error;
     } else if (data?.type === 'userRulesSaved') saved($('rules'), data.ok ? '' : 'TARS could not save your rules.');
     else if (data?.type === 'appSettings') {
       appSettings = data.settings;

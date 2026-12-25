@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
+import { describeError } from "../backendConfig";
 import { resolveRepositoryFilePath } from "../repositoryFileAccess";
 import { listRepositoryFiles } from "../repositoryFileLister";
 import { trackRecentlyViewed } from "../workspaceContext";
@@ -50,8 +51,18 @@ export function createPanel(shell: Shell, openInEditor: (filePath: string, line?
     if (!file) return undefined;
     const version = await versionOf(file.path);
     if (version === file.version) return undefined;
-    file.version = version;
-    return { path: file.path, ...version ? await readForViewing(file.path) : { note: "This file no longer exists." } };
+    if (!version) {
+      file.version = version;
+      return { path: file.path, note: "This file no longer exists." };
+    }
+    try {
+      const content = await readForViewing(file.path);
+      file.version = version;
+      return { path: file.path, ...content };
+    } catch (error) {
+      // The version stays, so the next refresh tries again.
+      return { path: file.path, note: describeError(error) };
+    }
   }
 
   /** Show a file. Paths outside the repository come only from TARS itself, such as its own logs. */
@@ -59,10 +70,12 @@ export function createPanel(shell: Shell, openInEditor: (filePath: string, line?
     const folder = shell.folder();
     trackRecentlyViewed(await fs.promises.realpath(filePath));
     const relative = folder ? path.relative(await fs.promises.realpath(folder), filePath) : filePath;
-    viewed = { path: filePath, version: await versionOf(filePath) };
+    const version = await versionOf(filePath);
+    const content = await readForViewing(filePath);
+    viewed = { path: filePath, version };
     shell.emit("view-file", {
       path: filePath, line, name: relative.startsWith("..") || path.isAbsolute(relative) ? filePath : relative,
-      ...await readForViewing(filePath),
+      ...content,
     });
   }
 

@@ -1,3 +1,4 @@
+import { describeError } from "./backendConfig";
 import { host, type PickItem } from "./host";
 import { backendScopeId } from "./backendSessionScope";
 
@@ -46,7 +47,7 @@ export async function pickSessionModel(
         ? payload.models.filter(model => !model.startsWith(QWEN_PREFIX))
         : payload.models;
     } catch (error) {
-      host().ui.error(`TARS could not load available session models: ${String(error)}`);
+      host().ui.error(`TARS could not load available session models: ${describeError(error)}`);
       return undefined;
     }
   }

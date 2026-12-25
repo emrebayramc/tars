@@ -164,8 +164,20 @@
     });
   }
 
+  /** Redraws the list. The focused button is found again by its row and its place in it. */
   function renderRepositoryList(sessions, selectedSessionId, selectedRepositoryId, repositories) {
     if (!repositoryList) return;
+    const focused = repositoryList.contains(document.activeElement) ? document.activeElement : null;
+    const row = focused && focused.closest('[data-row]');
+    const place = row && Array.from(row.querySelectorAll('button')).indexOf(focused);
+    drawRepositoryList(sessions, selectedSessionId, selectedRepositoryId, repositories);
+    if (!row) return;
+    const next = Array.from(repositoryList.querySelectorAll('[data-row]')).find(function(other) { return other.dataset.row === row.dataset.row; });
+    const button = next && next.querySelectorAll('button')[place];
+    if (button) button.focus({ preventScroll: true });
+  }
+
+  function drawRepositoryList(sessions, selectedSessionId, selectedRepositoryId, repositories) {
     lastSessions = sessions || [];
     if (Array.isArray(repositories)) {
       const previous = new Map(lastRepositories.map(function(entry) { return [String(entry.id), entry]; }));
@@ -209,6 +221,7 @@
 
       const header = document.createElement('div');
       header.className = 'repository-header';
+      header.dataset.row = 'repository ' + group.id;
 
       const toggle = document.createElement('button');
       toggle.className = 'repository-toggle';
@@ -313,6 +326,7 @@
         const title = session.title || 'Untitled';
         const row = document.createElement('div');
         row.className = 'repository-session-row';
+        row.dataset.row = 'session ' + session.id;
         if (session.id === selectedSessionId) row.classList.add('active');
         const busy = activeSessionIds.has(session.id);
         if (busy) row.classList.add('busy');
@@ -433,6 +447,10 @@
       return;
     }
     if (message.backendScope && message.backendScope !== currentScope) return;
+    if (message.type === 'loadMoreFailed') {
+      renderRepositoryList(lastSessions, currentSessionId, currentRepositoryId);
+      return;
+    }
     if (message.type === 'repositoryPullRequestCounts') {
       pullRequestCounts = message.counts || {};
       renderRepositoryList(lastSessions, currentSessionId, currentRepositoryId);

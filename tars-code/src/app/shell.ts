@@ -44,6 +44,7 @@ export class Shell {
   /** The folder the side panel works in. */
   folder: () => string | undefined = () => undefined;
   private window: BrowserWindow | undefined;
+  quitting = false;
   /** Whether the window's own page can show questions. */
   private ready = false;
   private readonly pages = new Map<string, Page>();
@@ -51,6 +52,8 @@ export class Shell {
   private readonly theme = fs.readFileSync(path.join(PAGES, "theme.css"), "utf8");
   /** The visible page; undefined shows the "What's next?" screen. */
   private active: Page | undefined;
+  /** The visible chat, or the one below Settings or an inspector. */
+  recentChat: Page | undefined;
   private runningSessions = new Set<string>();
   private updateQueued = false;
   /** What is typed on the "What's next?" screen. It outlives the window. */
@@ -82,6 +85,17 @@ export class Shell {
       },
     });
     this.window = window;
+    // A Mac app runs without its window. Hiding it keeps what is typed and attached in its pages.
+    window.on("close", event => {
+      if (process.platform !== "darwin" || this.quitting) return;
+      event.preventDefault();
+      if (!window.isFullScreen()) {
+        window.hide();
+        return;
+      }
+      window.once("leave-full-screen", () => window.hide());
+      window.setFullScreen(false);
+    });
     window.on("closed", () => {
       this.window = undefined;
       this.detachPages();
@@ -147,6 +161,7 @@ export class Shell {
   show(page: Page | undefined): void {
     const changed = this.active !== page;
     this.active = page;
+    if (page?.kind !== "other") this.recentChat = page;
     if (page) page.lastActive = Date.now();
     this.changed();
     if (changed) {
@@ -159,6 +174,7 @@ export class Shell {
   closePage(page: Page): void {
     if (page === this.sidebar || page === this.tasks || !this.pages.delete(page.id)) return;
     page.close();
+    if (this.recentChat === page) this.recentChat = undefined;
     if (this.active !== page) {
       this.changed();
       return;
@@ -166,16 +182,9 @@ export class Shell {
     this.show(page.kind === "other" ? this.recentChat : undefined);
   }
 
-  /** The visible chat, or the one an inspector was opened from. */
-  get recentChat(): Page | undefined {
-    if (!this.active || this.active.kind === "chat") return this.active;
-    return [...this.pages.values()].filter(page => page.kind === "chat")
-      .sort((left, right) => right.lastActive - left.lastActive)[0];
-  }
-
   private closeIdleChats(): void {
     const loaded = [...this.pages.values()].filter(page => page.kind === "chat");
-    const idle = loaded.filter(page => page !== this.active && !this.runningSessions.has(page.sessionId) && !hasUnsentText(page))
+    const idle = loaded.filter(page => page !== this.recentChat && !this.runningSessions.has(page.sessionId) && !hasUnsentText(page))
       .sort((left, right) => left.lastActive - right.lastActive);
     for (const page of idle.slice(0, Math.max(0, loaded.length - MAX_LOADED_CHATS))) this.closePage(page);
   }

@@ -7,6 +7,7 @@ import { McpError, type Tool } from "@modelcontextprotocol/sdk/types.js";
 import { createHash } from "node:crypto";
 import * as path from "node:path";
 
+import { describeError } from "../backendConfig";
 import type { HostMcp, KeyValueStore } from "../host";
 import { headerFiles, repositoryMcpServers, resolveHeaders, type McpServer } from "../mcpConfig";
 import { isMcpRateLimited } from "../mcpResult";
@@ -227,7 +228,7 @@ export function createMcp(services: SignInServices, state: KeyValueStore, notify
     if (error instanceof NotAllowedError || reported.has(key)) return;
     reported.add(key);
     if (!(error instanceof SignInNeededError)) {
-      notify.warn(`Could not connect to the MCP server "${server.name}": ${String(error)}`);
+      notify.warn(`Could not connect to the MCP server "${server.name}": ${describeError(error)}`);
       return;
     }
     void notify.offerSignIn(error.message).then(async accepted => {

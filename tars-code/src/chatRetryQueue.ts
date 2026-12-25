@@ -118,6 +118,11 @@ function stripHtmlToPlainText(body: string): string {
 }
 
 export function sanitizeHttpError(status: number, body: string): string {
+  try {
+    const { detail, error } = JSON.parse(body) as { detail?: unknown; error?: unknown };
+    const reason = detail ?? error;
+    if (typeof reason === "string" && reason) return reason;
+  } catch { /* A page from a proxy, not an answer from TARS. */ }
   const plain = stripHtmlToPlainText(body);
   return `HTTP ${status}${plain ? `: ${plain}` : ""}`;
 }

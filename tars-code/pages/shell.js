@@ -131,6 +131,10 @@ async function attach(list) {
       notice({ level: 'warn', message: `TARS can’t attach ${file.name}. Use an image, PDF, or CSV.`, actions: [] });
       continue;
     }
+    if (mime === 'text/csv' && file.size > 10 * 1024 * 1024) {
+      notice({ level: 'warn', message: `${file.name} exceeds the 10 MB CSV limit.`, actions: [] });
+      continue;
+    }
     const url = await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
@@ -156,6 +160,14 @@ $('message').addEventListener('paste', event => {
   if (!event.clipboardData.files.length) return;
   event.preventDefault();
   void attach(event.clipboardData.files);
+});
+$('home').addEventListener('dragover', event => {
+  if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+});
+$('home').addEventListener('drop', event => {
+  if (!event.dataTransfer.files.length) return;
+  event.preventDefault();
+  void attach([...event.dataTransfer.files]);
 });
 $('attach').addEventListener('click', () => $('files').click());
 $('files').addEventListener('change', () => { void attach([...$('files').files]); $('files').value = ''; });

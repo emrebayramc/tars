@@ -13,7 +13,7 @@ import { createClientQwenCredentials } from "./clientQwenCredentials";
 import { disposeCodebaseIndex, setCodebaseIndexProgressSink } from "./codebaseIndex";
 import { closeAllBrowserSessions, closeExtensionBrowserSessions } from "./browserSession";
 import { executeToolBatchLocally, killAllActiveProcessGroups, killActiveProcessGroupsForSession, setCodebaseIndexConnection } from "./toolExecutor";
-import { initializeApiKey, isLocalUrl, resolveApiKey, serverUrl } from "./backendConfig";
+import { describeError, initializeApiKey, isLocalUrl, resolveApiKey, serverUrl } from "./backendConfig";
 import { promptForConnectionSetup } from "./setup";
 import { gatherLocalProjectSkills, gatherWorkspaceContext, collectIdeContext } from "./workspaceContext";
 import {
@@ -225,7 +225,7 @@ const settingsController = createSettingsController({
   nodeFetch,
   requestHeaders,
   updateCookie,
-  formatError,
+  formatError: describeError,
   tarsDiagLine,
   initPanel: (webview, background) => getRuntimeController().initPanel(webview, background),
   resetSessionState: backendScopeLifecycle.synchronize,
@@ -427,7 +427,7 @@ export async function startTars(
     getLastKnownSessions,
     broadcastToWebviews,
     tarsDiagLine,
-    onConnectionChange: () => { if (dashboardWebview) void getRuntimeController().checkHealth(dashboardWebview); },
+    onConnectionChange: () => { if (dashboardWebview) void getRuntimeController().initPanel(dashboardWebview, true); },
   }));
   panelController = createPanelController({
     getDashboardWebview: () => dashboardWebview,

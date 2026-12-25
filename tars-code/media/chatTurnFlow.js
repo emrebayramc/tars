@@ -471,6 +471,7 @@ function renderThumbs() {
     wrap.appendChild(del);
     thumbs.appendChild(wrap);
   });
+  updateSendButton();
 }
 
 function normalizeAttachmentMime(file) {

@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { resolveApiKey } from "../backendConfig";
+import { describeError, resolveApiKey } from "../backendConfig";
 import type { EditorHost } from "../host";
 import type { TarsApp } from "../tars";
 import type { Mcp } from "./mcp";
@@ -48,7 +48,7 @@ export function createSettingsPage({ shell, tars, host, mcp, version, openLogs }
     try {
       await change();
     } catch (error) {
-      problem = `${name}: ${error instanceof Error ? error.message : String(error)}`;
+      problem = `${name}: ${describeError(error)}`;
     }
     await sendServers();
     if (problem) void page?.postMessage({ type: "mcpProblem", text: problem });
@@ -72,7 +72,8 @@ export function createSettingsPage({ shell, tars, host, mcp, version, openLogs }
 
   let backend: string | undefined;
   shell.sidebar.onPost(message => {
-    const { type = "", backendScope } = message as Request & { backendScope?: string };
+    const { type = "", backendScope, online } = message as Request & { backendScope?: string; online?: boolean };
+    if (type === "backendStatus" && online) void page?.postMessage({ type: "backendOnline" });
     if (TARS_REPLIES.has(type)) void page?.postMessage(message);
     if (type !== "backendContext" || backendScope === backend) return;
     // The page still shows the settings and rules of the server before.
@@ -81,7 +82,7 @@ export function createSettingsPage({ shell, tars, host, mcp, version, openLogs }
   });
   // The repository may have changed while the page was in the background.
   shell.events.on("shown", () => {
-    if (page && shell.activePage === page) sendServers().catch(error => { void host.ui.error(String(error)); });
+    if (page && shell.activePage === page) sendServers().catch(error => { void host.ui.error(describeError(error)); });
   });
 
   return () => {
@@ -97,7 +98,7 @@ export function createSettingsPage({ shell, tars, host, mcp, version, openLogs }
       const answered = TARS_REQUESTS.has(request.type ?? "")
         ? tars.handleWebviewMessage(shell.sidebar, request)
         : Promise.resolve(requests[request.type ?? ""]?.(request));
-      answered.catch(error => { void host.ui.error(String(error)); });
+      answered.catch(error => { void host.ui.error(describeError(error)); });
     });
     shell.show(page);
   };

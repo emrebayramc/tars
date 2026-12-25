@@ -287,8 +287,6 @@ const CHAT_SURFACE_STYLES = `
     .completed-cmd .cmd-icon{color:var(--vscode-testing-iconPassed,#73c991);font-size:13px;flex-shrink:0;margin-top:1px}
     .completed-cmd code{font-family:var(--vscode-editor-font-family,monospace);font-size:11px;background:var(--vscode-textCodeBlock-background,rgba(255,255,255,.06));padding:3px 8px;border-radius:3px;word-break:break-all;white-space:pre-wrap}
     #send.stop:hover{opacity:.85}
-    .char-counter{position:absolute;right:74px;bottom:6px;font-size:10px;color:var(--vscode-descriptionForeground);opacity:.7;pointer-events:none;font-variant-numeric:tabular-nums}
-    .char-counter.over-limit{color:var(--vscode-inputValidation-errorForeground,#f44);opacity:1;font-weight:600}
     #log.hidden,#bar.hidden{display:none}
 `;
 

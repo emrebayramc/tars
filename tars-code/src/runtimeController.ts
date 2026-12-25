@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "child_process";
 import * as fs from "fs";
 
 import { host, type ChatSurface } from "./host";
+import { resolveApiKey } from "./backendConfig";
 import { backendContextMessage, backendScopeId } from "./backendSessionScope";
 import { cancelWorkspaceBrowserSwitches } from "./browserSourceConfirmation";
 import { closeExtensionBrowserSessions } from "./browserSession";
@@ -13,6 +14,8 @@ import type { SessionStatePayload, SessionSummary } from "./sessionMessages";
 import { loadSessionHistoryCache, reconcileHistoryPayload, saveSessionHistoryCache } from "./sessionHistoryCache";
 import { markWatchTerminalsDeliveredFromHistory, type SurfaceState } from "./watchState";
 import { resolveTarsRoot, venvExecutable } from "./runtimePaths";
+
+const NEEDS_CONNECTION = "TARS needs a server address and access key. Enter them in Settings.";
 
 export interface RuntimeControllerOptions {
   appPath: () => string;
@@ -115,7 +118,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     if (!background) {
       const configured = await opts.promptForConnectionSetup();
       if (!configured) {
-        postOffline(webview);
+        postOffline(webview, NEEDS_CONNECTION);
         return;
       }
     }
@@ -200,7 +203,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
       opts.updateCookie(stateRes, webview);
       if (stateRes.status === 401) {
         opts.tarsDiagLine("initPanel: the server refused the access key");
-        postOffline(webview, "The server refused your access key. Enter it again in Settings.");
+        postOffline(webview, resolveApiKey() ? "The server refused your access key. Enter it again in Settings." : NEEDS_CONNECTION);
         clearInitPanelRetry(webview);
         return;
       }
@@ -420,6 +423,11 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
       const line = data.toString().trimEnd();
       outputChannel.appendLine(line);
       opts.tarsDiagLine(`[backend stderr] ${line}`);
+    });
+    process.on("error", (error) => {
+      outputChannel.appendLine(String(error));
+      void host().ui.error(`Could not start ${tarsCmd}. Its Python may be missing; create the venv again. ${String(error)}`);
+      if (opts.getBackendProcess() === process) opts.setBackendProcess(undefined);
     });
     process.on("exit", (code) => {
       outputChannel.appendLine(`Backend exited with code ${code}`);

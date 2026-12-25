@@ -102,8 +102,6 @@ def _save_settings(working_dir: str, body: dict[str, object]) -> list[str]:
         env_values = _read_env_file(working_dir)
         for key, value in values.items():
             current = env_values.get(key) or os.environ.get(key, "")
-            if not value:
-                continue
             if key in _SECRET_KEYS and value == _mask(key, current):
                 continue
             if value == current:

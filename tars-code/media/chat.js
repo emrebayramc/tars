@@ -73,7 +73,6 @@ let cancelRequested = false;
 var serverLoadHintEl = null;
 let pendingFiles = [];
 let userAtBottom = true;
-var MESSAGE_CHAR_LIMIT = 32000;
 var MESSAGE_INPUT_MAX_HEIGHT = 320;
 var SKILL_IMPROVEMENT_REVIEW_PROMPT = [
   'Skill Improvement Review request.',

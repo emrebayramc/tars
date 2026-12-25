@@ -31,7 +31,15 @@ async function saveServer(url: string, key?: string): Promise<void> {
   if (forgetsKey) void host().ui.info("TARS removed the saved access key. It belonged to the server you used before.");
 }
 
-export async function promptForConnectionSetup(force = false): Promise<boolean> {
+let openQuestion: Promise<boolean> | undefined;
+
+/** Several pages can need the connection at once. The user is asked once. */
+export function promptForConnectionSetup(force = false): Promise<boolean> {
+  openQuestion ??= askForConnection(force).finally(() => { openQuestion = undefined; });
+  return openQuestion;
+}
+
+async function askForConnection(force: boolean): Promise<boolean> {
   if (!force && !needsConnectionSetup()) {
     return true;
   }

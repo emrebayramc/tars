@@ -76,6 +76,20 @@
   $('togglePanel').addEventListener('click', () => toggle());
   for (const button of document.querySelectorAll('[data-tab]')) button.addEventListener('click', () => open(button.dataset.tab));
 
+  /** Redraws a list, keeping its scroll position and the focused item. */
+  function redraw(list, draw) {
+    const { scrollTop } = list;
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
+    draw();
+    list.scrollTop = scrollTop;
+    if (focused) [...list.querySelectorAll('[data-key]')].find(item => item.dataset.key === focused)?.focus({ preventScroll: true });
+  }
+
+  function keyed(key, item) {
+    item.dataset.key = key;
+    return item;
+  }
+
   // Changes
 
   let scope = localStorage.getItem('changeScope') ?? 'work';
@@ -89,6 +103,8 @@
     let after = 0;
     let inHunk = false;
     for (const line of diff.split('\n')) {
+      // A file replaced by a link has two parts.
+      if (line.startsWith('diff --git ')) inHunk = false;
       const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
       if (hunk) {
         if (inHunk) rows.push(make('div', { className: 'gap', textContent: '⋯' }));
@@ -131,11 +147,11 @@
     ];
     const head = make('button', { className: 'changed', title: file.path, ariaExpanded: String(expanded.has(file.path)) },
       make('span', {}, make('b', { textContent: file.path.slice(split) }), make('small', { textContent: file.path.slice(0, split) })), ...counts);
-    const row = make('div', { className: 'change' }, head);
+    const row = make('div', { className: 'change' }, keyed(file.path, head));
     if (file.state !== 'deleted') {
       const edit = make('button', { className: 'icon', title: 'Open in my editor', ariaLabel: `Open ${file.path} in my editor` }, icon('M9.500 3H13v3.500M13 3 7.500 8.500M11 9.500V13H3V5h3.500'));
       edit.addEventListener('click', () => { call('edit', file.path).catch(showProblem); });
-      row.append(edit);
+      row.append(keyed(`edit ${file.path}`, edit));
     }
     head.addEventListener('click', () => {
       if (expanded.delete(file.path)) row.querySelector('.diff').remove();
@@ -186,7 +202,7 @@
     const empty = !folder ? 'Choose a repository to see its changes.'
       : !changes ? 'This folder isn’t a Git repository.'
         : scope === 'work' ? 'No uncommitted changes.' : `No changes since ${against}.`;
-    $('changeList').replaceChildren(...files.length ? files.map(changedFile) : [make('p', { className: 'empty', textContent: empty })]);
+    redraw($('changeList'), () => $('changeList').replaceChildren(...files.length ? files.map(changedFile) : [make('p', { className: 'empty', textContent: empty })]));
   }
 
   for (const button of $('changeScope').children) {
@@ -202,23 +218,37 @@
   // Files
 
   let paths = [];
+  /** The folder that the list shows. */
+  let listed;
+  const openFolders = new Set();
+  /** The open file. */
+  let viewed;
 
   async function refreshFiles() {
+    clearTimeout(refreshTimer);
     const wanted = folder;
+    const started = Date.now();
     try {
       const found = wanted ? await call('files') : [];
       if (wanted !== folder) return;
-      paths = found;
-      drawFiles();
+      if (listed !== (wanted ?? '') || found.join('\0') !== paths.join('\0')) {
+        paths = found;
+        listed = wanted ?? '';
+        redraw($('fileList'), drawFiles);
+      }
     } catch (error) {
+      if (wanted !== folder) return;
+      listed = undefined;
       $('fileList').replaceChildren(problem(error));
     }
+    // Listing a very large repository takes long, so do it less often.
+    if (isOpen() && tab === 'files' && !viewed) refreshTimer = setTimeout(refreshFiles, Math.max(REFRESH_MS, 10 * (Date.now() - started)));
   }
 
   const fileButton = (path, label) => {
     const button = make('button', { className: 'file', title: path, textContent: label });
     button.addEventListener('click', () => { call('view', path).catch(showProblem); });
-    return button;
+    return keyed(path, button);
   };
 
   /** One folder's entries. Subfolders are drawn when they open. */
@@ -236,9 +266,16 @@
       }
     }
     return [...[...folders].map(([name, inside]) => {
-      const details = make('details', {}, make('summary', { textContent: name }));
+      const path = `${prefix}${name}/`;
+      const details = make('details', { open: openFolders.has(path) }, keyed(path, make('summary', { textContent: name })));
+      const fill = () => { if (details.childElementCount === 1) details.append(...entries(inside, path)); };
+      if (details.open) fill();
       details.addEventListener('toggle', () => {
-        if (details.open && details.childElementCount === 1) details.append(...entries(inside, `${prefix}${name}/`));
+        if (!details.open) openFolders.delete(path);
+        else {
+          openFolders.add(path);
+          fill();
+        }
       });
       return details;
     }), ...files];
@@ -259,12 +296,13 @@
   }
 
   function closeFile() {
+    viewed = undefined;
+    clearTimeout(refreshTimer);
     $('fileView').replaceChildren();
     $('fileBrowser').hidden = false;
     void refreshFiles();
   }
 
-  let viewed;
   function viewFile(file) {
     viewed = file;
     drawFile(file);
@@ -274,6 +312,7 @@
   async function refreshFile() {
     clearTimeout(refreshTimer);
     const file = viewed;
+    if (!file) return;
     try {
       const { path, ...found } = await call('reread') ?? {};
       if (file !== viewed) return;
@@ -419,6 +458,8 @@
       folder = value.folder;
       expanded.clear();
       paths = [];
+      listed = undefined;
+      openFolders.clear();
       if ($('fileView').childElementCount) closeFile();
       draw();
     } else if (name === 'show-panel') open(value);

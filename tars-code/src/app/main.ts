@@ -131,6 +131,7 @@ async function start(): Promise<void> {
     checkForUpdates: () => { void tars.runManualUpdateCheck(); },
   }));
 
+  app.on("before-quit", () => { shell.quitting = true; });
   app.on("activate", () => { void shell.open(); });
   app.on("second-instance", () => { void shell.open(); });
   app.on("will-quit", () => stop(context));

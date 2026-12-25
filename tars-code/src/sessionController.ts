@@ -315,6 +315,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
     const scope = backendScopeId(base);
     const res = await opts.nodeFetch(`${base}/api/sessions/export/${sessionId}`, { headers: opts.requestHeaders() });
     if (scope !== backendScopeId(opts.serverUrl())) return;
+    if (!res.ok) throw new Error(`Could not export the session: HTTP ${res.status}`);
     const data = await res.json() as Record<string, unknown>;
     const content = JSON.stringify(data, null, 2);
     const title = String(data.title || "session").replace(/[^a-zA-Z0-9_-]/g, "_").substring(0, 40);
@@ -355,7 +356,7 @@ export function createSessionController(opts: SessionControllerOptions): Session
     } catch (err) {
       if (scope !== backendScopeId(opts.serverUrl())) return;
       opts.tarsDiagLine(`fetchSessionDebugLogs failed: ${String(err)}`);
-      host().ui.warn(`Could not fetch logs: ${String(err)}`);
+      host().ui.warn(`Could not fetch logs: ${describeError(err)}`);
     }
   }
 
@@ -397,13 +398,17 @@ export function createSessionController(opts: SessionControllerOptions): Session
     opts.stopWatchStream(webview);
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
-    const response = await opts.nodeFetch(`${base}/api/sessions/${sessionId}`, {
-      method: "DELETE",
-      headers: opts.requestHeaders(webview),
-    });
-    if (scope !== backendScopeId(opts.serverUrl())) return;
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+    try {
+      const response = await opts.nodeFetch(`${base}/api/sessions/${sessionId}`, {
+        method: "DELETE",
+        headers: opts.requestHeaders(webview),
+      });
+      if (scope !== backendScopeId(opts.serverUrl())) return;
+      if (!response.ok) throw new Error(`Could not delete the session: HTTP ${response.status}`);
+    } catch (error) {
+      // The session is still there, so its page follows it again.
+      void opts.initPanel(webview, true);
+      throw error;
     }
     opts.clearDeletedSessionState([sessionId]);
     opts.broadcastToWebviews({ type: "sessionDeleted", backendScope: scope, sessionId });

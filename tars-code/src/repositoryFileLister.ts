@@ -15,7 +15,7 @@ function runGitLsFiles(repositoryPath: string, ...which: string[]): Promise<{ st
 			["ls-files", "-z", ...which],
 			{ cwd: repositoryPath, stdio: ["ignore", "pipe", "ignore"] },
 		);
-		let stdout = "";
+		const chunks: Buffer[] = [];
 		let bytes = 0;
 		let overflowed = false;
 		proc.stdout.on("data", (chunk: Buffer) => {
@@ -25,10 +25,10 @@ function runGitLsFiles(repositoryPath: string, ...which: string[]): Promise<{ st
 				proc.kill("SIGKILL");
 				return;
 			}
-			stdout += chunk.toString("utf8");
+			chunks.push(chunk);
 		});
 		proc.on("close", (code) => {
-			resolve({ stdout, status: overflowed ? null : code });
+			resolve({ stdout: Buffer.concat(chunks).toString("utf8"), status: overflowed ? null : code });
 		});
 		proc.on("error", () => {
 			resolve({ stdout: "", status: null });
@@ -50,8 +50,8 @@ async function fromGit(repositoryPath: string): Promise<string[] | null> {
 	}
 	const gone = new Set(deleted.stdout.split("\0"));
 	return [...new Set(stdout.split("\0"))]
-		.filter((s) => s.length > 0 && !gone.has(s))
-		.map(normalizeRel)
+		// A name that ends in a slash is another repository inside this one.
+		.filter((s) => s.length > 0 && !s.endsWith("/") && !gone.has(s))
 		.filter((rel) => !rel.startsWith("../") && !path.isAbsolute(rel));
 }
 

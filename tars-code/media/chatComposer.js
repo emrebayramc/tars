@@ -80,6 +80,7 @@ document.addEventListener('keydown', function(e) {
       inp.select();
       return;
     }
+    if (document.activeElement.matches('input, textarea')) return;
     if (log) {
       e.preventDefault();
       e.stopPropagation();
@@ -111,29 +112,9 @@ if (log) {
 inp.addEventListener('keydown', function(e) {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
 });
-var charCounter = document.createElement('span');
-charCounter.className = 'char-counter';
-charCounter.style.display = 'none';
-inp.parentNode.insertBefore(charCounter, inp.nextSibling);
-
-function updateCharCounter() {
-  var len = inp.value.length;
-  if (len > MESSAGE_CHAR_LIMIT * 0.75) {
-    charCounter.style.display = '';
-    charCounter.textContent = len + ' / ' + MESSAGE_CHAR_LIMIT;
-    charCounter.classList.toggle('over-limit', len > MESSAGE_CHAR_LIMIT);
-  } else {
-    charCounter.style.display = 'none';
-  }
-}
-
 inp.addEventListener('input', function() {
-  if (inp.value.length > MESSAGE_CHAR_LIMIT) {
-    inp.value = inp.value.slice(0, MESSAGE_CHAR_LIMIT);
-  }
   inp.style.height = '';
   inp.style.height = Math.min(inp.scrollHeight, MESSAGE_INPUT_MAX_HEIGHT) + 'px';
-  updateCharCounter();
   updateSendButton();
 });
 inp.addEventListener('paste', function(e) {

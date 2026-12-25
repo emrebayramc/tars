@@ -44,9 +44,9 @@ export function createPullRequestReviewActions(opts: WebviewMessageControllerOpt
 } {
   const reviewSessions = new Map<string, PullRequestReviewSession>();
 
-  async function sendAgentPrompt(webview: ChatSurface, sessionId: string, prompt: string): Promise<void> {
-    webview.postMessage({ type: "userMessage", sessionId, text: prompt });
-    await opts.handleChat(webview, prompt);
+  /** The page sends it like a typed message, so it is not lost when the server refuses it. */
+  function sendPrompt(webview: ChatSurface, sessionId: string, text: string): void {
+    webview.postMessage({ type: "sendPrompt", sessionId, text });
   }
 
   return {
@@ -134,8 +134,7 @@ export function createPullRequestReviewActions(opts: WebviewMessageControllerOpt
         });
         await opts.renameSession(webview, reviewSessionId, `PR #${pullRequest.number} Review`);
         await opts.syncDashboardSessionFromChatWebview(webview, reviewSessionId);
-        await sendAgentPrompt(webview, reviewSessionId, pullRequestReviewPrompt(pullRequest));
-        await opts.syncDashboardSessionFromChatWebview(webview, reviewSessionId);
+        sendPrompt(webview, reviewSessionId, pullRequestReviewPrompt(pullRequest));
         return true;
       }
 
@@ -162,9 +161,9 @@ export function createPullRequestReviewActions(opts: WebviewMessageControllerOpt
         reviewSessions.delete(sessionId);
         webview.postMessage({ type: "pullRequestReviewActionAccepted", sessionId });
         if (action === "fix") {
-          await sendAgentPrompt(webview, sessionId, pullRequestFixPrompt(reviewSession.pullRequest));
+          sendPrompt(webview, sessionId, pullRequestFixPrompt(reviewSession.pullRequest));
         } else if (action === "submit") {
-          await sendAgentPrompt(webview, sessionId, pullRequestSubmitPrompt(reviewSession.pullRequest));
+          sendPrompt(webview, sessionId, pullRequestSubmitPrompt(reviewSession.pullRequest));
         }
         await opts.syncDashboardSessionFromChatWebview(webview, sessionId);
         return true;
