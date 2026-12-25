@@ -1,5 +1,5 @@
 (function() {
-  const vscodeApi = window.TARS_WEBVIEW_API = acquireVsCodeApi();
+  const tarsApi = window.TARS_WEBVIEW_API = acquireTarsApi();
   const repositoryList = document.getElementById('repositoryList');
   let currentSessionId = '';
   let currentRepositoryId = '';
@@ -97,7 +97,7 @@
 
   function selectSession(sessionId) {
     if (sessionId) {
-      vscodeApi.postMessage({ type: 'selectSession', sessionId: sessionId });
+      tarsApi.postMessage({ type: 'selectSession', sessionId: sessionId });
     }
   }
 
@@ -127,7 +127,7 @@
     add.setAttribute('aria-label', add.title);
     add.textContent = '+ Add repository';
     add.addEventListener('click', function() {
-      vscodeApi.postMessage({ type: 'addRepository' });
+      tarsApi.postMessage({ type: 'addRepository' });
     });
     return add;
   }
@@ -266,7 +266,7 @@
       newSession.addEventListener('click', function(event) {
         event.stopPropagation();
         setExpanded(group.id, true);
-        vscodeApi.postMessage({ type: 'newSessionMenu', repositoryId: group.id, repositoryPath: group.path });
+        tarsApi.postMessage({ type: 'newSessionMenu', repositoryId: group.id, repositoryPath: group.path });
       });
 
       const removeRepository = document.createElement('button');
@@ -277,7 +277,7 @@
       removeRepository.textContent = '\u2715';
       removeRepository.addEventListener('click', function(event) {
         event.stopPropagation();
-        vscodeApi.postMessage({ type: 'setRepositoryHidden', repositoryId: group.id, name: group.name, hidden: true });
+        tarsApi.postMessage({ type: 'setRepositoryHidden', repositoryId: group.id, name: group.name, hidden: true });
       });
 
       header.appendChild(toggle);
@@ -303,7 +303,7 @@
         restore.textContent = '\u21BA';
         restore.addEventListener('click', function(event) {
           event.stopPropagation();
-          vscodeApi.postMessage({ type: 'setRepositoryHidden', repositoryId: group.id, hidden: false });
+          tarsApi.postMessage({ type: 'setRepositoryHidden', repositoryId: group.id, hidden: false });
         });
         header.appendChild(restore);
       } else header.appendChild(removeRepository);
@@ -315,7 +315,7 @@
       deleteRepository.textContent = '\uD83D\uDDD1';
       deleteRepository.addEventListener('click', function(event) {
         event.stopPropagation();
-        vscodeApi.postMessage({ type: 'deleteRepository', repositoryId: group.id, name: group.name });
+        tarsApi.postMessage({ type: 'deleteRepository', repositoryId: group.id, name: group.name });
       });
       header.appendChild(deleteRepository);
       section.appendChild(header);
@@ -349,7 +349,7 @@
         rename.textContent = '\u270E';
         rename.addEventListener('click', function(event) {
           event.stopPropagation();
-          vscodeApi.postMessage({
+          tarsApi.postMessage({
             type: 'requestRenameSession',
             sessionId: session.id,
             currentTitle: title,
@@ -364,7 +364,7 @@
         copyId.textContent = '\u29C9';
         copyId.addEventListener('click', function(event) {
           event.stopPropagation();
-          vscodeApi.postMessage({ type: 'copySessionId', sessionId: session.id });
+          tarsApi.postMessage({ type: 'copySessionId', sessionId: session.id });
           copyId.textContent = '\u2713';
           copyId.classList.add('copied');
           setTimeout(function() {
@@ -382,7 +382,7 @@
         remove.addEventListener('click', function(event) {
           event.stopPropagation();
           forgetPendingSession(session.id);
-          vscodeApi.postMessage({ type: 'deleteSession', sessionId: session.id, title: title });
+          tarsApi.postMessage({ type: 'deleteSession', sessionId: session.id, title: title });
         });
 
         row.appendChild(button);
@@ -401,7 +401,7 @@
         loadMore.addEventListener('click', function() {
           loadMore.disabled = true;
           loadMore.textContent = 'Loading…';
-          vscodeApi.postMessage({
+          tarsApi.postMessage({
             type: 'loadMoreSessions',
             repositoryId: group.id,
             offset: group.sessions.filter(function(session) {

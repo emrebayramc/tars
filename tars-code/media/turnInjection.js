@@ -1,9 +1,9 @@
 (function() {
   var input = document.getElementById('input');
-  var backendScope = (vsc.getState() || {}).turnInjectionBackendScope || '';
+  var backendScope = (tarsApi.getState() || {}).turnInjectionBackendScope || '';
 
   function restore(scope, byScope) {
-    byScope = byScope || (vsc.getState() || {}).turnInjectionSubmissionsByBackend || {};
+    byScope = byScope || (tarsApi.getState() || {}).turnInjectionSubmissionsByBackend || {};
     return new Map((byScope[scope] || []).map(function(saved) {
       return [saved.sessionId, Object.assign({}, saved, {
         signature: null, sending: false, uncertain: true,
@@ -15,7 +15,7 @@
 
   function persist(byScope) {
     if (!backendScope) return;
-    var state = vsc.getState() || {};
+    var state = tarsApi.getState() || {};
     byScope = byScope || Object.assign({}, state.turnInjectionSubmissionsByBackend || {});
     byScope[backendScope] = Array.from(submissions.values()).map(function(item) {
       return {
@@ -24,7 +24,7 @@
         accepted: !!item.accepted,
       };
     });
-    vsc.setState(Object.assign({}, state, {
+    tarsApi.setState(Object.assign({}, state, {
       turnInjectionBackendScope: backendScope,
       turnInjectionSubmissionsByBackend: byScope,
     }));
@@ -126,7 +126,7 @@
       var nextScope = message.backendScope;
       if (!nextScope || nextScope === backendScope) return;
       if (backendScope && backendScope !== nextScope) persist();
-      var byScope = Object.assign({}, (vsc.getState() || {}).turnInjectionSubmissionsByBackend || {});
+      var byScope = Object.assign({}, (tarsApi.getState() || {}).turnInjectionSubmissionsByBackend || {});
       backendScope = nextScope;
       submissions = restore(backendScope, byScope);
       persist(byScope);

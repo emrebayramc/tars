@@ -1,5 +1,5 @@
 (function() {
-  const vscodeApi = window.TARS_WEBVIEW_API;
+  const tarsApi = window.TARS_WEBVIEW_API;
   const bar = document.getElementById('repositoryBar');
   const label = document.getElementById('repositoryBarLabel');
   const pullRequests = document.getElementById('repositoryPullRequests');
@@ -55,8 +55,8 @@
     }
     label.textContent = 'On ' + name;
     bar.setAttribute('data-visible', 'true');
-    if (vscodeApi) {
-      vscodeApi.postMessage({ type: 'listRepositoryPullRequests', sessionId: currentSessionId });
+    if (tarsApi) {
+      tarsApi.postMessage({ type: 'listRepositoryPullRequests', sessionId: currentSessionId });
     }
   }
 
@@ -77,7 +77,7 @@
       review.setAttribute('aria-label', review.title);
       review.addEventListener('click', function() {
         review.disabled = true;
-        vscodeApi.postMessage({
+        tarsApi.postMessage({
           type: 'startPullRequestReview',
           sessionId: currentSessionId,
           pullRequestNumber: item.number,
@@ -117,7 +117,7 @@
         Array.prototype.forEach.call(card.querySelectorAll('button'), function(item) {
           item.disabled = true;
         });
-        vscodeApi.postMessage({
+        tarsApi.postMessage({
           type: 'pullRequestReviewAction',
           sessionId: reviewActionSessionId,
           action: action[0],
@@ -143,15 +143,15 @@
 
   if (openFileButton) {
     openFileButton.addEventListener('click', function() {
-      if (!vscodeApi || !currentSessionId) return;
-      vscodeApi.postMessage({ type: 'openRepositoryFile', sessionId: currentSessionId });
+      if (!tarsApi || !currentSessionId) return;
+      tarsApi.postMessage({ type: 'openRepositoryFile', sessionId: currentSessionId });
     });
   }
 
   if (terminalButton) {
     terminalButton.addEventListener('click', function() {
-      if (!vscodeApi || !currentSessionId) return;
-      vscodeApi.postMessage({ type: 'showRepositoryTerminal', sessionId: currentSessionId });
+      if (!tarsApi || !currentSessionId) return;
+      tarsApi.postMessage({ type: 'showRepositoryTerminal', sessionId: currentSessionId });
     });
   }
 
@@ -198,7 +198,7 @@
       && message.approval !== 'plan'
     ) {
       renderReviewActions(activeReviewSessionId, activeReviewNumber);
-      vscodeApi.postMessage({
+      tarsApi.postMessage({
         type: 'markPullRequestReviewCompleted',
         sessionId: activeReviewSessionId,
       });

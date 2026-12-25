@@ -1,5 +1,5 @@
-const vsc = acquireVsCodeApi();
-window.TARS_WEBVIEW_API = vsc;
+const tarsApi = acquireTarsApi();
+window.TARS_WEBVIEW_API = tarsApi;
 const log = document.getElementById('log');
 const inp = document.getElementById('input');
 const snd = document.getElementById('send');
@@ -33,9 +33,9 @@ function persistMode(mode) {
   mode = 'auto';
   try { localStorage.setItem(MODE_STORAGE_KEY, mode); } catch (_) { /* webview may block */ }
   try {
-    var s = vsc.getState() || {};
+    var s = tarsApi.getState() || {};
     s.mode = mode;
-    vsc.setState(s);
+    tarsApi.setState(s);
   } catch (_) { /* fine */ }
 }
 
@@ -209,7 +209,7 @@ function switchTab(tabId, focusComposer) {
     thinking = pending;
   }
   renderQueue();
-  vsc.postMessage({
+  tarsApi.postMessage({
     type: 'selectSession',
     sessionId: tabId,
     cached: window.TARS_TAB_SESSION_CACHE.canReuse(cached),
@@ -230,7 +230,7 @@ function closeTab(tabId) {
   delete tabCache[tabId];
   if (openTabs.length === 0) {
     pendingComposerFocusForNewSession = true;
-    vsc.postMessage({ type: 'newSession' });
+    tarsApi.postMessage({ type: 'newSession' });
     return;
   }
   if (tabId === activeTabId) {
@@ -271,7 +271,7 @@ function tabTitleForSession(sessionId) {
 
 function promptRenameSession(sessionId) {
   if (!sessionId) return;
-  vsc.postMessage({
+  tarsApi.postMessage({
     type: 'requestRenameSession',
     sessionId: sessionId,
     currentTitle: tabTitleForSession(sessionId),
@@ -350,7 +350,7 @@ function wireCodeRefHeaders(container) {
         var startLine = parseInt(h.getAttribute('data-start') || '1', 10);
         var endLine = parseInt(h.getAttribute('data-end') || String(startLine), 10);
         if (!filePath) return;
-        vsc.postMessage({
+        tarsApi.postMessage({
           type: 'openFileAtLine',
           filePath: filePath,
           startLine: startLine,
@@ -441,7 +441,7 @@ function addCopyButtons(container) {
         applyBtn.addEventListener('click', function() {
           var code = pre.querySelector('code');
           var text = code ? code.textContent : pre.textContent;
-          vsc.postMessage({ type: 'applyCode', filePath: path, code: text });
+          tarsApi.postMessage({ type: 'applyCode', filePath: path, code: text });
           applyBtn.textContent = 'Applied!';
           applyBtn.disabled = true;
           setTimeout(function() { applyBtn.textContent = 'Apply'; applyBtn.disabled = false; }, 2000);

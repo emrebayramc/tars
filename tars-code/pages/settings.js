@@ -1,5 +1,5 @@
 (function() {
-  const api = acquireVsCodeApi();
+  const api = acquireTarsApi();
   const $ = id => document.getElementById(id);
   const make = (tag, properties = {}, ...children) => {
     const element = Object.assign(document.createElement(tag), properties);

@@ -8,45 +8,45 @@ export function requestInspectorHtml(nonce: string): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style nonce="${nonce}">
     *{box-sizing:border-box}
-    body{margin:0;height:100vh;display:flex;flex-direction:column;font:13px var(--vscode-font-family);color:var(--vscode-foreground);background:var(--vscode-editor-background);letter-spacing:0}
-    header{padding:12px;border-bottom:1px solid var(--vscode-panel-border);flex-shrink:0}
+    body{margin:0;height:100vh;display:flex;flex-direction:column;font:13px var(--sans);color:var(--text);background:var(--bg);letter-spacing:0}
+    header{padding:12px;border-bottom:1px solid var(--border);flex-shrink:0}
     h1{font-size:14px;margin:0 0 10px;font-weight:600}
     .toolbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-    select{flex:1 1 200px;min-width:0;max-width:100%;height:30px;color:var(--vscode-dropdown-foreground);background:var(--vscode-dropdown-background);border:1px solid var(--vscode-dropdown-border);border-radius:4px;font:inherit}
-    button{display:inline-flex;justify-content:center;align-items:center;flex:0 0 auto;width:30px;height:30px;border:0;border-radius:4px;background:transparent;color:var(--vscode-foreground);cursor:pointer}
-    button:hover:not(:disabled){background:var(--vscode-toolbar-hoverBackground)}
+    select{flex:1 1 200px;min-width:0;max-width:100%;height:30px;color:var(--text);background:var(--raised);border:1px solid var(--border-strong);border-radius:4px;font:inherit}
+    button{display:inline-flex;justify-content:center;align-items:center;flex:0 0 auto;width:30px;height:30px;border:0;border-radius:4px;background:transparent;color:var(--text);cursor:pointer}
+    button:hover:not(:disabled){background:var(--hover)}
     button:disabled{opacity:.4;cursor:default}
-    button:focus-visible,select:focus-visible,input:focus-visible,pre:focus-visible,summary:focus-visible,#jsonTree:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}
+    button:focus-visible,select:focus-visible,input:focus-visible,pre:focus-visible,summary:focus-visible,#jsonTree:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
     #older{width:auto;padding:0 8px;font:inherit}
     label{display:flex;gap:5px;align-items:center;white-space:nowrap}
-    #metadata{margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.5 var(--vscode-editor-font-family,monospace);color:var(--vscode-descriptionForeground)}
-    #status{padding:10px 12px;color:var(--vscode-descriptionForeground);overflow-wrap:anywhere}
-    #status.error{color:var(--vscode-errorForeground)}
-    #captureFailures{flex-shrink:0;max-height:160px;overflow:auto;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--vscode-errorForeground);border-bottom:1px solid var(--vscode-panel-border)}
-    pre{flex:1;min-height:0;margin:0;padding:12px;overflow:auto;white-space:pre;font:12px/1.5 var(--vscode-editor-font-family,monospace);tab-size:2}
+    #metadata{margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.5 var(--mono);color:var(--muted)}
+    #status{padding:10px 12px;color:var(--muted);overflow-wrap:anywhere}
+    #status.error{color:var(--bad)}
+    #captureFailures{flex-shrink:0;max-height:160px;overflow:auto;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--bad);border-bottom:1px solid var(--border)}
+    pre{flex:1;min-height:0;margin:0;padding:12px;overflow:auto;white-space:pre;font:12px/1.5 var(--mono);tab-size:2}
     pre.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
     .payload-toolbar{margin-top:10px}
     .view-tabs{display:flex;gap:2px;margin-right:6px}
     .view-tabs button{width:auto;padding:0 10px;border-radius:0;border-bottom:2px solid transparent;font:inherit}
-    .view-tabs button[aria-selected="true"]{border-bottom-color:var(--vscode-focusBorder);font-weight:600}
-    #jsonTree{flex:1;min-width:0;min-height:0;padding:12px;overflow:auto;font:12px/1.6 var(--vscode-editor-font-family,monospace)}
+    .view-tabs button[aria-selected="true"]{border-bottom-color:var(--accent);font-weight:600}
+    #jsonTree{flex:1;min-width:0;min-height:0;padding:12px;overflow:auto;font:12px/1.6 var(--mono)}
     .json-row,.json-closing{white-space:pre;min-height:21px}
     .json-row{padding-left:18px}
     summary.json-row{padding-left:0;cursor:pointer;list-style-position:inside}
-    summary.json-row::marker{color:var(--vscode-descriptionForeground)}
-    summary.json-row:hover{background:var(--vscode-list-hoverBackground)}
-    .json-children{margin-left:18px;padding-left:5px;border-left:1px solid var(--vscode-tree-indentGuidesStroke,var(--vscode-panel-border))}
+    summary.json-row::marker{color:var(--muted)}
+    summary.json-row:hover{background:var(--hover)}
+    .json-children{margin-left:18px;padding-left:5px;border-left:1px solid var(--border)}
     .json-closing{padding-left:18px}
     .json-branch[open]>summary .json-preview{display:none}
-    .json-type,.json-index,.json-preview{color:var(--vscode-descriptionForeground)}
-    .json-key{color:var(--vscode-symbolIcon-propertyForeground,var(--vscode-foreground))}
-    .json-string{color:var(--vscode-debugTokenExpression-string,var(--vscode-foreground))}
-    .json-number{color:var(--vscode-debugTokenExpression-number,var(--vscode-foreground))}
-    .json-boolean,.json-null{color:var(--vscode-debugTokenExpression-boolean,var(--vscode-foreground))}
+    .json-type,.json-index,.json-preview{color:var(--muted)}
+    .json-key{color:var(--running)}
+    .json-string{color:var(--good)}
+    .json-number{color:var(--warn)}
+    .json-boolean,.json-null{color:var(--purple)}
     .json-text{flex:none;min-height:21px;padding:6px 18px;margin:0;font:inherit;white-space:pre}
     .wrap .json-row,.wrap .json-text{white-space:pre-wrap;overflow-wrap:anywhere}
-    .json-error{color:var(--vscode-errorForeground);white-space:pre-wrap;overflow-wrap:anywhere}
-    button.json-more{width:auto;height:28px;max-width:100%;padding:0 18px;color:var(--vscode-textLink-foreground);font:inherit}
+    .json-error{color:var(--bad);white-space:pre-wrap;overflow-wrap:anywhere}
+    button.json-more{width:auto;height:28px;max-width:100%;padding:0 18px;color:var(--accent);font:inherit}
     .json-original{margin-left:18px}
     .json-children>.json-type{padding-left:18px}
     [hidden]{display:none!important}
@@ -77,7 +77,7 @@ export function requestInspectorHtml(nonce: string): string {
   <pre id="payload" class="wrap" role="tabpanel" aria-labelledby="rawTab" tabindex="0" hidden></pre>
   <script nonce="${nonce}">${requestInspectorJsonTreeScript}</script>
   <script nonce="${nonce}">
-    const api = acquireVsCodeApi();
+    const api = acquireTarsApi();
     const requests = document.getElementById('requests');
     const payload = document.getElementById('payload');
     const metadata = document.getElementById('metadata');

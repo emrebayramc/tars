@@ -12,7 +12,7 @@ if (location.origin === "tars://shell") {
 } else if (location.origin === "tars://page") {
   // The bridge the scripts in media/ expect.
   let state: unknown = ipcRenderer.sendSync("page:get-state");
-  contextBridge.exposeInMainWorld("acquireVsCodeApi", () => ({
+  contextBridge.exposeInMainWorld("acquireTarsApi", () => ({
     postMessage: (message: unknown) => ipcRenderer.send("page:message", message),
     getState: () => state,
     setState: (next: unknown) => {

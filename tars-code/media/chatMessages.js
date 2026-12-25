@@ -28,7 +28,7 @@ function showToolAvailabilityNotice(notice, turnId, live) {
   row.className = 'tool-availability-notice';
   row.setAttribute('data-tool-notice', key);
   row.setAttribute('role', 'alert');
-  row.style.borderLeft = '3px solid var(--vscode-editorWarning-foreground)';
+  row.style.borderLeft = '3px solid var(--warn)';
   row.style.padding = '8px 12px';
   row.style.margin = '8px 0';
   row.textContent = notice.user_message;
@@ -110,7 +110,7 @@ window.addEventListener('message', function(e) {
     if (!m.online && !wasOffline) {
       var retryInterval = setInterval(function() {
         if (banner.style.display === 'none') { clearInterval(retryInterval); return; }
-        vsc.postMessage({ type: 'checkHealth' });
+        tarsApi.postMessage({ type: 'checkHealth' });
       }, 5000);
     }
   }
@@ -134,7 +134,7 @@ window.addEventListener('message', function(e) {
     // Background reload (watch stream, turn completion): don't steal tab focus.
     // Instead mark the tab with a notification dot so the user knows it updated.
     if (m.background && activeTabId && activeTabId !== loadedId) {
-      window.TARS_TAB_CACHE_DIAGNOSTICS.replaceWithStale(tabCache, loadedId, 'background loadSession update', vsc.postMessage.bind(vsc)); // force fresh render when user switches to it
+      window.TARS_TAB_CACHE_DIAGNOSTICS.replaceWithStale(tabCache, loadedId, 'background loadSession update', tarsApi.postMessage.bind(tarsApi)); // force fresh render when user switches to it
       for (var bgi = 0; bgi < openTabs.length; bgi++) {
         if (openTabs[bgi].id === loadedId) { openTabs[bgi].hasUpdate = true; break; }
       }
@@ -376,7 +376,7 @@ window.addEventListener('message', function(e) {
   if (m.type === 'taskUpdate') {
     var taskSessionId = m.sessionId || backendSessionId;
     if (taskSessionId && activeTabId && taskSessionId !== activeTabId) {
-      window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, taskSessionId, 'task update', vsc.postMessage.bind(vsc));
+      window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, taskSessionId, 'task update', tarsApi.postMessage.bind(tarsApi));
       return;
     }
     if (statusWidgets.renderTaskWidget) statusWidgets.renderTaskWidget(m.tasks || []);
@@ -386,7 +386,7 @@ window.addEventListener('message', function(e) {
   if (m.type === 'contextUpdate') {
     var contextSessionId = m.sessionId || backendSessionId;
     if (contextSessionId && activeTabId && contextSessionId !== activeTabId) {
-      window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, contextSessionId, 'context update', vsc.postMessage.bind(vsc));
+      window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, contextSessionId, 'context update', tarsApi.postMessage.bind(tarsApi));
       return;
     }
     if (statusWidgets.renderContextWidget) statusWidgets.renderContextWidget(m.contextInspector || { records: [] });
@@ -396,7 +396,7 @@ window.addEventListener('message', function(e) {
   if (m.type === 'skillUpdate') {
     var skillSessionId = m.sessionId || backendSessionId;
     if (skillSessionId && activeTabId && skillSessionId !== activeTabId) {
-      window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, skillSessionId, 'skill update', vsc.postMessage.bind(vsc));
+      window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, skillSessionId, 'skill update', tarsApi.postMessage.bind(tarsApi));
       return;
     }
     if (statusWidgets.renderSkillsWidget) statusWidgets.renderSkillsWidget(m.skills || { active: [], available: [] });
@@ -406,7 +406,7 @@ window.addEventListener('message', function(e) {
   if (m.type === 'modelUpdate') {
     var modelSessionId = m.sessionId || backendSessionId;
     if (modelSessionId && activeTabId && modelSessionId !== activeTabId) {
-      window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, modelSessionId, 'model update', vsc.postMessage.bind(vsc));
+      window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, modelSessionId, 'model update', tarsApi.postMessage.bind(tarsApi));
       return;
     }
     if (statusWidgets.renderActiveModelWidget) statusWidgets.renderActiveModelWidget(m.activeModel || null);
@@ -416,7 +416,7 @@ window.addEventListener('message', function(e) {
   if (m.type === 'usageUpdate') {
     var usageSessionId = m.sessionId || backendSessionId;
     if (usageSessionId && activeTabId && usageSessionId !== activeTabId) {
-      window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, usageSessionId, 'usage update', vsc.postMessage.bind(vsc));
+      window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, usageSessionId, 'usage update', tarsApi.postMessage.bind(tarsApi));
       return;
     }
     if (statusWidgets.renderUsageWidget) statusWidgets.renderUsageWidget(m.usage || null);
@@ -446,7 +446,7 @@ window.addEventListener('message', function(e) {
       queuedSendNowTargets.delete(eventSessionId);
       releaseSendingQueue(eventSessionId, true);
     }
-    window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, eventSessionId, 'background ' + m.type + ' event', vsc.postMessage.bind(vsc));
+    window.TARS_TAB_CACHE_DIAGNOSTICS.invalidate(tabCache, eventSessionId, 'background ' + m.type + ' event', tarsApi.postMessage.bind(tarsApi));
     return;
   }
 

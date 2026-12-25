@@ -4,32 +4,11 @@
   --border: rgba(60, 50, 35, .14); --border-strong: rgba(60, 50, 35, .26);
   --text: #1f1d1a; --muted: #716c64; --code: #f1eee8;
   --primary: #24221f; --primary-hover: #3b3833; --on-primary: #ffffff;
-  --accent: #24705e; --running: #2f73c9; --good: #2c7a4b; --warn: #9a6700; --bad: #b3362b; --bad-bg: #fbecea;
+  --accent: #24705e; --running: #2f73c9; --good: #2c7a4b; --warn: #9a6700; --bad: #b3362b; --bad-bg: #fbecea; --purple: #7b4fb3;
   --shadow: 0 1px 2px rgba(40, 30, 15, .05), 0 6px 22px rgba(40, 30, 15, .06);
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  /* Names the shared page scripts and styles use. */
-  --vscode-font-family: var(--sans); --vscode-editor-font-family: var(--mono);
-  --vscode-foreground: var(--text); --vscode-editor-foreground: var(--text); --vscode-descriptionForeground: var(--muted);
-  --vscode-editor-background: var(--bg); --vscode-sideBar-background: var(--panel); --vscode-sideBarSectionHeader-background: transparent;
-  --vscode-editorWidget-background: var(--code); --vscode-editor-inactiveSelectionBackground: transparent;
-  --vscode-panel-border: var(--border); --vscode-widget-border: var(--border); --vscode-focusBorder: var(--accent);
-  --vscode-input-background: var(--raised); --vscode-input-foreground: var(--text); --vscode-input-border: var(--border-strong);
-  --vscode-dropdown-background: var(--raised); --vscode-dropdown-foreground: var(--text); --vscode-dropdown-border: var(--border-strong);
-  --vscode-button-background: var(--primary); --vscode-button-foreground: var(--on-primary); --vscode-button-hoverBackground: var(--primary-hover);
-  --vscode-button-secondaryBackground: var(--hover); --vscode-button-secondaryForeground: var(--text);
-  --vscode-button-secondaryHoverBackground: var(--selected); --vscode-button-border: transparent;
-  --vscode-list-hoverBackground: var(--hover); --vscode-list-activeSelectionBackground: var(--selected);
-  --vscode-list-activeSelectionForeground: var(--text); --vscode-toolbar-hoverBackground: var(--hover);
-  --vscode-menu-background: var(--raised); --vscode-menu-foreground: var(--text); --vscode-menu-border: var(--border);
-  --vscode-menu-selectionBackground: var(--hover); --vscode-menu-selectionForeground: var(--text); --vscode-menu-separatorBackground: var(--border);
-  --vscode-textLink-foreground: var(--accent); --vscode-textCodeBlock-background: var(--code); --vscode-errorForeground: var(--bad);
-  --vscode-inputValidation-errorBackground: var(--bad-bg); --vscode-inputValidation-errorBorder: transparent;
-  --vscode-inputValidation-errorForeground: var(--bad); --vscode-inputValidation-warningBackground: var(--panel);
-  --vscode-inputValidation-warningBorder: var(--border); --vscode-testing-iconPassed: var(--good);
-  --vscode-charts-green: var(--good); --vscode-charts-blue: var(--running); --vscode-charts-yellow: var(--warn);
-  --vscode-notificationsInfoIcon-foreground: var(--running); --vscode-editorWarning-foreground: var(--warn);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -37,7 +16,7 @@
     --border: rgba(255, 245, 230, .12); --border-strong: rgba(255, 245, 230, .2);
     --text: #eeeae3; --muted: #a39d93; --code: #191715;
     --primary: #eeeae3; --primary-hover: #ffffff; --on-primary: #211f1c;
-    --accent: #6cc4ac; --running: #74a9ee; --good: #74bf8e; --warn: #d9ad55; --bad: #ef8a7e; --bad-bg: #40231f;
+    --accent: #6cc4ac; --running: #74a9ee; --good: #74bf8e; --warn: #d9ad55; --bad: #ef8a7e; --bad-bg: #40231f; --purple: #bd9ce8;
     --shadow: 0 1px 2px rgba(0, 0, 0, .2), 0 6px 22px rgba(0, 0, 0, .22);
   }
 }
