@@ -37,6 +37,8 @@ export function connectTasks(shell: Shell, handle: (surface: ChatSurface, messag
   shell.events.on("chat-post", (page: Page, message: SessionMessage) => {
     const loaded = message.type === "loadSession" && !message.loading;
     if (!loaded && !UPDATES.has(message.type ?? "")) return;
+    // Every page hears about usage and skills in every session.
+    if (!loaded && message.sessionId && message.sessionId !== page.sessionId) return;
     const kept = loaded
       ? { ...Object.fromEntries(LOADED.map(name => [name, message[name]])), background: false } as SessionMessage
       : message;

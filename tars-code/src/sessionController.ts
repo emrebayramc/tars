@@ -48,12 +48,11 @@ export interface SessionController {
 }
 
 function isAbortError(err: unknown): boolean {
-  return err instanceof Error && err.name === "AbortError";
+  return err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError");
 }
 
 export function createSessionController(opts: SessionControllerOptions): SessionController {
   const selections = createLatestRequestCoordinator<ChatSurface, string>(10_000);
-  let newSessionRequestCount = 0;
   const selectionGenerations = new Map<ChatSurface, number>();
 
   function beginSelectionGeneration(webview: ChatSurface): number {
@@ -67,7 +66,6 @@ export function createSessionController(opts: SessionControllerOptions): Session
   }
 
   async function newSession(webview: ChatSurface, repositoryPath?: string, model?: string): Promise<Record<string, unknown> | undefined> {
-    selectionGenerations.set(webview, (selectionGenerations.get(webview) || 0) + 1);
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
     let created: {
@@ -75,43 +73,42 @@ export function createSessionController(opts: SessionControllerOptions): Session
       model: string;
     } | undefined;
     try {
-      created = await selections.run(webview, `new-session-${++newSessionRequestCount}`, async signal => {
-        const providerHeaders = await opts.providerHeaders(webview);
-        if (signal.aborted || scope !== backendScopeId(opts.serverUrl())) return;
-        const response = await opts.nodeFetch(`${base}/api/sessions/new`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...providerHeaders },
-          body: JSON.stringify({ workspace_dir: repositoryPath || undefined, model: model || undefined }),
-          redirect: "error",
-          signal,
-        });
-        type NewSessionPayload = {
-          session_id?: unknown; error_type?: unknown; error?: unknown; model?: unknown;
-          history?: SessionStatePayload["history"];
-        };
-        const text = await response.text();
-        let payload: NewSessionPayload;
-        try {
-          payload = JSON.parse(text) as NewSessionPayload;
-        } catch {
-          throw new Error(`Could not create a new session: HTTP ${response.status} ${text.slice(0, 400)}`);
-        }
-        const readinessFailed = response.status === 503 && payload.error_type === "model_readiness_failed";
-        if (!response.ok && !readinessFailed) {
-          throw new Error(`Could not create a new session: HTTP ${response.status} ${String(payload.error || "").slice(0, 400)}`);
-        }
-        const sessionId = typeof payload.session_id === "string" ? payload.session_id.trim() : "";
-        if (!sessionId) {
-          throw new Error("TARS did not return an id for the new session.");
-        }
-        if (readinessFailed && !Array.isArray(payload.history)) {
-          throw new Error("TARS did not return diagnostic history for the failed readiness probe.");
-        }
-        return {
-          response, sessionId, history: readinessFailed ? payload.history || [] : [],
-          model: typeof payload.model === "string" ? payload.model : "",
-        };
-      }, 45_000); // The backend readiness probe has a 30-second provider timeout.
+      const providerHeaders = await opts.providerHeaders(webview);
+      if (scope !== backendScopeId(opts.serverUrl())) return;
+      const response = await opts.nodeFetch(`${base}/api/sessions/new`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...providerHeaders },
+        body: JSON.stringify({ workspace_dir: repositoryPath || undefined, model: model || undefined }),
+        redirect: "error",
+        // The backend readiness probe has a 30-second provider timeout.
+        signal: AbortSignal.timeout(45_000),
+      });
+      type NewSessionPayload = {
+        session_id?: unknown; error_type?: unknown; error?: unknown; model?: unknown;
+        history?: SessionStatePayload["history"];
+      };
+      const text = await response.text();
+      let payload: NewSessionPayload;
+      try {
+        payload = JSON.parse(text) as NewSessionPayload;
+      } catch {
+        throw new Error(`Could not create a new session: HTTP ${response.status} ${text.slice(0, 400)}`);
+      }
+      const readinessFailed = response.status === 503 && payload.error_type === "model_readiness_failed";
+      if (!response.ok && !readinessFailed) {
+        throw new Error(`Could not create a new session: HTTP ${response.status} ${String(payload.error || "").slice(0, 400)}`);
+      }
+      const sessionId = typeof payload.session_id === "string" ? payload.session_id.trim() : "";
+      if (!sessionId) {
+        throw new Error("TARS did not return an id for the new session.");
+      }
+      if (readinessFailed && !Array.isArray(payload.history)) {
+        throw new Error("TARS did not return diagnostic history for the failed readiness probe.");
+      }
+      created = {
+        response, sessionId, history: readinessFailed ? payload.history || [] : [],
+        model: typeof payload.model === "string" ? payload.model : "",
+      };
     } catch (err) {
       if (scope !== backendScopeId(opts.serverUrl())) return;
       if (isAbortError(err)) {
@@ -129,6 +126,9 @@ export function createSessionController(opts: SessionControllerOptions): Session
     }
     if (scope !== backendScopeId(opts.serverUrl())) return;
     const { response, sessionId: newId } = created;
+    // An older selection that is still loading must not replace the new session.
+    selections.cancel(webview);
+    beginSelectionGeneration(webview);
     opts.updateCookie(response, webview);
     opts.stopWatchStream(webview);
     if (repositoryPath) {
