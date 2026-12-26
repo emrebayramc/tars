@@ -11,6 +11,13 @@ from sse_starlette.sse import EventSourceResponse
 
 from tars.agentic.context.context_telemetry import context_inspector_payload
 from tars.agentic.model.active_model_state import active_model_payload
+from tars.agentic.model.session_model import (
+    change_session_model,
+    normalize_session_effort,
+    normalize_session_model,
+    session_effort,
+    set_session_model,
+)
 from tars.agentic.objective.objective_compatibility import compatibility_snapshot
 from tars.agentic.usage._usage import usage_payload
 from tars.server import session_list_channel
@@ -219,17 +226,15 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
             workspace_dir = validate_request_workspace(body.get("workspace_dir")) or ""
         except WorkspaceRequestError as exc:
             return JSONResponse({"ok": False, "error": exc.detail}, status_code=400)
-        from tars.agentic.model.session_model import normalize_session_model, set_session_model
         from tars.server.client_provider_credentials import qwen_connection
 
         try:
             connection = qwen_connection(request)
             selected_model = normalize_session_model(body.get("model"), connection)
+            effort = normalize_session_effort(body["effort"]) if body.get("effort") else None
         except ValueError as exc:
             _log.warning("invalid session model configuration: %s", exc)
             return JSONResponse({"ok": False, "error": "Invalid model or provider configuration"}, status_code=400)
-        from tars import model_provider
-
         sid, state, _ = await asyncio.to_thread(
             get_or_create_state,
             ctx,
@@ -238,46 +243,22 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
             workspace_dir=workspace_dir or None,
         )
         set_session_model(state, selected_model, connection)
+        if effort:
+            state["_session_effort"] = effort
         if workspace_dir:
             apply_repository_context(state, workspace_dir)
             state["user_id"] = user_id
-        from tars.llm_request_capture import request_capture
-
         async with ctx.locks[sid]:
             await asyncio.to_thread(
                 _save_session, working_dir=ctx.working_dir, session_id=sid, state=state,
             )
             invalidate_session_list_cache()
             session_list_channel.publish(sid)
-            try:
-                await asyncio.to_thread(
-                    model_provider.probe_model_connection, selected_model,
-                    request_capture=request_capture(state, "model_readiness", include_turn=False),
-                    supplied=connection if selected_model.startswith("qwencloud/") else None,
-                )
-            except (model_provider.APIError, model_provider.ModelConfigurationError) as exc:
-                _log.warning("model readiness check failed for %s: %s", selected_model, exc)
-                error = f"Model readiness check failed for {selected_model}."
-                state["history"].append({
-                    "role": "assistant", "content": error, "tag": "system/model_readiness",
-                })
-                await asyncio.to_thread(
-                    _save_session, working_dir=ctx.working_dir, session_id=sid, state=state,
-                )
-                response = JSONResponse({
-                    "ok": False, "error_type": "model_readiness_failed", "error": error,
-                    "session_id": sid, "model": state.get("_session_model") or "",
-                    "history": state["history"],
-                }, status_code=503)
-                response.set_cookie("tars_session", sid, httponly=True, samesite="lax")
-                return response
-            await asyncio.to_thread(
-                _save_session, working_dir=ctx.working_dir, session_id=sid, state=state,
-            )
         response = JSONResponse({
             "ok": True,
             "session_id": sid,
             "model": state.get("_session_model") or "",
+            "effort": session_effort(state),
         })
         response.set_cookie("tars_session", sid, httponly=True, samesite="lax")
         return response
@@ -299,10 +280,10 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
         lock = ctx.locks.setdefault(session_id, asyncio.Lock())
         if lock.locked():
             return JSONResponse(
-                {"ok": False, "error": "session has an active turn"}, status_code=409
+                {"ok": False, "error": "TARS is working on this session. Try again when it is done."},
+                status_code=409,
             )
         from tars import model_provider
-        from tars.agentic.model.session_model import change_session_model, normalize_session_model
         from tars.llm_request_capture import request_capture
         from tars.server.client_provider_credentials import qwen_connection
 
@@ -323,6 +304,8 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
                         request_capture=request_capture(state, "model_readiness", include_turn=False),
                         supplied=connection if selected_model.startswith("qwencloud/") else None,
                     )
+                if body.get("effort"):
+                    state["_session_effort"] = normalize_session_effort(body["effort"])
                 model = change_session_model(state, selected_model, connection)
             except ValueError as exc:
                 _log.warning("session model change rejected sid=%s: %s", session_id, exc)
@@ -339,7 +322,9 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
             await asyncio.to_thread(
                 _save_session, working_dir=ctx.working_dir, session_id=session_id, state=state
             )
-        return JSONResponse({"ok": True, "session_id": session_id, "model": model})
+        return JSONResponse({
+            "ok": True, "session_id": session_id, "model": model, "effort": session_effort(state),
+        })
 
     @app.post("/api/sessions/{session_id}/objective/retry")
     async def api_sessions_retry_interpretation(session_id: str, request: Request) -> JSONResponse:
@@ -516,6 +501,7 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
                 "skills": skills_payload(selected_state),
                 "active_model": active_model_payload(selected_state),
                 "session_model": str(selected_state.get("_session_model") or ""),
+                "session_effort": session_effort(selected_state),
                 "usage": usage_payload(selected_state),
                 "main_objective": str(selected_state.get("main_objective") or ""),
                 **compatibility_snapshot(selected_state),

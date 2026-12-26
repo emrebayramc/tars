@@ -159,9 +159,9 @@ directly.
 
 Use `--stream` to require the server instead of falling back to standalone.
 `--model provider/deployment` starts new sessions with a model offered by
-`/api/session-models`. It cannot be combined with `--session`. The first
-message, including after `/new`, triggers a small, potentially billable model
-probe. If the server cannot confirm that model, the CLI sends no turn.
+`/api/session-models`. It cannot be combined with `--session`. Creating
+a session makes no model request, so a model that does not work fails on the
+first message.
 `tars-doctor` checks server readiness without making a model request.
 If a stream disconnects, inspect the session before repeating an action.
 
@@ -256,7 +256,7 @@ git; never commit them.
 | `.tars_sessions/<id>.json` | Session snapshots. Override the directory with `TARS_UI_SESSIONS_DIR`. | `src/tars/server/session_store_helpers.py` |
 | `.tars_sessions/<id>.checkpoint.jsonl` | Journal for remote tool calls in flight, used for restart recovery. | `src/tars/server/session_checkpoint.py` |
 | `.tars_sessions/<id>.llm-requests/` | Exact model request bodies for a session, kept out of session state. | `src/tars/llm_request_store.py` |
-| `.tars_uploads/` | Chat uploads. With an absolute `TARS_UI_SESSIONS_DIR`, uploads go to its `uploads/` subdirectory; `TARS_UI_UPLOADS_DIR` overrides both. | `src/tars/chat_csv.py` |
+| `.tars_uploads/` | Chat uploads. With an absolute `TARS_UI_SESSIONS_DIR`, uploads go to its `uploads/` subdirectory; `TARS_UI_UPLOADS_DIR` overrides both. | `src/tars/chat_text.py` |
 | `.tars/server.log` | Server log, rotated at 10 MB. Override with `TARS_LOG_FILE`. | `src/tars/server/server_logging.py` |
 | `.tars/metrics.json` | Usage metrics read by `tars metrics`. | `src/tars/metrics.py` |
 | `.tars/tool-results/<session>/` | Full output of tool results that were truncated for the model. Written in the directory the tool ran in, which may be your workspace rather than the backend's working directory. | `src/tars/agentic/tools/tool_result_artifacts.py` |

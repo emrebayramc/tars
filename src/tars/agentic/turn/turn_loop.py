@@ -15,7 +15,7 @@ from tars.agentic.turn.approval_batch_execution import (
 from tars.agentic.objective.conversation_transition import transition_is_continuation
 from tars.agentic.evidence.invocation_evidence import prepare_correction_invocation_evidence
 from tars.agentic.model.session_model import session_model_for_state
-from tars.agentic.model.task_posture import default_reasoning_effort
+from tars.agentic.model.session_model import session_effort
 from tars.agentic.tools.remote_tool_recovery import last_recorded_iteration
 from tars.agentic.turn.turn_loop_instructions import build_iteration_instructions, build_turn_instructions
 from tars.agentic.objective.objective_result_fence import fenced_call_llm as _call_llm_with_retries
@@ -274,7 +274,7 @@ def run_agentic_turn(
             user_text=user_text,
         )
         bd_ctx = _context_telemetry.breakdown_agentic_input(iteration_instructions, input_items, tools=tools_for_turn)
-        effort_raw = default_reasoning_effort()
+        effort_raw = session_effort(state)
         desired_model = (
             model
             if pinned_model
@@ -298,7 +298,10 @@ def run_agentic_turn(
             )
             model = desired_model
             state["_agentic_model"] = model
-        effort = _tpm_route.tpm_cap_reasoning_effort(effort_raw, bd_ctx["total_chars"])
+        # The cap is for the default; an effort the user chose stays.
+        effort = effort_raw if state.get("_session_effort") else (
+            _tpm_route.tpm_cap_reasoning_effort(effort_raw, bd_ctx["total_chars"])
+        )
         if effort != effort_raw:
             _log.info(
                 "agentic effort %s -> %s (context_chars=%d iter=%d)",

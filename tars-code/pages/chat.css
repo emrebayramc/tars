@@ -74,7 +74,7 @@
     #attach{grid-column:1;width:30px;height:30px;padding:0;border:0;border-radius:8px;background:none}
     #attach::before{content:'';display:block;height:16px;background:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat;--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M8 3v10M3 8h10'/%3E%3C/svg%3E")}
     #attach:hover,#bar #activeModelBar .model-pill:hover:not(:disabled){background:var(--hover);color:var(--text)}
-    #bar #activeModelBar{grid-column:2;padding:0;font-size:13px}
+    #bar #activeModelBar{grid-column:2;gap:0;min-width:0;padding:0;font-size:13px}
     #bar #activeModelBar .model-pill{max-width:100%;padding:5px 9px;border:0;border-radius:8px;background:none;color:var(--muted);font:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     #activeModelBar .model-meta,#activeModelBar .model-change{display:none}
     #queueForLater{grid-column:4;padding:6px 12px;border:0;border-radius:9px;background:var(--hover);color:var(--text);font:inherit;font-size:13px}

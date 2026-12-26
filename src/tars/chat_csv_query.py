@@ -11,7 +11,7 @@ from itertools import chain
 from time import monotonic
 from typing import Any
 
-from tars.chat_csv import MAX_CSV_BYTES, csv_attachment_path, csv_encoding
+from tars.chat_text import MAX_TEXT_BYTES, attachment_path, text_encoding
 
 _MAX_COLUMNS = 256
 _MAX_SQL_LENGTH = 8000
@@ -84,7 +84,7 @@ def _query_result(cursor: sqlite3.Cursor) -> str:
 
 
 def query_chat_attachment(args: dict[str, Any], state: dict[str, Any] | None) -> str:
-    path = csv_attachment_path(args.get("attachment_id"), state)
+    path = attachment_path(args.get("attachment_id"), state, csv_only=True)
     if path is None:
         return "ERROR: Unknown CSV attachment in this chat."
     sql = args.get("sql")
@@ -98,7 +98,7 @@ def query_chat_attachment(args: dict[str, Any], state: dict[str, Any] | None) ->
     deadline = monotonic() + 8
     try:
         with path.open("rb") as raw:
-            encoding = csv_encoding(raw.read(3))
+            encoding = text_encoding(raw.read(3))
         with path.open(encoding=encoding, newline="") as source, closing(sqlite3.connect(":memory:")) as db:
             reader = csv.reader(source, delimiter=delimiter, strict=True)
 
@@ -134,7 +134,7 @@ def query_chat_attachment(args: dict[str, Any], state: dict[str, Any] | None) ->
             db.execute("PRAGMA page_size = 4096")
             db.execute("PRAGMA max_page_count = 16384")
             db.setlimit(sqlite3.SQLITE_LIMIT_COLUMN, _MAX_COLUMNS)
-            db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_CSV_BYTES)
+            db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_TEXT_BYTES)
             db.set_progress_handler(lambda: int(monotonic() > deadline), 1000)
             db.execute(f"CREATE TABLE attachment ({', '.join(name + ' TEXT' for name in names)})")
             db.executemany(f"INSERT INTO attachment VALUES ({', '.join('?' for _ in names)})", rows())

@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from tars.chat_csv import READ_CHAT_ATTACHMENT_DEFINITION
 from tars.chat_csv_query import QUERY_CHAT_ATTACHMENT_DEFINITION
+from tars.chat_text import READ_CHAT_ATTACHMENT_DEFINITION
 
 from ..evidence.invocation_evidence_index import LIST_INVOCATION_EVIDENCE_DEFINITION
 from ..objective.objective_constraint_tool import GET_OBJECTIVE_CONSTRAINT_DEFINITION

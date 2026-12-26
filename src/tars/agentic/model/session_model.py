@@ -6,7 +6,10 @@ from typing import Any
 from tars.agentic.context.response_chaining import recover_response_chain_after_model_handoff
 from tars.agentic.model.active_model_state import clear_active_model_state
 from tars.agentic.model.model_catalog import default_model
+from tars.agentic.model.task_posture import default_reasoning_effort
 from tars.runtime_context import turn_scratch
+
+SESSION_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
 def configured_session_models() -> tuple[str, ...]:
@@ -74,11 +77,26 @@ def change_session_model(
     return model
 
 
+def normalize_session_effort(value: Any) -> str:
+    """Validate the reasoning effort chosen for a session."""
+    if value not in SESSION_EFFORTS:
+        raise ValueError(f"effort must be one of: {', '.join(SESSION_EFFORTS)}")
+    return value
+
+
+def session_effort(state: dict[str, Any]) -> str:
+    """The effort chosen for this session, else the backend's default."""
+    return state.get("_session_effort") or default_reasoning_effort()
+
+
 __all__ = [
+    "SESSION_EFFORTS",
     "available_session_models",
     "change_session_model",
     "configured_session_models",
+    "normalize_session_effort",
     "normalize_session_model",
+    "session_effort",
     "session_model_for_state",
     "set_session_model",
 ]

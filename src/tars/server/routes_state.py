@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from tars.agentic.context.context_telemetry import context_inspector_payload
 from tars.agentic.model.active_model_state import active_model_payload
+from tars.agentic.model.session_model import session_effort
 from tars.agentic.objective.objective_compatibility import compatibility_snapshot
 from tars.agentic.usage._usage import usage_payload
 from tars.server.agent_turns import max_concurrent_agent_turns, snapshot_active_agent_turns
@@ -151,6 +152,7 @@ def register_state_routes(app: FastAPI, ctx: ServerContext) -> None:
             "skills": skills_payload(state),
             "active_model": active_model_payload(state),
             "session_model": str(state.get("_session_model") or ""),
+            "session_effort": session_effort(state),
             "usage": usage_payload(state),
             "main_objective": str(state.get("main_objective") or ""),
             **compatibility_snapshot(state),

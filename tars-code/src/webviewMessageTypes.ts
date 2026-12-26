@@ -49,7 +49,7 @@ export interface WebviewMessageControllerOptions {
   revealPanelForSession: (sessionId: string) => ChatSurface | undefined;
   syncChatPanel: (source: ChatSurface) => Promise<void>;
   syncDashboardSessionFromChatWebview: (sourceWebview: ChatSurface, sessionId?: string) => Promise<void>;
-  newSession: (webview: ChatSurface, repositoryPath?: string, model?: string) => Promise<Record<string, unknown> | undefined>;
+  newSession: (webview: ChatSurface, repositoryPath?: string, model?: string, effort?: string) => Promise<Record<string, unknown> | undefined>;
   selectSession: (webview: ChatSurface, sessionId: string, restoredFromDom?: boolean) => Promise<Record<string, unknown> | undefined>;
   adoptSessionMessage: (target: ChatSurface, source: ChatSurface, loadMessage: Record<string, unknown>) => void;
   exportSession: (webview: ChatSurface, sessionId: string) => Promise<void>;
@@ -73,6 +73,8 @@ export interface StartSessionRequest {
   repositoryPath?: string;
   /** Ask for a model when omitted. */
   model?: string;
+  /** The backend's default when omitted. */
+  effort?: string;
   firstMessage?: { text: string; files?: import("./chatStreamController").FileAttachment[] };
 }
 

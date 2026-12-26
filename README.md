@@ -250,8 +250,9 @@ Every agent role uses `TARS_AGENTIC_MODEL` unless you override it:
 - `TARS_MODEL_PRICING`: per-token USD rates by model ID. Without a rate, cost is
   reported as unknown.
 - `TARS_DEFAULT_CONTEXT_WINDOW_TOKENS` (default 200000),
-  `TARS_DEFAULT_REASONING_EFFORT` and `TARS_DEFAULT_VERBOSITY` (low, medium or high;
-  default medium).
+  `TARS_DEFAULT_REASONING_EFFORT` (default medium; the desktop app can set another
+  effort per session) and `TARS_DEFAULT_VERBOSITY` (low, medium or high; default
+  medium).
 
 The backend keeps state on local disk. Objective Tree records live under
 `TARS_OBJECTIVE_DIR` (default `~/.tars/objectives`). To keep them in an Azure

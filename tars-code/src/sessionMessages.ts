@@ -52,6 +52,7 @@ export interface SessionStatePayload {
   accepted_queued_message_ids?: string[];
   accepted_queue_origin_ids?: string[];
   session_model?: string;
+  session_effort?: string;
   sessions?: SessionSummary[];
   repositories?: RepositoryGroup[];
   history?: Array<{
@@ -110,6 +111,7 @@ export function emptyLoadSessionMessage(
     skills: { active: [], available: [] },
     activeModel: null,
     sessionModel: "",
+    sessionEffort: "",
     usage: null,
     mainObjective: "",
     taskList: [],
@@ -153,6 +155,7 @@ export function buildLoadSessionMessage(
     skills: payload.skills || liveStream?.skills || { active: [], available: [] },
     activeModel: payload.active_model || liveStream?.active_model || null,
     sessionModel: payload.session_model,
+    sessionEffort: payload.session_effort || "",
     usage: payload.usage || liveStream?.usage || null,
     mainObjective: payload.main_objective || "",
     taskList: payload.task_list || [],

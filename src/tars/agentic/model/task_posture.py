@@ -15,7 +15,7 @@ from tars.agentic.objective.conversation_transition import (
     ObjectiveUpdatePolicy,
 )
 
-ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh"]
+ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
 _DEFAULT_REASONING_EFFORT: ReasoningEffort = "medium"
 
@@ -31,8 +31,8 @@ _EFFORT_ALIASES = {
     "x_high": "xhigh",
     "extra_high": "xhigh",
     "extrahigh": "xhigh",
-    "max": "xhigh",
-    "maximum": "xhigh",
+    "max": "max",
+    "maximum": "max",
 }
 
 def normalize_reasoning_effort(value: Any) -> ReasoningEffort:
