@@ -1,6 +1,6 @@
 [project]
 name = "tars"
-version = "0.2.10"
+version = "0.3.0"
 description = "Agentic coding harness: a Python agent runtime with a desktop app"
 readme = "README.md"
 license = "MIT"
