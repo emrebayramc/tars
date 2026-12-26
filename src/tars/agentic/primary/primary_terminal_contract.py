@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from hashlib import sha256
 
 from tars.agentic.objective.objective_runtime import ObjectiveRuntimeError
@@ -12,6 +13,8 @@ from tars.agentic.primary.primary_terminal_work import work_selection_actions
 from tars.agentic.primary.primary_turn_scope import primary_scope_for_state
 from tars.agentic.pull_requests.delivery_records import has_root_stop_evidence
 from tars.runtime_context import turn_scratch
+
+_log = logging.getLogger("tars.agentic")
 
 
 def validate_terminal_proposal(decision, state):
@@ -245,9 +248,50 @@ def _terminal_update_args(tree, constraints, work, expected_revision, turn_uid, 
     return {"expected_revision": expected_revision, "actions": actions}
 
 
+# A hand-written completion record refused for one of these reasons is only
+# bookkeeping gone wrong: a citation that does not resolve to a usable result, or
+# a root left open. When TARS can verify the delivery itself, its own record
+# replaces the refused one instead of a second model call.
+_RECORD_ISSUES = frozenset({
+    "ineligible_observation", "unknown_call", "stale_read", "failed_execution",
+    "unconfirmed_execution", "ambiguous_observation", "reported_execution_failure",
+    "saved_evidence_index", "criterion_mismatch", "unfinished_child",
+    "unfinished_authorized_work", "missing_root_completion",
+})
+
+
 def commit_terminal_contract(decision, state):
     if decision is None:
         return
+    try:
+        _commit_terminal_contract(decision, state)
+    except ObjectiveContractError as error:
+        written = (decision.work_selection, decision.delivery_assessment)
+        if not _use_verified_record(decision, state, error):
+            raise
+        try:
+            _commit_terminal_contract(decision, state)
+        except ObjectiveRuntimeError as second:
+            _log.info("terminal record fallback refused: %s", str(second)[:600])
+            decision.work_selection, decision.delivery_assessment = written
+            raise error from None
+
+
+def _use_verified_record(decision, state, error) -> bool:
+    from tars.agentic.primary.primary_auto_completion import fill_delivered_completion
+
+    if error.details.get("issue") not in _RECORD_ISSUES or decision.work_selection is None:
+        return False
+    written = decision.work_selection
+    decision.work_selection = None
+    if fill_delivered_completion(decision, state):
+        _log.info("terminal record replaced by verified completion after %s", error.details.get("issue"))
+        return True
+    decision.work_selection = written
+    return False
+
+
+def _commit_terminal_contract(decision, state):
     from tars.agentic.primary.primary_auto_completion import fill_delivered_completion
     from tars.agentic.pull_requests.pr_review_profile import require_review_snapshot_for_completion
     from tars.agentic.terminal.terminal_read_repair import require_supported_repair

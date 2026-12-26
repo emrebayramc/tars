@@ -4,7 +4,9 @@ import os
 import subprocess
 import sys
 
-from tars.agentic.workspace import read_evidence
+import pytest
+
+from tars.agentic.workspace import read_evidence, shell_tools
 from tars.agentic.workspace.shell_tools import _login_shell_argv
 
 
@@ -49,7 +51,7 @@ def test_a_read_stays_current_after_a_later_shell_that_left_the_file_alone(tmp_p
 
 
 def test_the_login_shell_keeps_an_activated_virtualenv_first(tmp_path):
-    if os.name == "nt" or not os.path.exists("/bin/zsh"):
+    if os.name == "nt":
         return
     venv_bin = tmp_path / "venv" / "bin"
     venv_bin.mkdir(parents=True)
@@ -65,10 +67,25 @@ def test_the_login_shell_keeps_an_activated_virtualenv_first(tmp_path):
     assert out.stdout.strip() == "venv", out.stderr
 
 
-def test_login_shell_argv_still_runs_the_command_in_zsh():
+def test_login_shell_argv_runs_the_command_in_the_machines_login_shell():
     argv = _login_shell_argv("echo hi")
     if os.name != "nt":
-        assert argv[:2] == ["/bin/zsh", "-lc"] and argv[2].endswith("\necho hi")
+        assert argv[:2] == [shell_tools._login_shell(), "-lc"] and argv[2].endswith("\necho hi")
+
+
+@pytest.mark.parametrize("present, expected", [
+    ({"/bin/zsh", "/bin/bash", "/bin/sh"}, "/bin/zsh"),
+    ({"/bin/bash", "/bin/sh"}, "/bin/bash"),
+    ({"/bin/sh"}, "/bin/sh"),
+    (set(), "/bin/sh"),
+])
+def test_the_login_shell_falls_back_when_zsh_is_missing(monkeypatch, present, expected):
+    monkeypatch.setattr(shell_tools.os, "access", lambda path, mode: path in present)
+    shell_tools._login_shell.cache_clear()
+    try:
+        assert shell_tools._login_shell() == expected
+    finally:
+        shell_tools._login_shell.cache_clear()
 
 
 _TOOLS = [

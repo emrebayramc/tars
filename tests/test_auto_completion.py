@@ -17,6 +17,10 @@ def _state(chain, monkeypatch):
         "tars.agentic.objective.objective_evidence_tool._successful_shell_status",
         lambda state, entry: entry["output"] == "exit 0",
     )
+    monkeypatch.setattr(
+        ac, "_citable_call_ids",
+        lambda state, ids: {i for i in ids if not str(i).startswith("bad")},
+    )
     return {"_current_turn_id": 1, "_turn_function_chain": chain}
 
 
@@ -48,3 +52,12 @@ def test_unfinished_or_offered_work_is_left_to_the_model():
                    {"execution_scope": "step"}, {"follow_up_requested": True},
                    {"no_next_action_reason": "waiting on CI"}):
         assert ac.fill_delivered_completion(SimpleNamespace(**{**base, **change}), {}) is False
+
+
+def test_a_failed_edit_attempt_is_not_cited(monkeypatch):
+    state = _state([_edit("bad1"), _edit("w2"), _shell("s1")], monkeypatch)
+    assert ac._verified_change_refs(state) == [tool_evidence_ref("w2"), tool_evidence_ref("s1")]
+
+
+def test_no_refs_when_no_edit_is_citable(monkeypatch):
+    assert ac._verified_change_refs(_state([_edit("bad1"), _shell("s1")], monkeypatch)) == []
