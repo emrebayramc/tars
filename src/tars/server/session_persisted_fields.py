@@ -30,6 +30,7 @@ SESSION_PERSISTED_FIELDS = frozenset({
     "last_intent",
     "review_text",
     "title_generated",
+    "_title_pending",
     "main_objective",
     "current_objective",
     "_canonical_state_revision",

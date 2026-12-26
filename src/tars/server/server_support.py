@@ -216,13 +216,15 @@ def _schedule_title_generation(
     state: dict[str, Any],
     on_update: Callable[[], None],
 ) -> bool:
-    if state.get("title_generated") or state.get("_title_generation_started"):
+    running = state.get("_title_task")
+    if state.get("title_generated") or (running is not None and not running.done()):
         return False
     history = state.get("history", [])
     if len(history) < 2:
         return False
 
-    state["_title_generation_started"] = True
+    # Saved with the session, so a title that a restart cut off is requested again.
+    state["_title_pending"] = True
     history_snapshot = list(history)
     turn_id = state.get("_current_turn_id")
     from tars.llm_request_capture import request_capture
@@ -237,11 +239,12 @@ def _schedule_title_generation(
         except Exception:
             _log.exception("title generation failed for session %s", session_id)
             async with lock:
-                state.pop("_title_generation_started", None)
+                state.pop("_title_pending", None)
+                await persist_session(_save_session, working_dir, session_id, state)
             return None
 
         async with lock:
-            state.pop("_title_generation_started", None)
+            state.pop("_title_pending", None)
             if state.get("title_generated"):
                 return None
             state["title"] = title

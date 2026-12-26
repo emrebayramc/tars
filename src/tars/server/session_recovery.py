@@ -204,6 +204,8 @@ def reconcile_persisted_sessions(
             mark_startup_session_ready(ctx, sid)
             continue
         if not state.get("_turn_in_flight"):
+            if signal_loop is not None:
+                signal_loop.call_soon_threadsafe(_schedule_pending_title, ctx, sid, state)
             if sid in objective_sessions or state.get("_tool_calls_pending"):
                 from tars.server.objective_recovery import reconcile_idle_objective
 
@@ -297,6 +299,22 @@ def _mark_unresumable_failed(
     )
 
 
+def _schedule_pending_title(ctx: ServerContext, sid: str, state: dict[str, Any]) -> None:
+    """Request the title that a finished chat still needs. Runs on the server's event loop."""
+    from tars.server.server_support import _schedule_title_generation
+
+    if not state.get("_title_pending"):
+        return
+    _schedule_title_generation(
+        loop=asyncio.get_running_loop(),
+        lock=ctx.locks[sid],
+        working_dir=ctx.working_dir,
+        session_id=sid,
+        state=state,
+        on_update=lambda: signal_session_update(ctx, sid),
+    )
+
+
 async def _run_resume_worker_with_lock(
     ctx: ServerContext,
     sid: str,
@@ -307,6 +325,8 @@ async def _run_resume_worker_with_lock(
     async with ctx.locks[sid]:
         await asyncio.to_thread(_resume_thread_body, ctx, sid, state, mode)
     resume_suspended_remote_turn(ctx, sid, state, signal_loop=asyncio.get_running_loop())
+    if not state.get("_turn_in_flight"):
+        _schedule_pending_title(ctx, sid, state)
 
 
 def _spawn_resume_worker(
@@ -535,6 +555,7 @@ def _resume_thread_body(
             turn_resources(state).qwen_connection = None
         if not objective_blocked and not suspended:
             state["_turn_in_flight"] = False
+            state["_title_pending"] = not state.get("title_generated")
             state.pop("_pending_user_text", None)
             if (state.get("_restart_resume_recovery") or {}).get("status") in {
                 "resuming", "waiting_for_tool_results",
