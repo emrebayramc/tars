@@ -78,6 +78,7 @@ function render({ active, home, pages }) {
   $('offline').hidden = home.backend.online !== false;
   $('offline').firstElementChild.textContent = home.backend.problem ?? 'TARS can’t reach its backend.';
   $('offline').querySelector('[data-action="start-backend"]').hidden = !home.backend.canStart;
+  $('offline').querySelector('[data-action="setup"]').hidden = !home.backend.needsSetup;
 
   if (shown === active && shown !== undefined) return;
   const first = shown === undefined && !page && document.activeElement !== document.body;

@@ -38,6 +38,18 @@ Experimental:
   answer checks; use a larger model. See
   [local development](docs/local_development.md#local-models).
 
+## Install the desktop app
+
+Release packages carry the backend and its own Python, so there is nothing else
+to set up. On macOS, open `tars-macos-arm64.pkg` and follow the installer; on
+Windows, run `tars-setup-windows-x64.exe`. TARS then asks for a model provider,
+its key, a model and a project folder, and starts and stops its backend itself.
+You need git; on a Mac, `xcode-select --install` adds it. Packages that are not
+signed yet show a warning from the system the first time.
+
+To build the package for your own system, see
+[distribution](docs/DISTRIBUTION.md#artifacts).
+
 ## Quick start (from source)
 
 You need Python 3.11+, git, and a model API key. On Windows, follow the PowerShell steps in
@@ -171,7 +183,7 @@ permissions and separate revocation controls.
 | --- | --- | --- |
 | Terminal | `./scripts/tars-text.sh -p <project>` | Loads `.env`, starts SearXNG if configured, runs `tars text` on the project. |
 | Server | `tars serve` | HTTP and SSE backend on `127.0.0.1:8787` (change with `--host`, `--port`). |
-| Desktop app | `./scripts/tars-ui.sh` | Loads `.env`, starts the backend if none is running, and opens the app from source. Needs Node.js 22.12+. See [`tars-code/README.md`](tars-code/README.md). Release builds do not include the backend: install TARS from source and choose its folder in the app's settings, or enter the address of a running backend. |
+| Desktop app | `./scripts/tars-ui.sh` | Loads `.env`, starts the backend if none is running, and opens the app from source. Needs Node.js 22.12+. See [`tars-code/README.md`](tars-code/README.md). Release builds include the backend; see [Install the desktop app](#install-the-desktop-app). |
 | Slack bot | `tars-slack` | Needs the `slack` extra. See [`docs/HEADLESS_SLACK_CLIENT.md`](docs/HEADLESS_SLACK_CLIENT.md). |
 | Docker | `docker compose --profile backend up -d` | Self-hosted backend on `127.0.0.1:${TARS_BACKEND_PORT:-8787}`, configured from `.env`. See [Docker](#docker). |
 

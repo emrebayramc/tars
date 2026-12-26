@@ -59,7 +59,7 @@ Optional input: `prerelease`.
 
 | OS | File | Notes |
 | --- | --- | --- |
-| macOS (Apple Silicon) | `tars-macos-arm64.zip` | `TARS.app`; Developer ID signed and notarized when the macOS secrets are set, otherwise ad-hoc signed |
+| macOS (Apple Silicon) | `tars-macos-arm64.pkg` | Installs `TARS.app` in Applications and opens it; Developer ID signed and notarized when the macOS secrets are set, otherwise the app is ad-hoc signed and the installer unsigned |
 | Windows x64 | `tars-setup-windows-x64.exe` | Per-user installer; installer and binaries signed when the Windows secrets are set |
 | Linux x64 | `tars-linux-x64.deb` | Debian/Ubuntu package; installs `/opt/TARS`, `tars.desktop` and the icon |
 | Linux x64 | `tars-linux-x64.rpm` | Fedora/RHEL/openSUSE package with the same layout |
@@ -73,12 +73,18 @@ Optional input: `prerelease`.
 cd tars-code && npm ci && npm run package
 ```
 
+This needs [uv](https://docs.astral.sh/uv/). `scripts/bundle-backend.js` uses it
+to put Python, the locked dependencies and the backend in `tars-code/backend/`,
+and every package carries that folder. The app runs this backend with its data
+in `storage/backend` in the app's data folder, or in the TARS folder chosen in
+Settings.
+
 The Linux terminal module is compiled on the Ubuntu 22.04 runner, so Linux
 packages need glibc 2.35 or newer. Linux packages are not signed. Every release
 also carries `SHA256SUMS.txt` and `releases.json`
 (`scripts/write_release_manifest.py`). `scripts/validate_release_artifacts.py`
 rejects a release whose files are missing, unexpected, or contain secrets,
-source maps, or source files.
+source maps, or source files other than the backend's Python.
 
 ### Code signing
 
@@ -93,6 +99,9 @@ membership.
   with its private key, exported from Keychain Access as `.p12`, then
   `base64 -i cert.p12 | pbcopy`.
 - `MACOS_CERTIFICATE_PASSWORD`: the `.p12` export password.
+- `MACOS_INSTALLER_CERTIFICATE_P12_BASE64` and
+  `MACOS_INSTALLER_CERTIFICATE_PASSWORD`: the same for a *Developer ID
+  Installer* certificate, which signs the `.pkg`.
 - Notarization, either an App Store Connect API key (preferred; App Store
   Connect > Users and Access > Integrations > Team Keys, role Developer):
   `APPLE_API_KEY_P8_BASE64` (`base64 -i AuthKey_XXXX.p8`), `APPLE_API_KEY_ID`,
@@ -100,8 +109,8 @@ membership.
   or an Apple ID: `APPLE_ID`, `APPLE_TEAM_ID`, and `APPLE_APP_PASSWORD` (an
   app-specific password from account.apple.com).
 
-electron-builder signs the app with hardened runtime, submits it with
-`notarytool`, and staples it. With a certificate but no notarization
+electron-builder signs the app with hardened runtime and the installer, submits
+them with `notarytool`, and staples them. With a certificate but no notarization
 credentials, the app is signed but not notarized.
 
 **Windows (Azure Artifact Signing, formerly Trusted Signing).** Code-signing

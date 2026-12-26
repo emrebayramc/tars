@@ -30,7 +30,7 @@
     ],
     app: [
       { key: 'editorCommand', label: 'My editor', placeholder: 'code --goto {file}:{line}', help: 'The command that “Open in my editor” runs. Leave it empty to use the default text editor.' },
-      { key: 'rootPath', label: 'TARS folder', help: 'The TARS repository on this computer. The app starts the local server from it.' },
+      { key: 'rootPath', label: 'TARS folder', help: 'Where the server on this computer keeps its settings (.env) and chats. Leave it empty to use the app’s own folder.' },
     ],
     search: [
       { key: 'webSearch.provider', label: 'Provider', placeholder: 'searxng', help: 'Leave it empty for a hosted search service.' },

@@ -13,7 +13,7 @@
     "compile": "node scripts/clean.js && tsc -p .",
     "start": "npm run compile && node scripts/brand-electron.js && electron .",
     "test": "npm run compile && mocha --ui tdd \"out/*.test.js\"",
-    "package": "npm run compile && electron-builder"
+    "package": "npm run compile && node scripts/bundle-backend.js && electron-builder"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

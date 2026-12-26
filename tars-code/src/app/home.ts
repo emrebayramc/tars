@@ -13,6 +13,7 @@ interface SidebarUpdate {
   online?: boolean;
   problem?: string;
   canStart?: boolean;
+  needsSetup?: boolean;
   text?: string;
   /** The user has already seen the text. */
   shown?: boolean;
@@ -47,6 +48,7 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
       home.backend.online = update.online;
       home.backend.problem = update.problem;
       home.backend.canStart = update.canStart;
+      home.backend.needsSetup = update.needsSetup;
       shell.changed();
     }
     if (update.type === "chatError" && update.text && !update.shown) void ui.error(update.text);
@@ -159,5 +161,11 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
     }
     tars.handleWebviewMessage(sidebar, message).catch(error => { void ui.error(describeError(error)); });
   });
-  return { run };
+  return {
+    run,
+    useModel(model: string): void {
+      home.model = model;
+      save();
+    },
+  };
 }

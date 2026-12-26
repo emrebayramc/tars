@@ -32,7 +32,7 @@ export interface HomeState {
   repository?: { id: string; name: string; path: string };
   model?: string;
   effort?: string;
-  backend: { label: string; online: boolean | undefined; problem?: string; canStart?: boolean };
+  backend: { label: string; online: boolean | undefined; problem?: string; canStart?: boolean; needsSetup?: boolean };
 }
 
 const fileFilters = (filters: Record<string, string[]>) =>

@@ -62,3 +62,4 @@ local.properties
 # Desktop app build outputs
 /tars-code/out/
 /tars-code/release/
+/tars-code/backend/

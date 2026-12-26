@@ -8,6 +8,7 @@ module.exports = {
     "!**/node_modules/node-pty/{deps,src,scripts,third_party}", "!**/node_modules/node-pty/prebuilds/!(${platform}-${arch})/**",
   ],
   extraResources: [
+    { from: "backend", to: "backend" },
     { from: "../LICENSE", to: "LICENSE.txt" },
     { from: "../THIRD_PARTY_NOTICES.md", to: "THIRD_PARTY_NOTICES.md" },
   ],
@@ -16,10 +17,19 @@ module.exports = {
   publish: null,
   mac: {
     category: "public.app-category.developer-tools",
-    target: { target: "zip", arch: "arm64" },
-    artifactName: "tars-macos-arm64.zip",
+    target: { target: "pkg", arch: "arm64" },
+    artifactName: "tars-macos-arm64.pkg",
     // Without a certificate the app gets an ad-hoc signature, which Apple Silicon needs to run it.
     identity: process.env.CSC_LINK ? undefined : "-",
+  },
+  pkg: {
+    // Always /Applications, even when another copy of the app exists.
+    isRelocatable: false,
+    allowAnywhere: false, allowCurrentUserHome: false, allowRootDirectory: true,
+    // resources/pkg-scripts/postinstall opens the app.
+    scripts: "pkg-scripts",
+    // The installer asks to quit a running TARS before it replaces it.
+    mustClose: ["io.github.emrebayramc.tars"],
   },
   win: { target: { target: "nsis", arch: "x64" }, artifactName: "tars-setup-windows-x64.exe" },
   linux: {

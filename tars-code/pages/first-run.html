@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+  <title>Set up TARS</title>
+  <style></style>
+  <link rel="stylesheet" href="/pages/settings.css">
+  <link rel="stylesheet" href="/pages/first-run.css">
+</head>
+<body>
+  <main>
+    <p id="progress"></p>
+    <form id="provider">
+      <h2>Which AI should TARS use?</h2>
+      <p>You need an account with one of these, or a model running on this computer.</p>
+      <div class="choices">
+        <label><input type="radio" name="provider" value="openai" checked><span><b>OpenAI</b><small>GPT models, with an API key</small></span></label>
+        <label><input type="radio" name="provider" value="anthropic"><span><b>Anthropic</b><small>Claude models, with an API key</small></span></label>
+        <label><input type="radio" name="provider" value="azure"><span><b>Azure OpenAI</b><small>Models deployed in your Azure resource</small></span></label>
+        <label><input type="radio" name="provider" value="local"><span><b>On this computer</b><small>Ollama, LM Studio, or another local server</small></span></label>
+      </div>
+      <p class="problem" role="alert" hidden></p>
+      <footer><button class="primary">Next</button><span role="status"></span></footer>
+      <p class="others">Already use TARS? <button type="button" data-send="setup.existing">Use its folder</button> <button type="button" data-send="setup.server">Connect to a server</button></p>
+    </form>
+    <form id="account" hidden>
+      <h2></h2>
+      <p>Your key stays on this computer, in the TARS settings file.</p>
+      <div id="fields"></div>
+      <p class="problem" role="alert" hidden></p>
+      <footer><button type="button" data-back="provider">Back</button><button class="primary">Next</button><span role="status"></span></footer>
+    </form>
+    <form id="model" hidden>
+      <h2>Which model?</h2>
+      <p id="modelHelp"></p>
+      <input id="modelName" aria-label="Model" autocomplete="off" spellcheck="false" required>
+      <select id="modelList" size="9" aria-label="Models"></select>
+      <p class="problem" role="alert" hidden></p>
+      <footer><button type="button" data-back="account">Back</button><button class="primary">Next</button><span role="status"></span></footer>
+    </form>
+    <form id="project" hidden>
+      <h2>TARS is ready</h2>
+      <p>Choose the folder of a project to work on. You can add more later.</p>
+      <div class="row"><button type="button" data-send="setup.project">Choose a folder…</button><span id="projectName"></span></div>
+      <p class="problem" role="alert" hidden></p>
+      <footer><button class="primary">Done</button><span role="status"></span></footer>
+    </form>
+  </main>
+  <script src="/pages/first-run.js"></script>
+</body>
+</html>
