@@ -128,7 +128,7 @@ async function start(): Promise<void> {
   const openSettings = createSettingsPage({ shell, tars, host, mcp, version, openLogs });
   const setUp = connectFirstRun({
     shell, tars, host, appPath: APP_PATH, dataFolder: path.join(context.storagePath, "backend"), useModel: home.useModel,
-    connect: () => home.run("connection"),
+    addRepository: home.addRepository, connect: () => home.run("connection"),
   });
   shell.events.on("action", action => {
     if (action === "settings") openSettings();
