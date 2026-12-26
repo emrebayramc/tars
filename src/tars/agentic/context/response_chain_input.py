@@ -21,6 +21,15 @@ class PreparedInput:
         turn_scratch(state)["_steering_attempted_ids"] = list(self.steering_ids)
 
 
+def _failed_result(entry: dict[str, Any]) -> bool:
+    output = entry.get("output")
+    return bool(
+        entry.get("is_error") is True or entry.get("failed") is True
+        or entry.get("execution_status") in {"not_executed", "unknown"}
+        or (isinstance(output, str) and output.startswith(("ERROR:", "BLOCKED:", "TIMEOUT:")))
+    )
+
+
 def _with_tool_result_provenance(
     items: list[dict[str, Any]], state: dict[str, Any],
 ) -> list[dict[str, Any]]:
@@ -40,12 +49,18 @@ def _with_tool_result_provenance(
         candidate = (state.get("_response_chaining") or {}).get("candidate_turn_id")
         recorded = state.get("_tool_evidence_by_turn") or {}
         candidate_entries = recorded.get(str(candidate), recorded.get(candidate))
-        names = {
-            entry["call_id"]: entry.get("name")
+        matched = [
+            entry
             for entries in (candidate_entries, state.get("_turn_function_chain"))
             for entry in entries or []
             if isinstance(entry, dict) and entry.get("call_id") in output_ids
-        } if output_ids else {}
+        ] if output_ids else []
+        names = {entry["call_id"]: entry.get("name") for entry in matched}
+        # A failed result can never prove completion; label it so it is not cited
+        # as if it could. The reference still resolves, e.g. for a blocker.
+        ref_keys.update(dict.fromkeys(
+            (entry["call_id"] for entry in matched if _failed_result(entry)), "ineligible_ref",
+        ))
         reads = {cid for cid, name in names.items() if name == "Read"}
         if reads:
             ref_keys.update(dict.fromkeys(reads - current_read_call_ids(state), "invalidated_evidence_ref"))

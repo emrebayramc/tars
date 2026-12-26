@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import os
 import shlex
 from typing import Any
@@ -21,8 +22,21 @@ def local_shell_context(state: dict[str, Any] | None) -> str:
     return f"Shell runs commands in {SHELL_NAME} on Windows; write PowerShell syntax."
 
 
+_LOGIN_SHELLS = ("/bin/zsh", "/bin/bash", "/bin/sh")
+
+
+@functools.cache
+def _login_shell() -> str:
+    """The first login shell this machine has: zsh, else bash, else sh.
+
+    Many Linux machines and containers have no zsh, and a missing shell
+    makes every Shell call fail. All three accept ``-lc``.
+    """
+    return next((shell for shell in _LOGIN_SHELLS if os.access(shell, os.X_OK)), _LOGIN_SHELLS[-1])
+
+
 def _login_shell_argv(command: str) -> list[str]:
-    """Run ``command`` in a login zsh that keeps the PATH TARS was started with.
+    """Run ``command`` in a login shell that keeps the PATH TARS was started with.
 
     A login shell rebuilds PATH from the system and user profiles (macOS's
     path_helper, Homebrew's shellenv), which pushes an activated virtualenv
@@ -34,7 +48,7 @@ def _login_shell_argv(command: str) -> list[str]:
     inherited = os.environ.get("PATH")
     if inherited and os.name != "nt":
         command = f'export PATH={shlex.quote(inherited)}"${{PATH:+:$PATH}}"\n{command}'
-    return shell_argv(command, ("/bin/zsh", "-lc"))
+    return shell_argv(command, (_login_shell(), "-lc"))
 
 
 def _shell_failure_receipt(message: str) -> str:

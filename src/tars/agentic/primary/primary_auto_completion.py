@@ -39,8 +39,31 @@ def _verified_change_refs(state) -> list[str]:
               and _successful_shell_status(state, entry)]
     if not checks:
         return []
+    # Cite only what completion admission accepts: a failed edit attempt (say,
+    # text not found) is not proof, even when a later retry succeeded.
+    citable = _citable_call_ids(state, [entries[i]["call_id"] for i in edits + checks[-1:]])
+    edits = [i for i in edits if entries[i]["call_id"] in citable]
+    if not edits or entries[checks[-1]]["call_id"] not in citable:
+        return []
     picked = [entries[i]["call_id"] for i in edits][-(_MAX_REFS - 1):] + [entries[checks[-1]]["call_id"]]
     return [tool_evidence_ref(call_id) for call_id in picked]
+
+
+def _citable_call_ids(state, call_ids) -> set[str]:
+    from tars.agentic.objective.objective_work_view import ObjectiveContractError
+    from tars.agentic.primary.primary_work_completion import _observation, _observation_index
+    from tars.agentic.workspace.read_evidence import current_read_call_ids
+
+    index = _observation_index(state)
+    reads = current_read_call_ids(state)
+    citable = set()
+    for call_id in call_ids:
+        try:
+            _observation(state, call_id, index=index, current_reads=reads)
+        except ObjectiveContractError:
+            continue
+        citable.add(call_id)
+    return citable
 
 
 def _short(text: str, limit: int = 200) -> str:
