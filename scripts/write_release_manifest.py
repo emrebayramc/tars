@@ -8,7 +8,7 @@ from pathlib import Path
 # Keyed by file-name suffix. The app's update notice links the first
 # download listed for its platform, so the Linux .deb (sorted first) wins there.
 DOWNLOAD_DETAILS = {
-    "macos-arm64.zip": ("macOS", "Apple Silicon ZIP", "Download macOS ZIP"),
+    "macos-arm64.pkg": ("macOS", "Apple Silicon", "Download macOS installer"),
     "windows-x64.exe": ("Windows", "x64", "Download Windows installer"),
     "linux-x64.deb": ("Linux", "x64 .deb", "Download Linux .deb package"),
     "linux-x64.rpm": ("Linux", "x64 .rpm", "Download Linux .rpm package"),
@@ -16,10 +16,6 @@ DOWNLOAD_DETAILS = {
 }
 
 NOTES = {
-    ".zip": (
-        "ZIP build of the TARS desktop app. Unzip it, move "
-        "TARS.app to Applications, then open it."
-    ),
     ".gz": (
         "Portable archive of the TARS desktop app. Extract it and run "
         "tars-linux-x64/tars."

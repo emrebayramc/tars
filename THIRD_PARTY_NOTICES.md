@@ -10,6 +10,10 @@ licensed, and includes the npm packages listed under `dependencies` in
 `tars-code/package.json`. Packaged builds keep each package's license file next
 to its code, and ship Electron's and Chromium's notices.
 
+They also include Python (https://www.python.org), from
+https://github.com/astral-sh/python-build-standalone, and the Python packages
+locked in `uv.lock`, each with its own license file in `backend/`.
+
 ## Codicons (`tars-code/src/requestInspectorIcons.ts`)
 
 The request inspector's icons come from

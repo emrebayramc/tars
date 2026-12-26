@@ -1,5 +1,4 @@
-import { spawn, type ChildProcess } from "child_process";
-import * as fs from "fs";
+import type { ChildProcess } from "child_process";
 
 import { host, type ChatSurface } from "./host";
 import { resolveApiKey } from "./backendConfig";
@@ -13,12 +12,14 @@ import { assertValidStartupPolicy, executionPolicyStartupEnvelope } from "./exec
 import type { SessionStatePayload, SessionSummary } from "./sessionMessages";
 import { loadSessionHistoryCache, reconcileHistoryPayload, saveSessionHistoryCache } from "./sessionHistoryCache";
 import { markWatchTerminalsDeliveredFromHistory, type SurfaceState } from "./watchState";
-import { resolveTarsRoot, venvExecutable } from "./runtimePaths";
+import { hasModel, localBackend, spawnBackend } from "./localBackend";
 
 const NEEDS_CONNECTION = "TARS needs a server address and access key. Enter them in Settings.";
 
 export interface RuntimeControllerOptions {
   appPath: () => string;
+  /** Where a release build keeps its server's settings and chats. */
+  backendFolder: () => string;
   logConnectionConfig: () => void;
   surfaceState: (webview: ChatSurface) => SurfaceState;
   promptForConnectionSetup: (forceOpenSettings?: boolean) => Promise<boolean>;
@@ -73,10 +74,25 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
   const cancellationCoordinator = createCancellationCoordinator();
 
   function postOffline(webview: ChatSurface, problem?: string): void {
+    const backend = opts.isLocalUrl(opts.serverUrl()) ? localBackend(opts.appPath(), opts.backendFolder()) : undefined;
+    const needsSetup = !problem && !!backend && !hasModel(backend.folder);
+    if (needsSetup) problem = "TARS needs a model before it can start.";
+    else if (starting) problem ??= "Starting TARS…";
     webview.postMessage({
-      type: "backendStatus", online: false, lastSessionId: opts.getLastSessionId(), problem,
-      canStart: !problem && opts.isLocalUrl(opts.serverUrl()),
+      type: "backendStatus", online: false, lastSessionId: opts.getLastSessionId(), problem, needsSetup,
+      canStart: !problem && !!backend,
     });
+  }
+
+  /** The app starts its server once by itself. If that server stops later, the user decides. */
+  let startedOnce = false;
+  function startAtLaunch(error: unknown): void {
+    const refused = ((error as Error).cause as NodeJS.ErrnoException | undefined)?.code === "ECONNREFUSED";
+    if (startedOnce || !refused || !opts.isLocalUrl(opts.serverUrl())) return;
+    const backend = localBackend(opts.appPath(), opts.backendFolder());
+    if (!backend || !hasModel(backend.folder)) return;
+    startedOnce = true;
+    startBackend().catch(problem => { void host().ui.error(String(problem)); });
   }
 
   function clearInitPanelRetry(webview: ChatSurface): void {
@@ -271,6 +287,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     } catch (err) {
       if (scope !== backendScopeId(opts.serverUrl())) return;
       opts.tarsDiagLine(`initPanel: health or unexpected error: ${String(err)}`);
+      startAtLaunch(err);
       postOffline(webview);
       scheduleInitPanelRetry(webview, "backend unreachable");
     }
@@ -372,91 +389,84 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     }
   }
 
-  async function startBackend(): Promise<void> {
+  let starting: Promise<void> | undefined;
+
+  function startBackend(): Promise<void> {
+    starting ??= runBackend().finally(() => { starting = undefined; });
+    return starting;
+  }
+
+  /** Stops the server this app started, and waits until its port is free. */
+  async function stopOwnBackend(): Promise<void> {
+    const running = opts.getBackendProcess();
+    if (!running) return;
+    const exited = new Promise(resolve => running.once("exit", resolve));
+    opts.setBackendProcess(undefined);
+    running.kill();
+    await exited;
+  }
+
+  async function runBackend(): Promise<void> {
     assertValidStartupPolicy();
-    const startupPolicyEnvelope = executionPolicyStartupEnvelope();
-    const tarsRoot = resolveTarsRoot(opts.appPath());
-    const outputChannel = host().ui.createLog("TARS Backend");
-    outputChannel.show();
-    opts.tarsDiagLine("startBackend: opened TARS Backend output channel");
-    if (!tarsRoot) {
-      outputChannel.appendLine(
-        "Set the TARS folder in Settings to your clone (the folder containing .venv and src/tars).",
-      );
-      opts.tarsDiagLine("startBackend: unable to resolve TARS repo root");
-      void host().ui.error(
-        "Could not find the TARS repository. Choose its folder in Settings, under This app.",
-      );
+    const backend = localBackend(opts.appPath(), opts.backendFolder());
+    if (!backend) {
+      opts.tarsDiagLine("startBackend: no local backend found");
+      void host().ui.error("TARS found no server to start. Create a .venv in your TARS clone, or choose the clone's folder in Settings, under This app.");
       return;
     }
-    const tarsCmd = venvExecutable(tarsRoot, "tars");
-    if (!fs.existsSync(tarsCmd)) {
-      outputChannel.appendLine(`Missing ${tarsCmd} — create a venv in ${tarsRoot} and run: pip install -e .`);
-      opts.tarsDiagLine(`startBackend: missing backend executable at ${tarsCmd}`);
-      void host().ui.error(`TARS: no venv at ${tarsCmd}. Run pip install -e . in that repo.`);
+    if (!hasModel(backend.folder)) {
+      void host().ui.error("TARS needs a model first. Choose Set Up TARS in the Help menu.");
       return;
     }
-
-    const backendProcess = opts.getBackendProcess();
-    if (backendProcess && !backendProcess.killed) {
-      backendProcess.kill();
+    startedOnce = true;
+    await stopOwnBackend();
+    const log = host().ui.createLog("TARS Backend");
+    opts.tarsDiagLine(`startBackend: starting ${backend.command} in ${backend.folder}`);
+    const child = spawnBackend(
+      backend, ["serve", "--prefer-env-file", "--port", new URL(opts.serverUrl()).port || "80"],
+      { TARS_EXECUTION_POLICY_STARTUP: executionPolicyStartupEnvelope() },
+    );
+    opts.setBackendProcess(child);
+    let lastLine = "";
+    const record = (data: Buffer) => {
+      const text = data.toString().trimEnd();
+      lastLine = text.split("\n").pop() || lastLine;
+      log.appendLine(text);
+    };
+    child.stdout.on("data", record);
+    child.stderr.on("data", record);
+    let ready = false;
+    let stopped = false;
+    const onStop = (reason: string) => {
+      if (stopped) return;
+      stopped = true;
+      log.appendLine(reason);
+      opts.tarsDiagLine(`startBackend: ${reason}`);
+      if (opts.getBackendProcess() !== child) return;
       opts.setBackendProcess(undefined);
-    }
+      // It stopped by itself, so tell the user now and not at the next message.
+      const dashboard = opts.getDashboardWebview();
+      if (ready && dashboard) void checkHealth(dashboard);
+    };
+    child.on("error", error => { lastLine = String(error); onStop(lastLine); });
+    child.on("exit", code => onStop(`The backend stopped with code ${code}`));
 
-    outputChannel.appendLine(`Starting TARS backend from ${tarsRoot}...`);
-    opts.tarsDiagLine(`startBackend: spawning backend from ${tarsRoot}`);
-
-    const process = spawn(tarsCmd, ["serve"], {
-      cwd: tarsRoot,
-      env: { ...globalThis.process.env, TARS_EXECUTION_POLICY_STARTUP: startupPolicyEnvelope },
-      stdio: ["ignore", "pipe", "pipe"],
-      detached: false,
-    });
-    opts.setBackendProcess(process);
-
-    process.stdout?.on("data", (data: Buffer) => {
-      const line = data.toString().trimEnd();
-      outputChannel.appendLine(line);
-      opts.tarsDiagLine(`[backend stdout] ${line}`);
-    });
-    process.stderr?.on("data", (data: Buffer) => {
-      const line = data.toString().trimEnd();
-      outputChannel.appendLine(line);
-      opts.tarsDiagLine(`[backend stderr] ${line}`);
-    });
-    process.on("error", (error) => {
-      outputChannel.appendLine(String(error));
-      void host().ui.error(`Could not start ${tarsCmd}. Its Python may be missing; create the venv again. ${String(error)}`);
-      if (opts.getBackendProcess() === process) opts.setBackendProcess(undefined);
-    });
-    process.on("exit", (code) => {
-      outputChannel.appendLine(`Backend exited with code ${code}`);
-      opts.tarsDiagLine(`startBackend: backend exited with code ${code}`);
-      if (opts.getBackendProcess() === process) opts.setBackendProcess(undefined);
-    });
-
-    for (let i = 0; i < 15; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+    for (let attempt = 0; attempt < 120 && !stopped; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
       try {
         const res = await opts.nodeFetch(`${opts.serverUrl()}/api/health`, {
           signal: AbortSignal.timeout(2000),
           headers: opts.requestHeaders(),
         });
-        if (res.ok) {
-          const dashboardWebview = opts.getDashboardWebview();
-          if (dashboardWebview) {
-            await initPanel(dashboardWebview);
-          }
-          return;
-        }
+        ready = res.ok;
+        if (ready) break;
       } catch {
         /* not up yet */
       }
     }
+    if (stopped) void host().ui.error(`TARS could not start its server. ${lastLine}`);
     const dashboardWebview = opts.getDashboardWebview();
-    if (dashboardWebview) {
-      await checkHealth(dashboardWebview);
-    }
+    if (dashboardWebview) await checkHealth(dashboardWebview);
   }
 
   return {

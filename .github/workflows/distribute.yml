@@ -94,7 +94,7 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       APP_DIR: release/${{ matrix.app_dir }}
       # Signing runs only on main with its secrets configured; other builds stay unsigned (ad-hoc on macOS).
-      MACOS_SIGNING: ${{ github.ref == 'refs/heads/main' && secrets.MACOS_CERTIFICATE_P12_BASE64 != '' && secrets.MACOS_CERTIFICATE_PASSWORD != '' }}
+      MACOS_SIGNING: ${{ github.ref == 'refs/heads/main' && secrets.MACOS_CERTIFICATE_P12_BASE64 != '' && secrets.MACOS_CERTIFICATE_PASSWORD != '' && secrets.MACOS_INSTALLER_CERTIFICATE_P12_BASE64 != '' && secrets.MACOS_INSTALLER_CERTIFICATE_PASSWORD != '' }}
       WINDOWS_SIGNING: ${{ github.ref == 'refs/heads/main' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_CLIENT_SECRET != '' && secrets.AZURE_ARTIFACT_SIGNING_ENDPOINT != '' && secrets.AZURE_ARTIFACT_SIGNING_ACCOUNT != '' && secrets.AZURE_ARTIFACT_SIGNING_PROFILE != '' }}
     steps:
       - uses: actions/checkout@v4
@@ -109,6 +109,9 @@ jobs:
           cache: npm
           cache-dependency-path: tars-code/package-lock.json
 
+      # Bundles the server and its Python; see tars-code/scripts/bundle-backend.js.
+      - uses: astral-sh/setup-uv@v7
+
       - name: Install dependencies
         run: npm ci
 
@@ -118,6 +121,8 @@ jobs:
         env:
           MACOS_CERTIFICATE_P12_BASE64: ${{ env.MACOS_SIGNING == 'true' && secrets.MACOS_CERTIFICATE_P12_BASE64 || '' }}
           MACOS_CERTIFICATE_PASSWORD: ${{ env.MACOS_SIGNING == 'true' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
+          MACOS_INSTALLER_CERTIFICATE_P12_BASE64: ${{ env.MACOS_SIGNING == 'true' && secrets.MACOS_INSTALLER_CERTIFICATE_P12_BASE64 || '' }}
+          MACOS_INSTALLER_CERTIFICATE_PASSWORD: ${{ env.MACOS_SIGNING == 'true' && secrets.MACOS_INSTALLER_CERTIFICATE_PASSWORD || '' }}
           NOTARY_KEY_P8_BASE64: ${{ env.MACOS_SIGNING == 'true' && secrets.APPLE_API_KEY_P8_BASE64 || '' }}
           NOTARY_KEY_ID: ${{ env.MACOS_SIGNING == 'true' && secrets.APPLE_API_KEY_ID || '' }}
           NOTARY_ISSUER_ID: ${{ env.MACOS_SIGNING == 'true' && secrets.APPLE_API_ISSUER_ID || '' }}
@@ -127,9 +132,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$MACOS_SIGNING" != "true" ]; then
-            echo "::notice title=macOS build is not signed::Signing runs only on main with MACOS_CERTIFICATE_P12_BASE64 and MACOS_CERTIFICATE_PASSWORD set; TARS.app is ad-hoc signed and not notarized."
+            echo "::notice title=macOS build is not signed::Signing runs only on main with the MACOS_CERTIFICATE and MACOS_INSTALLER_CERTIFICATE secrets set; TARS.app is ad-hoc signed, and the installer is not signed or notarized."
           else
             export CSC_LINK="$MACOS_CERTIFICATE_P12_BASE64" CSC_KEY_PASSWORD="$MACOS_CERTIFICATE_PASSWORD"
+            export CSC_INSTALLER_LINK="$MACOS_INSTALLER_CERTIFICATE_P12_BASE64" CSC_INSTALLER_KEY_PASSWORD="$MACOS_INSTALLER_CERTIFICATE_PASSWORD"
             if [ -n "$NOTARY_KEY_P8_BASE64" ] && [ -n "$NOTARY_KEY_ID" ] && [ -n "$NOTARY_ISSUER_ID" ]; then
               trap 'rm -f "$RUNNER_TEMP/notary-api-key.p8"' EXIT
               printf '%s' "$NOTARY_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/notary-api-key.p8"
@@ -144,19 +150,22 @@ jobs:
           fi
           npm run package -- --mac
 
-      - name: Verify macOS ZIP artifact
+      - name: Verify macOS installer
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
-          ditto -x -k release/tars-macos-arm64.zip "$RUNNER_TEMP/tars-zip"
-          app="$RUNNER_TEMP/tars-zip/TARS.app"
-          codesign --verify --deep --strict --verbose=4 "$app"
+          pkg="release/tars-macos-arm64.pkg"
+          pkgutil --expand-full "$pkg" "$RUNNER_TEMP/tars-pkg"
+          app="$(find "$RUNNER_TEMP/tars-pkg" -name TARS.app -type d -prune)"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          "$app/Contents/Resources/backend/bin/python3" -I -B -m tars.cli version
           if [ "$MACOS_SIGNING" = "true" ]; then
             codesign --display --verbose=2 "$app" 2>&1 | grep "Authority=Developer ID Application"
+            pkgutil --check-signature "$pkg" | grep "Developer ID Installer"
           fi
           if [ "${MACOS_NOTARIZED:-}" = "true" ]; then
-            xcrun stapler validate "$app"
-            spctl --assess --type execute --verbose=4 "$app"
+            xcrun stapler validate "$pkg"
+            spctl --assess --type install --verbose=4 "$pkg"
           fi
 
       - name: Build Windows app
@@ -178,7 +187,7 @@ jobs:
           signing-account-name: ${{ secrets.AZURE_ARTIFACT_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ secrets.AZURE_ARTIFACT_SIGNING_PROFILE }}
           files-folder: ${{ github.workspace }}\tars-code\release\win-unpacked
-          files-folder-filter: exe,dll,node
+          files-folder-filter: exe,dll,node,pyd
           files-folder-recurse: true
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
@@ -252,8 +261,11 @@ jobs:
           set -euo pipefail
           asar="$(find "$APP_DIR" -name app.asar -type f)"
           contents="$RUNNER_TEMP/app-contents"
+          # The bundled server is Python source with a list of public certificates.
+          backend="$(dirname "$asar")/backend"
           npx asar extract "$asar" "$contents"
           forbidden="$(find "$APP_DIR" "$contents" \
+            ! \( -path "$backend/*" \( -name '*.py' -o -name '*.pem' \) \) \
             \( -name '.env' -o -name '.git' -o -name '.github' -o -name '.azure' -o -name '.ssh' -o -name '.npmrc' \
               -o -name '*.pem' -o -name '*.p12' -o -name '*.pfx' -o -name '*.key' -o -name 'id_rsa' -o -name 'id_ed25519' \
               -o -name '*.map' -o -name '*.ts' -o -name '*.py' \) -print -quit)"
@@ -281,7 +293,7 @@ jobs:
         with:
           name: tars-${{ matrix.platform }}
           path: |
-            tars-code/release/tars-macos-arm64.zip
+            tars-code/release/tars-macos-arm64.pkg
             tars-code/release/tars-setup-windows-x64.exe
             tars-code/release/tars-linux-x64.*
           if-no-files-found: error

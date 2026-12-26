@@ -5,11 +5,10 @@ import argparse
 import io
 import re
 import tarfile
-import zipfile
 from pathlib import Path
 
 EXPECTED_PUBLIC_ARTIFACTS = {
-    "tars-macos-arm64.zip",
+    "tars-macos-arm64.pkg",
     "tars-setup-windows-x64.exe",
     "tars-linux-x64.tar.gz",
     "tars-linux-x64.deb",
@@ -40,6 +39,9 @@ FORBIDDEN_FILE_SUFFIXES = {
     ".py",
     ".pyc",
 }
+
+# The bundled server is Python source, with compiled copies and a list of public certificates.
+BACKEND_FILE_SUFFIXES = {".py", ".pyc", ".pem"}
 
 FORBIDDEN_FILE_NAMES = {
     "id_dsa",
@@ -109,6 +111,10 @@ def _validate_payload_path(path: Path, raw_name: str) -> None:
     file_name = Path(normalized).name
     suffix = Path(normalized).suffix
     is_declaration_file = normalized.endswith(".d.ts")
+    if "/resources/backend/" in normalized and (
+        suffix in BACKEND_FILE_SUFFIXES or file_name == "__pycache__"
+    ):
+        return
     if parts & FORBIDDEN_PATH_PARTS:
         _fail(f"{path.name} contains forbidden path {raw_name!r}")
     if file_name in FORBIDDEN_FILE_NAMES:
@@ -117,19 +123,6 @@ def _validate_payload_path(path: Path, raw_name: str) -> None:
         _fail(f"{path.name} contains source/secret-like file {raw_name!r}")
     if "resources/app/src/" in normalized:
         _fail(f"{path.name} contains source directory {raw_name!r}")
-
-
-def _validate_zip_paths(path: Path) -> None:
-    try:
-        with zipfile.ZipFile(path) as archive:
-            names = archive.namelist()
-    except zipfile.BadZipFile:
-        _fail(f"{path.name} is not a valid zip archive")
-
-    if "TARS.app/Contents/MacOS/TARS" not in names:
-        _fail(f"{path.name} does not contain TARS.app")
-    for raw_name in names:
-        _validate_payload_path(path, raw_name)
 
 
 def _validate_tar_paths(path: Path) -> None:
@@ -168,8 +161,9 @@ def validate_artifact(path: Path) -> None:
         _fail(f"{path.name} is unexpectedly small")
     if path.name.endswith(".tar.gz"):
         _validate_tar_paths(path)
-    if path.suffix == ".zip":
-        _validate_zip_paths(path)
+    # The workflow checks the paths inside the .pkg on a Mac, which can open it.
+    if path.suffix == ".pkg" and path.open("rb").read(4) != b"xar!":
+        _fail(f"{path.name} is not a macOS installer package")
     if path.suffix == ".deb":
         _validate_deb_paths(path)
     _scan_for_secrets(path)

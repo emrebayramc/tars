@@ -76,10 +76,17 @@ def version():
 _PROVIDER_ENV_PREFIXES = ("TARS_", "OPENAI_", "AZURE_OPENAI_", "ANTHROPIC_", "QWEN_")
 
 
-def _load_env_file(env_file: str) -> None:
+def _load_env_file(env_file: str, *, override: bool = False) -> None:
     if not os.path.exists(env_file):
         return
     file_values = dotenv_values(env_file)
+    if override:
+        for key, value in file_values.items():
+            if value:
+                os.environ[key] = value
+            else:
+                os.environ.pop(key, None)
+        return
     shadowed: list[str] = []
     for key, value in file_values.items():
         if not key.startswith(_PROVIDER_ENV_PREFIXES):
@@ -166,8 +173,9 @@ def _serve_impl(
     host: str,
     port: int,
     reload: bool,
+    prefer_env_file: bool,
 ) -> None:
-    _load_env_file(os.path.join(os.getcwd(), ".env"))
+    _load_env_file(os.path.join(os.getcwd(), ".env"), override=prefer_env_file)
 
     working_dir = _resolve_project_working_dir(project)
 
@@ -182,9 +190,36 @@ def serve_mode(
     host: str = typer.Option("127.0.0.1", "--host", help="Bind host"),
     port: int = typer.Option(8787, "--port", "-P", help="Bind port"),
     reload: bool = typer.Option(False, "--reload", help="Auto-restart server on code changes"),
+    prefer_env_file: bool = typer.Option(
+        False, "--prefer-env-file", help="Let .env win over variables already set in the shell",
+    ),
 ):
-    """Start the TARS backend (API for the editor and terminal client, plus enabled channels)."""
-    _serve_impl(project=project, host=host, port=port, reload=reload)
+    """Start the TARS backend (API for the desktop app and terminal client, plus enabled channels)."""
+    _serve_impl(project=project, host=host, port=port, reload=reload, prefer_env_file=prefer_env_file)
+
+
+@app.command("configure", hidden=True)
+def configure(
+    list_provider: str = typer.Option(None, "--list-models", help="List this provider's models instead of saving"),
+):
+    """Test model settings read from stdin as JSON, and save them to .env here. The desktop app runs this."""
+    import json as _json
+    import sys
+
+    from tars.model_setup import apply_settings, list_models, test_and_save
+
+    values = _json.load(sys.stdin)
+    try:
+        apply_settings(values)
+        if list_provider:
+            reply = {"ok": True, "models": list_models(list_provider)}
+        else:
+            test_and_save(os.getcwd(), values)
+            reply = {"ok": True}
+    except Exception as exc:  # The app shows any reason to the user.
+        logging.getLogger("tars").warning("model setup failed: %s", type(exc).__name__)
+        reply = {"ok": False, "error": str(exc), "status": getattr(exc, "status_code", None)}
+    typer.echo(json_dumps(reply))
 
 
 @app.command("status")

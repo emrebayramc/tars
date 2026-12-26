@@ -1,0 +1,19 @@
+main { gap: 14px; width: min(560px, 100%); padding-top: 9vh; }
+h2 { font-size: 22px; }
+#progress { font-size: 12px; }
+.choices { display: grid; gap: 8px; margin-top: 18px; }
+.choices label { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+.choices label:hover { background: var(--hover); }
+.choices label:has(:checked) { border-color: var(--accent); }
+.choices input { flex: none; width: auto; accent-color: var(--accent); }
+.choices b, .choices small { display: block; font-weight: 550; }
+.choices small { color: var(--muted); font-size: 12px; font-weight: 400; }
+form > .problem { margin-top: 14px; }
+footer { margin-top: 24px; }
+.others { margin-top: 30px; }
+.others button { margin-left: 4px; }
+#modelName { margin-top: 16px; }
+select { width: 100%; margin-top: 8px; padding: 6px; border: 1px solid var(--border-strong); border-radius: 9px; outline: 0; background: var(--raised); color: inherit; font: inherit; }
+select:focus { border-color: var(--accent); }
+option { padding: 4px 6px; border-radius: 6px; }
+.row { align-items: center; margin-top: 18px; }

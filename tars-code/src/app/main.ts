@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { buildChatSurfaceHtml } from "../chatSurfaceBody";
 import { setHost, type HostContext } from "../host";
 import { startTars, stopTars } from "../tars";
+import { connectFirstRun } from "./firstRun";
 import { connectHome } from "./home";
 import { createDesktopHost } from "./host";
 import type { Panel } from "./panel";
@@ -45,7 +46,7 @@ function showSessionMenu(shell: Shell): void {
 }
 
 function createMenu(shell: Shell, panel: Panel, actions: {
-  run(action: string): Promise<void>; openSettings(): void; checkForUpdates(): void; openRuntimeLog(): void; openLogs(): void;
+  run(action: string): Promise<void>; openSettings(): void; checkForUpdates(): void; openRuntimeLog(): void; openLogs(): void; setUp(): void;
 }): Menu {
   /** On a Mac the menu outlives the window, so show the window first. */
   const inWindow = (click: () => unknown) => () => { void shell.open().then(click); };
@@ -86,6 +87,7 @@ function createMenu(shell: Shell, panel: Panel, actions: {
     {
       role: "help",
       submenu: [
+        { label: "Set Up TARS…", click: inWindow(actions.setUp) },
         { label: "Runtime Log", click: inWindow(actions.openRuntimeLog) },
         { label: "Show Logs Folder", click: actions.openLogs },
         ...process.platform === "darwin" ? [] : [{ label: "Check for Updates…", click: inWindow(actions.checkForUpdates) }],
@@ -124,12 +126,20 @@ async function start(): Promise<void> {
   shell.events.on("action", action => { if (action === "session-menu") showSessionMenu(shell); });
   const openLogs = () => { void system.openPath(logsPath); };
   const openSettings = createSettingsPage({ shell, tars, host, mcp, version, openLogs });
-  shell.events.on("action", action => { if (action === "settings") openSettings(); });
+  const setUp = connectFirstRun({
+    shell, tars, host, appPath: APP_PATH, dataFolder: path.join(context.storagePath, "backend"), useModel: home.useModel,
+    connect: () => home.run("connection"),
+  });
+  shell.events.on("action", action => {
+    if (action === "settings") openSettings();
+    if (action === "setup") setUp();
+  });
   Menu.setApplicationMenu(createMenu(shell, panel, {
     run: home.run,
     openRuntimeLog: () => { void tars.openRuntimeLog(); },
     openLogs,
     openSettings,
+    setUp,
     checkForUpdates: () => { void tars.runManualUpdateCheck(); },
   }));
 

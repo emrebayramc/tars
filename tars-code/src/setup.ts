@@ -25,7 +25,7 @@ export function needsConnectionSetup(): boolean {
   return !resolveApiKey();
 }
 
-async function saveServer(url: string, key?: string): Promise<void> {
+export async function saveServer(url: string, key?: string): Promise<void> {
   const forgetsKey = !key && !!resolveApiKey() && isOtherServer(url);
   await saveConnection({ url, key: key || (forgetsKey ? "" : undefined) });
   if (forgetsKey) void host().ui.info("TARS removed the saved access key. It belonged to the server you used before.");

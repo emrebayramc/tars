@@ -17,11 +17,14 @@ npm start
 
 The app connects to `http://127.0.0.1:8787`. If no backend runs there, "Start
 it" launches one from the `.venv` at the repository root, or from the TARS
-folder chosen in Settings. `./scripts/tars-ui.sh`, run from the repository
-root, starts both.
+folder chosen in Settings. The app starts that backend by itself when it opens
+if a model is set, and stops it when it quits. Without a model, it opens a
+guided setup, which is also under Help > Set Up TARS. `./scripts/tars-ui.sh`,
+run from the repository root, starts both.
 
 `npm test` checks types and runs the tests. `npm run package` builds the
-release package for your system in `release/`; see
+release package for your system in `release/`, with the backend and its own
+Python inside, and needs [uv](https://docs.astral.sh/uv/); see
 [`docs/DISTRIBUTION.md`](../docs/DISTRIBUTION.md).
 
 `overrides` in `package.json` holds build tools at versions without known
@@ -36,7 +39,7 @@ package asks for a fixed version itself.
   `src/host.ts`
 - `media/`: scripts of the chat page and sidebar
 - `pages/`: layout and styles, and the window's own scripts
-- `resources/`: icons
+- `resources/`: icons, and the script that opens TARS after the macOS installer
 
 ## Settings
 

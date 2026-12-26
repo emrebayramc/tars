@@ -1,0 +1,4 @@
+#!/bin/sh
+# The installer runs this as root. Open TARS for the person at the screen; a failure must not fail the installation.
+user=$(stat -f %Su /dev/console)
+[ "$user" = root ] || launchctl asuser "$(id -u "$user")" sudo -u "$user" open /Applications/TARS.app || true

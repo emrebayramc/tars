@@ -460,6 +460,7 @@ export async function startTars(
   });
   runtimeController = createRuntimeController({
     appPath: () => context.appPath,
+    backendFolder: () => path.join(context.storagePath, "backend"),
     logConnectionConfig,
     surfaceState,
     promptForConnectionSetup,
@@ -537,6 +538,8 @@ export async function startTars(
     promptForConnectionSetup,
     runManualUpdateCheck,
     openRuntimeLog,
+    /** Whether this app started the server. */
+    runsBackend: () => !!backendProcess,
     handleWebviewMessage: (webview: ChatSurface, msg: unknown) => webviewMessageController.handleWebviewMessage(webview, msg),
     setDashboard: (webview: ChatSurface | undefined) => { dashboardWebview = webview; },
     log: tarsDiagLine,
