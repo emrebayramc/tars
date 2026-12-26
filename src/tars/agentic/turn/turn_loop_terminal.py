@@ -120,6 +120,30 @@ def reject_model_terminal(
     _log.error("rejected terminal response sid=%s err=%s", session_id, error, exc_info=True)
 
 
+def _complete_active_task(decision: Any, state: dict[str, Any]) -> None:
+    """Close the checklist task this turn worked on; an Objective Tree records its own completion."""
+    from tars.agentic.objective.objective_compatibility import tree_enabled
+    from tars.runtime_context import turn_resources
+
+    if decision is None or decision.status != "completed" or tree_enabled(state):
+        return
+    if decision.next_action_kind == "execute" and decision.next_action_scope != "new_goal":
+        return
+    # Tasks left active by earlier turns went back to pending when this turn started.
+    tasks = state.get("_task_list") or {}
+    active = {
+        task_id: {**task, "status": "completed"}
+        for task_id, task in tasks.items() if task.get("status") == "in_progress"
+    }
+    if not active:
+        return
+    state["_task_list"] = {**tasks, **active}
+    state["_task_list_version"] = int(state.get("_task_list_version") or 0) + 1
+    signal_sse = turn_resources(state).signal_sse
+    if callable(signal_sse):
+        signal_sse()
+
+
 def complete_model_terminal(
     content: str, state: dict[str, Any], emit: Any, format_response: Any, finish: Any,
     cost_warnings: Any, session_id: object, iteration: int, started_at: float,
@@ -206,6 +230,7 @@ def complete_model_terminal(
             status=decision.status if decision is not None else "unclassified",
             iteration=iteration, call_id=blocker,
         )
+        _complete_active_task(decision, state)
 
     try:
         finish(

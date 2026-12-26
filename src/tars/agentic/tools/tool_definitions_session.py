@@ -78,7 +78,10 @@ SESSION_TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "TodoWrite",
-            "description": "Manage the visible task list for multi-step work.",
+            "description": (
+                "Manage the visible task list for multi-step work. Mark each task completed "
+                "when you move to the next; a completed final answer closes the active one."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
