@@ -174,6 +174,7 @@ def _serve_impl(
     port: int,
     reload: bool,
     prefer_env_file: bool,
+    stop_with_parent: bool,
 ) -> None:
     _load_env_file(os.path.join(os.getcwd(), ".env"), override=prefer_env_file)
 
@@ -181,7 +182,7 @@ def _serve_impl(
 
     from tars.server.server import run
 
-    run(host=host, port=port, working_dir=working_dir, reload=reload)
+    run(host=host, port=port, working_dir=working_dir, reload=reload, stop_with_parent=stop_with_parent)
 
 
 @app.command("serve")
@@ -193,9 +194,15 @@ def serve_mode(
     prefer_env_file: bool = typer.Option(
         False, "--prefer-env-file", help="Let .env win over variables already set in the shell",
     ),
+    stop_with_parent: bool = typer.Option(
+        False, "--stop-with-parent", hidden=True, help="Stop when stdin closes. The desktop app runs this",
+    ),
 ):
     """Start the TARS backend (API for the desktop app and terminal client, plus enabled channels)."""
-    _serve_impl(project=project, host=host, port=port, reload=reload, prefer_env_file=prefer_env_file)
+    _serve_impl(
+        project=project, host=host, port=port, reload=reload, prefer_env_file=prefer_env_file,
+        stop_with_parent=stop_with_parent,
+    )
 
 
 @app.command("configure", hidden=True)

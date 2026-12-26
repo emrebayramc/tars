@@ -3,7 +3,7 @@ import * as path from "node:path";
 
 import { DEFAULT_LOCAL_URL, describeError, isLocalUrl, serverUrl } from "../backendConfig";
 import type { EditorHost } from "../host";
-import { configureBackend, hasModel, localBackend, type LocalBackend } from "../localBackend";
+import { configureBackend, configuredModel, localBackend, type LocalBackend } from "../localBackend";
 import { saveServer } from "../setup";
 import type { TarsApp } from "../tars";
 import type { Page } from "./page";
@@ -49,9 +49,11 @@ export function connectFirstRun({ shell, tars, host, appPath, dataFolder, useMod
     "setup.existing": async () => {
       const folder = await host.ui.selectFolder("Use This Folder");
       if (!folder) return undefined;
-      if (!hasModel(folder)) throw new Error("That folder has no .env file with a TARS model. Choose the folder you started TARS from.");
+      const model = configuredModel(folder);
+      if (!model) throw new Error("That folder has no .env file with a TARS model. Choose the folder you started TARS from.");
       await host.settings.setUser("rootPath", folder);
       await start();
+      useModel(model);
       return { ok: true };
     },
     "setup.server": async () => {

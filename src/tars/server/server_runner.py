@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
+import threading
 from pathlib import Path
 
 import uvicorn
@@ -13,8 +15,16 @@ from tars.agentic.integrations.chrome_pairing_config import (
 from tars.execution_policy import startup_environment
 
 
+def _stop_when_stdin_closes() -> None:
+    # A raw read holds no lock on sys.stdin, so it cannot block interpreter exit.
+    while os.read(0, 1024):
+        pass
+    # The same stop as when the app quits normally, also in the middle of a turn.
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
 def run_server(
-    *, host: str, port: int, working_dir: str, reload: bool = False,
+    *, host: str, port: int, working_dir: str, reload: bool = False, stop_with_parent: bool = False,
 ) -> None:
     os.environ["TARS_UI_WORKING_DIR"] = working_dir
     if reload:
@@ -51,6 +61,8 @@ def run_server(
         # now so discovery uses a real serving socket, not an untrusted host argument.
         listener.listen(config.backlog)
         with local_backend_binding(listener):
+            if stop_with_parent:
+                threading.Thread(target=_stop_when_stdin_closes, daemon=True).start()
             uvicorn.Server(config).run(sockets=[listener])
     finally:
         listener.close()

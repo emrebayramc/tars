@@ -73,8 +73,7 @@ export async function readChanges(folder: string, scope: ChangeScope): Promise<C
   const [states, counts, untracked] = await Promise.all([
     git(folder, "diff", "--relative", "--no-renames", "--name-status", "-z", from, "--"),
     git(folder, "diff", "--relative", "--no-renames", "--numstat", "-z", from, "--"),
-    // TARS keeps its own working files in these folders.
-    git(folder, "ls-files", "--others", "--exclude-standard", "--exclude=.tars/", "--exclude=.tars_memory/", "-z"),
+    git(folder, "ls-files", "--others", "--exclude-standard", "-z"),
   ]);
   const files = new Map<string, ChangedFile>();
   const fields = states.split("\0");

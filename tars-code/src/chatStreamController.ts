@@ -16,6 +16,7 @@ import {
 import { deliverDoneEventToWebview, deliverErrorEventToWebview, type CommentaryPayload, type LiveTurnDonePayload } from "./liveTurnState";
 import { RetryableExecutionPolicyError } from "./executorContext";
 import { backendScopeId } from "./backendSessionScope";
+import { ignoreWorkingFiles } from "./projectFiles";
 import {
   isBackendUnavailableError,
   isBackendUnavailableResponse,
@@ -162,6 +163,8 @@ export function createChatStreamController(opts: ChatStreamControllerOptions): C
         opts.tarsDiagLine(`Queued chat panel refresh failed for sid=${requestSessionId}: ${opts.formatError(error)}`);
       }
     }
+    try { await ignoreWorkingFiles(wsFolder); }
+    catch (error) { opts.tarsDiagLine(`Could not keep TARS's working files out of Git in ${wsFolder}: ${opts.formatError(error)}`); }
     try { await opts.prepareExecutionContext?.(webview, chatSessionId, wsFolder); }
     catch (error) {
       const current = isCurrent();
