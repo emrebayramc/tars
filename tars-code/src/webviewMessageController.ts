@@ -11,7 +11,7 @@ import {
   openRepositoryFile,
 } from "./webviewRepositoryActions";
 import { createPullRequestReviewActions } from "./pullRequestReviewActions";
-import { pickSessionModel } from "./sessionModelSelection";
+import { pickSessionEffort, pickSessionModel } from "./sessionModelSelection";
 import { handleChatResourceMessage } from "./webviewChatResources";
 import { createRequestInspectorController } from "./requestInspectorController";
 import { approvalDecision } from "./chatRetryQueue";
@@ -63,11 +63,11 @@ export function createWebviewMessageController(
   }
 
   /** Creates a session and opens it in its own page, so other chats keep their queue and draft. */
-  async function openNewSession(repositoryPath: string, model: string): Promise<OpenedSession | undefined> {
+  async function openNewSession(repositoryPath: string, model: string, effort?: string): Promise<OpenedSession | undefined> {
     const dashboardWebview = opts.getDashboardWebview();
     if (!dashboardWebview) return undefined;
     const scope = backendScopeId(opts.serverUrl());
-    const sessionMessage = await opts.newSession(dashboardWebview, repositoryPath, model);
+    const sessionMessage = await opts.newSession(dashboardWebview, repositoryPath, model, effort);
     const sessionId = String(sessionMessage?.sessionId || "").trim();
     if (!sessionMessage || !sessionId || scope !== backendScopeId(opts.serverUrl())) return undefined;
     await opts.openTarsPanel({ pinnedSessionId: sessionId });
@@ -80,6 +80,35 @@ export function createWebviewMessageController(
     webview.postMessage(sessionMessage);
     opts.startWatchStream(webview);
     return { sessionId, webview };
+  }
+
+  /** Saves a session's model and effort. True once the backend confirms the one that changed. */
+  async function saveSessionChoice(
+    webview: ChatSurface, sessionId: string, changed: "model" | "effort", choice: { model: string; effort?: string },
+  ): Promise<boolean> {
+    const scope = backendScopeId(opts.serverUrl());
+    try {
+      const providerHeaders = await opts.providerHeaders(webview);
+      if (scope !== backendScopeId(opts.serverUrl())) return false;
+      const response = await opts.nodeFetch(`${opts.serverUrl()}/api/sessions/${encodeURIComponent(sessionId)}/model`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...providerHeaders },
+        body: JSON.stringify(choice),
+        redirect: "error",
+      });
+      const payload = await response.json() as {
+        ok?: unknown; error?: string; session_id?: unknown; model?: unknown; effort?: unknown;
+      };
+      if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+      if (scope !== backendScopeId(opts.serverUrl())) return false;
+      if (payload.ok !== true || payload.session_id !== sessionId || payload[changed] !== choice[changed]) {
+        throw new Error(`Backend did not confirm the selected ${changed} for this session`);
+      }
+      return true;
+    } catch (err) {
+      if (scope === backendScopeId(opts.serverUrl())) host().ui.error(`Could not change ${changed}: ${describeError(err)}`);
+      return false;
+    }
   }
 
   async function startSession(webview: ChatSurface, request: StartSessionRequest): Promise<boolean> {
@@ -104,7 +133,7 @@ export function createWebviewMessageController(
       );
       return false;
     }
-    const opened = await openNewSession(repositoryPath, model);
+    const opened = await openNewSession(repositoryPath, model, request.effort);
     if (opened && firstMessage) opened.webview.postMessage({ type: "sendPrompt", sessionId: opened.sessionId, ...firstMessage });
     return !!opened;
   }
@@ -160,28 +189,19 @@ export function createWebviewMessageController(
       );
       if (confirm !== "Change model" || scope !== backendScopeId(opts.serverUrl()) ||
           opts.surfaceState(webview).currentSessionId !== sessionId) return;
-      try {
-        const providerHeaders = await opts.providerHeaders(webview);
-        if (scope !== backendScopeId(opts.serverUrl())) return;
-        const response = await opts.nodeFetch(`${opts.serverUrl()}/api/sessions/${encodeURIComponent(sessionId)}/model`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...providerHeaders },
-          body: JSON.stringify({ model }),
-          redirect: "error",
-        });
-        if (scope !== backendScopeId(opts.serverUrl())) return;
-        if (!response.ok) {
-          const body = await response.text().catch(() => "");
-          throw new Error(`HTTP ${response.status} ${body.slice(0, 240)}`);
-        }
-        const payload = await response.json() as { ok?: unknown; session_id?: unknown; model?: unknown };
-        if (scope !== backendScopeId(opts.serverUrl())) return;
-        if (payload.ok !== true || payload.session_id !== sessionId || payload.model !== model) {
-          throw new Error("Backend did not confirm the selected model for this session");
-        }
+      if (await saveSessionChoice(webview, sessionId, "model", { model })) {
         opts.broadcastToWebviews({ type: "modelUpdate", sessionId, sessionModel: model, activeModel: { model, display_name: model.split("/").pop() } });
-      } catch (err) {
-        host().ui.error(`Could not change model: ${describeError(err)}`);
+      }
+      return;
+    }
+    if (typed.type === "changeSessionEffort") {
+      const sessionId = String(typed.sessionId || "").trim();
+      if (!sessionId || opts.surfaceState(webview).currentSessionId !== sessionId) return;
+      const scope = backendScopeId(opts.serverUrl());
+      const effort = await pickSessionEffort(String(typed.currentEffort || ""));
+      if (!effort || effort === typed.currentEffort || scope !== backendScopeId(opts.serverUrl())) return;
+      if (await saveSessionChoice(webview, sessionId, "effort", { model: String(typed.model || ""), effort })) {
+        opts.broadcastToWebviews({ type: "effortUpdate", sessionId, sessionEffort: effort });
       }
       return;
     }

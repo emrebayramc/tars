@@ -40,8 +40,8 @@ from tars.agentic.workspace.search_tools import _exec_glob, _exec_grep
 from tars.agentic.workspace.shell_tools import _exec_bash
 from tars.agentic.workspace.tool_file_mutations import _exec_delete_file
 from tars.agentic.workspace.tool_file_ops import _exec_file_outline, _exec_read_file
-from tars.chat_csv import read_chat_attachment
 from tars.chat_csv_query import query_chat_attachment
+from tars.chat_text import read_chat_attachment
 from tars.runtime_context import turn_resources
 from tars.skills.runtime_state import read_skill
 

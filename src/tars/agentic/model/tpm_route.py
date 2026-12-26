@@ -13,6 +13,7 @@ import os
 from typing import Any
 
 _EFFORT_RANK = {
+    "max": 5,
     "xhigh": 4,
     "high": 3,
     "medium": 2,
@@ -20,7 +21,7 @@ _EFFORT_RANK = {
     "minimal": 1,
     "none": 0,
 }
-_RANK_EFFORT = {4: "xhigh", 3: "high", 2: "medium", 1: "low", 0: "none"}
+_RANK_EFFORT = {5: "max", 4: "xhigh", 3: "high", 2: "medium", 1: "low", 0: "none"}
 
 
 def tpm_cap_reasoning_effort(effort: str, total_chars: int) -> str:
@@ -28,7 +29,7 @@ def tpm_cap_reasoning_effort(effort: str, total_chars: int) -> str:
     t_high = int(os.environ.get("TARS_TPM_CAP_EFFORT_HIGH_AT_CHARS") or "900000")
     t_med = int(os.environ.get("TARS_TPM_CAP_EFFORT_MEDIUM_AT_CHARS") or "0")
     r = _EFFORT_RANK.get(effort, 2)
-    cap = 4
+    cap = 5
     if t_med > 0 and total_chars >= t_med:
         cap = 1
     elif t_high > 0 and total_chars >= t_high:

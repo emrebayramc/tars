@@ -6,12 +6,14 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { ChatPanelOptions, HostUi, PickItem } from "../host";
+import { effortLabel } from "../sessionModelSelection";
 import { Page } from "./page";
 import { PAGES } from "./skin";
 
 const FILE_NAME = /^[\w-]+(\.[\w-]+)+$/;
-/** The terminal's own files, served next to the app's pages. */
-const TERMINAL_FILES: Record<string, string> = {
+/** Files from elsewhere, served next to the window's own page. */
+const SHARED_FILES: Record<string, string> = {
+  "attachments.js": path.join(PAGES, "..", "media", "attachments.js"),
   "xterm.js": require.resolve("@xterm/xterm/lib/xterm.js"),
   "xterm.css": require.resolve("@xterm/xterm/css/xterm.css"),
   "addon-fit.js": require.resolve("@xterm/addon-fit/lib/addon-fit.js"),
@@ -29,6 +31,7 @@ interface Question {
 export interface HomeState {
   repository?: { id: string; name: string; path: string };
   model?: string;
+  effort?: string;
   backend: { label: string; online: boolean | undefined; problem?: string; canStart?: boolean };
 }
 
@@ -216,7 +219,7 @@ export class Shell {
       this.emit("state", {
         active: active?.id,
         folder: this.folder(),
-        home: { repository: home.repository?.name, model: home.model, backend: home.backend },
+        home: { repository: home.repository?.name, model: home.model, effort: home.effort && effortLabel(home.effort), backend: home.backend },
         pages: [...this.pages.values()].filter(page => page.html).map(page => ({
           id: page.id, kind: page.kind, title: page.title.replace(/^TARS · /, ""),
         })),
@@ -276,7 +279,7 @@ export class Shell {
         if (page) return text(page.html, "text/html");
       }
       const file = url.host === "shell" ? folder : name;
-      if (url.host === "shell" && Object.hasOwn(TERMINAL_FILES, file)) return net.fetch(pathToFileURL(TERMINAL_FILES[file]).toString());
+      if (url.host === "shell" && Object.hasOwn(SHARED_FILES, file)) return net.fetch(pathToFileURL(SHARED_FILES[file]).toString());
       const root = url.host === "page" && folder === "media" ? this.mediaPath : PAGES;
       if (!FILE_NAME.test(file ?? "")) return new Response("Not found", { status: 404 });
       return net.fetch(pathToFileURL(path.join(root, file)).toString());

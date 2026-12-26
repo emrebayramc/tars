@@ -72,6 +72,7 @@ function render({ active, home, pages }) {
   $('repository').textContent = home.repository ?? 'Choose a repository';
   $('model').textContent = home.model?.split('/').pop() ?? 'Choose a model';
   $('model').title = home.model ?? '';
+  $('effort').textContent = home.effort ?? 'Default effort';
   $('backend').textContent = home.backend.label;
   $('backend').className = `chip ${home.backend.online === undefined ? '' : home.backend.online ? 'online' : 'offline'}`;
   $('offline').hidden = home.backend.online !== false;
@@ -115,33 +116,14 @@ function renderComposer() {
   }));
 }
 
-/** Browsers report no type, or a spreadsheet type, for some of these. */
-function mimeType(file) {
-  const name = file.name.toLowerCase();
-  if (name.endsWith('.csv')) return 'text/csv';
-  if (name.endsWith('.pdf')) return 'application/pdf';
-  return file.type;
-}
-
 async function attach(list) {
   if (starting) return;
   for (const file of list) {
-    const mime = mimeType(file);
-    if (!mime.startsWith('image/') && mime !== 'application/pdf' && mime !== 'text/csv') {
-      notice({ level: 'warn', message: `TARS can’t attach ${file.name}. Use an image, PDF, or CSV.`, actions: [] });
-      continue;
+    try {
+      files.push(await window.TARS_READ_ATTACHMENT(file));
+    } catch (error) {
+      notice({ level: 'warn', message: error.message, actions: [] });
     }
-    if (mime === 'text/csv' && file.size > 10 * 1024 * 1024) {
-      notice({ level: 'warn', message: `${file.name} exceeds the 10 MB CSV limit.`, actions: [] });
-      continue;
-    }
-    const url = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(file);
-    });
-    files.push({ name: file.name, mime, data: url.split(',')[1] });
   }
   send('draft', { files });
   renderComposer();

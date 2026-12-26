@@ -35,7 +35,7 @@ export interface SessionControllerOptions {
 }
 
 export interface SessionController {
-  newSession(webview: ChatSurface, repositoryPath?: string, model?: string): Promise<Record<string, unknown> | undefined>;
+  newSession(webview: ChatSurface, repositoryPath?: string, model?: string, effort?: string): Promise<Record<string, unknown> | undefined>;
   selectSession(webview: ChatSurface, sessionId: string, restoredFromDom?: boolean): Promise<Record<string, unknown> | undefined>;
   adoptSessionMessage(target: ChatSurface, source: ChatSurface, loadMessage: Record<string, unknown>): void;
   exportSession(webview: ChatSurface, sessionId: string): Promise<void>;
@@ -65,28 +65,21 @@ export function createSessionController(opts: SessionControllerOptions): Session
     return selectionGenerations.get(webview) === generation;
   }
 
-  async function newSession(webview: ChatSurface, repositoryPath?: string, model?: string): Promise<Record<string, unknown> | undefined> {
+  async function newSession(webview: ChatSurface, repositoryPath?: string, model?: string, effort?: string): Promise<Record<string, unknown> | undefined> {
     const base = opts.serverUrl();
     const scope = backendScopeId(base);
-    let created: {
-      response: Response; sessionId: string; history: SessionStatePayload["history"];
-      model: string;
-    } | undefined;
+    let created: { response: Response; sessionId: string; model: string; effort: string } | undefined;
     try {
       const providerHeaders = await opts.providerHeaders(webview);
       if (scope !== backendScopeId(opts.serverUrl())) return;
       const response = await opts.nodeFetch(`${base}/api/sessions/new`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...providerHeaders },
-        body: JSON.stringify({ workspace_dir: repositoryPath || undefined, model: model || undefined }),
+        body: JSON.stringify({ workspace_dir: repositoryPath || undefined, model: model || undefined, effort }),
         redirect: "error",
-        // The backend readiness probe has a 30-second provider timeout.
         signal: AbortSignal.timeout(45_000),
       });
-      type NewSessionPayload = {
-        session_id?: unknown; error_type?: unknown; error?: unknown; model?: unknown;
-        history?: SessionStatePayload["history"];
-      };
+      type NewSessionPayload = { session_id?: unknown; error?: unknown; model?: unknown; effort?: unknown };
       const text = await response.text();
       let payload: NewSessionPayload;
       try {
@@ -94,20 +87,17 @@ export function createSessionController(opts: SessionControllerOptions): Session
       } catch {
         throw new Error(`Could not create a new session: HTTP ${response.status} ${text.slice(0, 400)}`);
       }
-      const readinessFailed = response.status === 503 && payload.error_type === "model_readiness_failed";
-      if (!response.ok && !readinessFailed) {
+      if (!response.ok) {
         throw new Error(`Could not create a new session: HTTP ${response.status} ${String(payload.error || "").slice(0, 400)}`);
       }
       const sessionId = typeof payload.session_id === "string" ? payload.session_id.trim() : "";
       if (!sessionId) {
         throw new Error("TARS did not return an id for the new session.");
       }
-      if (readinessFailed && !Array.isArray(payload.history)) {
-        throw new Error("TARS did not return diagnostic history for the failed readiness probe.");
-      }
       created = {
-        response, sessionId, history: readinessFailed ? payload.history || [] : [],
+        response, sessionId,
         model: typeof payload.model === "string" ? payload.model : "",
+        effort: typeof payload.effort === "string" ? payload.effort : "",
       };
     } catch (err) {
       if (scope !== backendScopeId(opts.serverUrl())) return;
@@ -138,14 +128,14 @@ export function createSessionController(opts: SessionControllerOptions): Session
     }
     opts.setSurfaceSession(webview, newId);
     opts.surfaceState(webview).lastConfirmedSessionId = newId;
-    opts.surfaceState(webview).lastKnownHistoryLength = created.history?.length || 0;
+    opts.surfaceState(webview).lastKnownHistoryLength = 0;
     opts.setWatchResumeCursor(webview, null);
     const repository = opts.repositoryIdentityForSession(newId);
     const msg = {
       ...opts.emptyLoadSessionMessage(newId, opts.getLastKnownSessions()),
       newSession: true,
-      history: created.history,
       sessionModel: created.model,
+      sessionEffort: created.effort,
       workingDir: repository?.path || "",
       repositoryId: repository?.id || "",
     };

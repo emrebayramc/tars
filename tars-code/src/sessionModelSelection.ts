@@ -16,6 +16,21 @@ export interface SessionModelSource {
   configureQwen?: () => Promise<boolean>;
 }
 
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+
+export function effortLabel(effort: string): string {
+  return effort === "xhigh" ? "Extra high" : effort[0].toUpperCase() + effort.slice(1);
+}
+
+/** Ask how much the model should reason. */
+export async function pickSessionEffort(current?: string): Promise<string | undefined> {
+  const picked = await host().ui.pick(
+    EFFORTS.map(effort => ({ label: effortLabel(effort), description: effort === current ? "Current" : undefined, effort })),
+    { title: "Reasoning effort", placeHolder: "Higher is slower and uses more tokens." },
+  );
+  return picked?.effort;
+}
+
 /** Ask for a session model; switching retains local history but starts a new provider chain. */
 export async function pickSessionModel(
   title: string, source: SessionModelSource, currentModel?: string,

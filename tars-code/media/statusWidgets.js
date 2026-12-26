@@ -2,6 +2,7 @@
   var taskWidget = document.getElementById('taskWidget');
   var panelSessionId = '';
   var pinnedSessionModel = '';
+  var sessionEffort = '';
   var modelBackendScope = '';
   var modelKnown = false;
 
@@ -15,6 +16,7 @@
         modelBackendScope = message.backendScope;
         panelSessionId = '';
         pinnedSessionModel = '';
+        sessionEffort = '';
         modelKnown = false;
         renderActiveModelWidget(null);
       }
@@ -24,10 +26,14 @@
       if (message.loading === true && id === panelSessionId) return;
       panelSessionId = id;
       pinnedSessionModel = message.sessionModel || '';
+      sessionEffort = message.sessionEffort || '';
       // A saved conversation shown while its session loads does not say.
       modelKnown = typeof message.sessionModel === 'string' && message.loading !== true;
     } else if (message.type === 'modelUpdate' && message.sessionId === panelSessionId && typeof message.sessionModel === 'string') {
       pinnedSessionModel = message.sessionModel;
+    } else if (message.type === 'effortUpdate' && message.sessionId === panelSessionId) {
+      sessionEffort = message.sessionEffort;
+      renderActiveModelWidget(currentActiveModel);
     }
   });
   var contextWidget = document.getElementById('contextWidget');
@@ -501,6 +507,18 @@
       window.TARS_WEBVIEW_API.postMessage({ type: 'changeSessionModel', sessionId: panelSessionId, currentModel: pinnedSessionModel || currentActiveModel.model });
     });
     bar.appendChild(pill);
+    if (sessionEffort && pinnedSessionModel) {
+      var effort = document.createElement('button');
+      effort.type = 'button';
+      effort.className = 'model-pill';
+      effort.title = 'Reasoning effort';
+      effort.textContent = sessionEffort === 'xhigh' ? 'Extra high' : sessionEffort[0].toUpperCase() + sessionEffort.slice(1);
+      effort.disabled = pill.disabled;
+      effort.addEventListener('click', function() {
+        window.TARS_WEBVIEW_API.postMessage({ type: 'changeSessionEffort', sessionId: panelSessionId, model: pinnedSessionModel, currentEffort: sessionEffort });
+      });
+      bar.appendChild(effort);
+    }
     if (meta.length) {
       var details = document.createElement('span');
       details.className = 'model-meta';
@@ -550,6 +568,7 @@
   function captureSessionState() {
     return {
       sessionModel: pinnedSessionModel,
+      sessionEffort: sessionEffort,
       activeModel: currentActiveModel,
       tasks: currentTaskList,
       context: currentContextInspector,
@@ -561,6 +580,7 @@
   function restoreSessionState(sessionId, snapshot) {
     panelSessionId = sessionId;
     pinnedSessionModel = snapshot.sessionModel;
+    sessionEffort = snapshot.sessionEffort || '';
     renderSessionSideWidgets(snapshot.tasks, snapshot.context, snapshot.skills, false, snapshot.usage);
     renderActiveModelWidget(snapshot.activeModel);
   }

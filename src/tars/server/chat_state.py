@@ -20,7 +20,14 @@ from tars.agentic.model.active_model_state import clear_active_model_state
 from tars.agentic.usage.execution_budget import filter_legacy_execution_budget_questions
 from tars.approved_plan import revoke_approved_plan
 from tars.attachments import attachment_summary, is_image_mime
-from tars.chat_csv import CSV_MIME, MAX_CSV_BYTES, csv_attachment_context, csv_preview, uploads_dir
+from tars.chat_text import (
+    CSV_MIME,
+    MAX_TEXT_BYTES,
+    TEXT_MIME,
+    text_attachment_context,
+    text_preview,
+    uploads_dir,
+)
 from tars.server.auth import LOCAL_USER_ID
 from tars.server.turn_journal import begin_turn, finalize_turn, interrupt_open_turns
 from tars.transcripts import append_event, record_assistant, record_user
@@ -157,20 +164,26 @@ def _prepare_upload(file: UploadFile, base: Path) -> tuple[Path, bytes, dict[str
         suffix, mime = ".csv", CSV_MIME
     elif suffix == ".pdf" or mime == "application/pdf":
         suffix, mime = ".pdf", "application/pdf"
+    elif not is_image_mime(mime):
+        suffix, mime = ".txt", TEXT_MIME
     elif suffix not in {".png", ".jpg", ".jpeg", ".webp", ".gif"}:
         suffix = ".bin"
 
     attachment_id = secrets.token_hex(12)
     dest = base / f"{attachment_id}{suffix}"
-    data = file.file.read(MAX_CSV_BYTES + 1) if mime == CSV_MIME else file.file.read()
+    is_text = mime in (CSV_MIME, TEXT_MIME)
+    data = file.file.read(MAX_TEXT_BYTES + 1) if is_text else file.file.read()
     item = {"path": str(dest), "mime": mime, "name": name}
-    if mime == CSV_MIME:
-        if len(data) > MAX_CSV_BYTES:
-            raise HTTPException(status_code=413, detail=f"{name} exceeds the 10 MB CSV limit.")
+    if is_text:
+        if len(data) > MAX_TEXT_BYTES:
+            raise HTTPException(status_code=413, detail=f"{name} exceeds the 10 MB limit for CSV and text files.")
         try:
-            item.update(csv_preview(data))
-        except UnicodeDecodeError as exc:
-            raise HTTPException(status_code=422, detail=f"{name} must be UTF-8 or UTF-16 CSV.") from exc
+            item.update(text_preview(data, mime))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{name} is not an image, a PDF, or a UTF-8 or UTF-16 CSV or text file.",
+            ) from exc
         item["attachment_id"] = attachment_id
     elif is_image_mime(mime):
         item["data_url"] = f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
@@ -244,13 +257,14 @@ def _apply_user_message(
     if summary:
         content = (content + "\n\n" if content else "") + summary
 
-    csv_context = csv_attachment_context(attachments)
-    if csv_context:
-        content = (content + "\n\n" if content else "") + csv_context
-        state["csv_attachment_ids"] = [
-            *state.get("csv_attachment_ids", ()),
-            *(item["attachment_id"] for item in attachments if item.get("mime") == CSV_MIME),
-        ]
+    text_context = text_attachment_context(attachments)
+    if text_context:
+        content = (content + "\n\n" if content else "") + text_context
+        for key, mime in (("csv_attachment_ids", CSV_MIME), ("text_attachment_ids", TEXT_MIME)):
+            state[key] = [
+                *state.get(key, ()),
+                *(item["attachment_id"] for item in attachments if item.get("mime") == mime),
+            ]
 
     pdf_contexts: list[str] = []
     for attachment in attachments:

@@ -476,47 +476,12 @@ function renderThumbs() {
   updateSendButton();
 }
 
-function normalizeAttachmentMime(file) {
-  var lower = (file.name || '').toLowerCase();
-  if (lower.endsWith('.csv')) return 'text/csv';
-  if (lower.endsWith('.pdf')) return 'application/pdf';
-  return (file.type || '').trim().toLowerCase() || 'application/octet-stream';
-}
-
-function isSupportedAttachment(file) {
-  if (!file) return false;
-  var mime = normalizeAttachmentMime(file);
-  return mime.startsWith('image/') || mime === 'application/pdf' || mime === 'text/csv';
-}
-
-function readFileAsBase64(file) {
-  return new Promise(function(resolve, reject) {
-    const reader = new FileReader();
-    reader.onerror = function() { reject(reader.error); };
-    reader.onload = function() {
-      const b64 = reader.result.split(',')[1];
-      var mime = normalizeAttachmentMime(file);
-      var fallbackName = mime === 'application/pdf' ? 'document.pdf'
-        : mime === 'text/csv' ? 'data.csv' : 'image.png';
-      resolve({ name: file.name || fallbackName, mime: mime, data: b64 });
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 async function addFiles(fileList) {
   for (const f of fileList) {
-    if (!f) continue;
-    if (!isSupportedAttachment(f)) {
-      addMsg('error', 'Unsupported attachment: ' + f.name);
-    } else if (normalizeAttachmentMime(f) === 'text/csv' && f.size > 10 * 1024 * 1024) {
-      addMsg('error', f.name + ' exceeds the 10 MB CSV limit.');
-    } else {
-      try {
-        pendingFiles.push(await readFileAsBase64(f));
-      } catch {
-        addMsg('error', 'Could not read attachment: ' + f.name);
-      }
+    try {
+      pendingFiles.push(await window.TARS_READ_ATTACHMENT(f));
+    } catch (error) {
+      addMsg('error', error.message);
     }
   }
   renderThumbs();

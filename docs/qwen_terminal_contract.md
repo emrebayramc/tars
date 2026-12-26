@@ -35,7 +35,8 @@ function-call arguments instead.
   with the current response candidate. The next cross-turn request sends
   that receipt before the user message; a replacement candidate clears it.
   Rejected or superseded terminal publications do not acknowledge the call.
-- Qwen model readiness exercises an observation call followed by
+- The readiness check, run when a session changes to a Qwen model, exercises
+  an observation call followed by
   local replay of that call and its result, then a terminal decision.
   Optional provider-side response history is not a readiness prerequisite.
   It uses the existing non-streaming provider call so no stream-drainer thread

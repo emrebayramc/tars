@@ -9,7 +9,7 @@ import shutil
 from pathlib import Path
 from uuid import uuid4
 
-from tars.chat_csv import uploads_dir
+from tars.chat_text import uploads_dir
 from tars.server import postgres_checkpoint
 from tars.server.server_context import ServerContext
 from tars.server.session_checkpoint import checkpoint_journal_path

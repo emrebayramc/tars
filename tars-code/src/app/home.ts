@@ -1,6 +1,7 @@
 import { describeError, isLocalUrl, serverUrl, validateHttpUrl } from "../backendConfig";
 import type { FileAttachment } from "../chatStreamController";
 import type { HostUi, KeyValueStore } from "../host";
+import { pickSessionEffort } from "../sessionModelSelection";
 import type { TarsApp } from "../tars";
 import { createPullRequestCounts, type Repository } from "./pullRequests";
 import type { Shell } from "./shell";
@@ -21,13 +22,14 @@ interface SidebarUpdate {
 /** Connects the "What's next?" screen and the sidebar's own buttons to TARS. */
 export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyValueStore) {
   const { home, sidebar } = shell;
-  const saved = state.get<{ repositoryId?: string; model?: string }>(HOME_KEY) ?? {};
+  const saved = state.get<{ repositoryId?: string; model?: string; effort?: string }>(HOME_KEY) ?? {};
   const pullRequests = createPullRequestCounts(sidebar, tars.log);
   let repositories: Repository[] = [];
   home.model = saved.model;
+  home.effort = saved.effort;
 
   function save(): void {
-    void state.update(HOME_KEY, { repositoryId: home.repository?.id, model: home.model });
+    void state.update(HOME_KEY, { repositoryId: home.repository?.id, model: home.model, effort: home.effort });
     shell.changed();
   }
 
@@ -85,6 +87,13 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
     save();
   }
 
+  async function pickEffort(): Promise<void> {
+    const effort = await pickSessionEffort(home.effort);
+    if (!effort) return;
+    home.effort = effort;
+    save();
+  }
+
   async function setUpConnection(): Promise<void> {
     if (!await tars.promptForConnectionSetup(true)) return;
     showBackend();
@@ -94,16 +103,17 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
   async function startSession(message: { text: string; files: FileAttachment[] }): Promise<boolean> {
     if (!home.repository) await pickRepository();
     if (home.repository && !home.model) await pickModel();
-    const { repository, model } = home;
+    const { repository, model, effort } = home;
     if (!repository || !model) return false;
     return tars.startSession(sidebar, {
-      repositoryId: repository.id, repositoryPath: repository.path, model, firstMessage: message,
+      repositoryId: repository.id, repositoryPath: repository.path, model, effort, firstMessage: message,
     });
   }
 
   const actions: Record<string, () => void | Promise<void>> = {
     "pick-repository": pickRepository,
     "pick-model": pickModel,
+    "pick-effort": pickEffort,
     "connection": setUpConnection,
     "start-backend": () => tars.handleWebviewMessage(sidebar, { type: "startBackend" }),
     "check-backend": () => tars.handleWebviewMessage(sidebar, { type: "checkHealth" }),

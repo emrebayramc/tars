@@ -370,7 +370,11 @@ def _executor_available_tools(
     available = []
     for tool in tools:
         name = str(tool.get("name") or "")
-        if name in {"ReadChatAttachment", "QueryChatAttachment"} and not state.get("csv_attachment_ids"):
+        if name == "QueryChatAttachment" and not state.get("csv_attachment_ids"):
+            continue
+        if name == "ReadChatAttachment" and not (
+            state.get("csv_attachment_ids") or state.get("text_attachment_ids")
+        ):
             continue
         if name in _MEDIA_TOOLS and not media_tool_configured(name):
             continue

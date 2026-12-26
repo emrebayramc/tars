@@ -121,7 +121,7 @@ inp.addEventListener('paste', function(e) {
   const items = e.clipboardData && e.clipboardData.items;
   if (!items) return;
   var files = Array.from(items).filter(function(i) { return i.kind === 'file'; })
-    .map(function(i) { return i.getAsFile(); }).filter(isSupportedAttachment);
+    .map(function(i) { return i.getAsFile(); }).filter(Boolean);
   if (files.length > 0) {
     e.preventDefault();
     addFiles(files);

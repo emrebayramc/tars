@@ -59,7 +59,7 @@ def format_http_error_body(body: str) -> str:
 
 
 def start_model_session(base_url: str, workspace_dir: str, model: str) -> str:
-    """Use the same allowlist and readiness probe as the editor."""
+    """Create a session the same way the desktop app does."""
     try:
         response = httpx.post(
             f"{base_url}/api/sessions/new",
