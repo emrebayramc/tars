@@ -442,9 +442,10 @@ UPDATE_OBJECTIVE_TREE_DEFINITION = {
             "re-observe evidence in that turn. "
             "Digest IDs are returned with matching Read evidence. "
             "No rewrites or retirement of existing roots. "
-            "Read-only lookups (Read, Grep, Glob, FileOutline) may share its response and run after it "
-            "commits. Shell (even ls, cat or git status) and edits sent with it are blocked; send them "
-            "in the next step. Conflicts require a fresh projection."
+            "Read, Grep, Glob, FileOutline, Write and MultiFileBulkStrReplace may share its response "
+            "and run after it commits. Shell (even ls, cat or git status), Delete and deliveries "
+            "sent with it are blocked; send them in the next step. "
+            "Conflicts require a fresh projection."
         ),
         "parameters": _schema(),
     },

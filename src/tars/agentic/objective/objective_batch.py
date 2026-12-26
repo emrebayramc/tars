@@ -51,9 +51,10 @@ def _execute_objective_phase(batch, cwd, on_progress, state, turn_ref):
         try:
             require_origin(state, state["_objective_model_origin"], tree=tree)
         except ObjectiveRuntimeError as error:
-            # Local reads need no execution authority: run them under the
-            # committed revision now instead of spending another model step.
-            if not (_observation_only(tools, state) and _restamp_origin(state)):
+            # Local reads need no execution authority, and file edits written in
+            # the same response as the plan were written for it: run them under
+            # the committed revision now instead of spending another model step.
+            if not (_runs_under_committed_plan(tools, controls, state) and _restamp_origin(state)):
                 block = (
                     "BLOCKED: Objective updates changed execution authority; a fresh "
                     f"model step is required before dependent tools execute. {error}"
@@ -68,6 +69,28 @@ def _execute_objective_phase(batch, cwd, on_progress, state, turn_ref):
 
 
 _LOCAL_READ_TOOLS = frozenset({"Read", "Grep", "Glob", "FileOutline", "ReadSkill", "SemanticSearch"})
+
+
+# File edits only: Shell can do anything, and deletions and deliveries keep
+# their own batches.
+_WORKSPACE_EDIT_TOOLS = frozenset({"Write", "MultiFileBulkStrReplace"})
+
+
+def _runs_under_committed_plan(tools, controls, state):
+    """Whether the batch's other tools may run under the plan it just committed.
+
+    Reads always may. File edits may too, unless the batch is a review, which
+    only observes: the model wrote them in the same response as the plan, and
+    with any restrictions that plan records.
+    """
+    if _observation_only(tools, state):
+        return True
+    if state.get("_review_task") or not tools:
+        return False
+    from tars.agentic.objective.objective_runtime import observation_tools_for_state
+
+    allowed = (observation_tools_for_state(state) & _LOCAL_READ_TOOLS) | _WORKSPACE_EDIT_TOOLS
+    return all(name in allowed for _, name, _ in tools)
 
 
 def _observation_only(tools, state):
