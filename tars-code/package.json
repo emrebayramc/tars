@@ -11,7 +11,7 @@
   "scripts": {
     "postinstall": "node scripts/prepare-node-pty.js",
     "compile": "node scripts/clean.js && tsc -p .",
-    "start": "npm run compile && electron .",
+    "start": "npm run compile && node scripts/brand-electron.js && electron .",
     "test": "npm run compile && mocha --ui tdd \"out/*.test.js\"",
     "package": "npm run compile && electron-builder"
   },
