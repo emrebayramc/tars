@@ -107,6 +107,7 @@ def last_assistant_terminal_payload(
         approval = extras.get("approval")
         if approval:
             payload["approval"] = approval
+            payload["always_folders"] = extras.get("always_folders", [])
         questions = filter_legacy_execution_budget_questions(extras.get("questions"))
         if questions:
             payload["questions"] = questions

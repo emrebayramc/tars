@@ -32,6 +32,7 @@ def project_tool_approval(state: dict[str, Any], message: dict[str, Any]) -> dic
         return {
             **message,
             "content": tool_approval_preview(batch, pending),
+            "extras": {**extras, "always_folders": (pending.get("outside_project") or {}).get("folders", [])},
         }
     return {
         **message,
