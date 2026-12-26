@@ -32,7 +32,7 @@ repository scope, and policy. A granted approved call must not receive a second
 command-text-derived veto in the leaf.
 
 Clients lacking the declaration are rejected before a new remote turn starts.
-The IDE and custom executors must be updated alongside the backend. Existing
+The desktop app and custom executors must be updated alongside the backend. Existing
 result callbacks remain accepted and retained even if their metadata is
 malformed: losing evidence after an operation ran would invite duplicate effects.
 Such results remain unconfirmed and expose a protocol diagnostic. Reading the
@@ -65,7 +65,7 @@ has arrived or the source question's local acknowledgement arrives late.
 Accepted replies are copied into terminal history extras for later-turn context
 and the existing session-summary path, without changing the final answer text.
 
-The backend reports elapsed wait time; the IDE reports local process duration,
+The backend reports elapsed wait time; the desktop app reports local process duration,
 output activity, and timeout without copying potentially sensitive stdout into
 diagnostic logs. Actual output remains in the existing terminal and result path.
 

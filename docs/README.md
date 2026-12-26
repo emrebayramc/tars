@@ -54,7 +54,7 @@ these docs hold design. Do not duplicate guidance across those layers.
 | Document | What it covers |
 | --- | --- |
 | [`session_state_internals.md`](session_state_internals.md) | Checkpoint journals, startup recovery, and revision-aware evidence replay. |
-| [`session-watch-follow.md`](session-watch-follow.md) | The `watch?follow=1` SSE protocol the editor uses to follow a conversation across turns. |
+| [`session-watch-follow.md`](session-watch-follow.md) | The `watch?follow=1` SSE protocol the desktop app uses to follow a conversation across turns. |
 | [`project-context-notes.md`](project-context-notes.md) | Read/write contract for saved project notes and why they are reference evidence, not instructions. |
 | [`model_routing_and_cost_policy.md`](model_routing_and_cost_policy.md) | Turn routing, tool-surface and instruction budgets, context size, response chaining (`TARS_RESPONSES_CHAINING_MODE`), usage and cost estimates. |
 
@@ -62,6 +62,6 @@ these docs hold design. Do not duplicate guidance across those layers.
 
 | Document | What it covers |
 | --- | --- |
-| [`HEADLESS_SLACK_CLIENT.md`](HEADLESS_SLACK_CLIENT.md) | Running TARS as a Slack bot without the editor. |
+| [`HEADLESS_SLACK_CLIENT.md`](HEADLESS_SLACK_CLIENT.md) | Running TARS as a Slack bot without the desktop app. |
 | [`DISTRIBUTION.md`](DISTRIBUTION.md) | Building the Python package and publishing desktop builds as GitHub Releases. |
 | [`ROADMAP.md`](ROADMAP.md) | Model-provider support: what works today (OpenAI-family, QwenCloud, Anthropic, local models) and what remains. |

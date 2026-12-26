@@ -214,5 +214,5 @@ On the app side, see `executionPolicy.test.ts`,
 - [ ] Observation tool? Added to `OBSERVATION_TOOLS`.
 - [ ] Dispatch branch in `tool_dispatch.py`; failures start with `BLOCKED:` or `ERROR:`.
 - [ ] `_READ_TOOLS` or `tool_mutation.py` updated.
-- [ ] Editor-executed? Inventory on both sides, timeout, `toolExecutor.ts` case, `READ_TOOLS` in `executionPolicy.ts`.
+- [ ] Executed by the desktop app? Inventory on both sides, timeout, `toolExecutor.ts` case, `READ_TOOLS` in `executionPolicy.ts`.
 - [ ] Backend-only in remote mode? Listed in `tool_batch.py`.

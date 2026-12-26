@@ -38,12 +38,12 @@ TARS_EXECUTION_POLICY='{"security":"allowlist","ask":"on-miss"}' tars serve
 Do not enable this through workspace `.env`, workspace settings, model arguments,
 SSE messages, or saved session data. Policy is captured before runtime imports,
 workspace dotenv and plugins (`~/.tars/plugins`; workspace `.tars/plugins` load only
-with `TARS_ALLOW_WORKSPACE_PLUGINS=1`). Changes require restarting the backend and IDE host.
+with `TARS_ALLOW_WORKSPACE_PLUGINS=1`). Changes require restarting the backend and the desktop app.
 Unset the variable and restart both to return to legacy behavior. Backend reload
 children carry `TARS_EXECUTION_POLICY_STARTUP`, an internal startup envelope that
 also preserves explicit absence; operators should not configure this transport.
 Malformed explicit configuration, duplicate/escaped keys, unknown values or fields
-fail closed. A configured IDE and backend must agree on the policy revision.
+fail closed. The desktop app and backend must agree on the policy revision.
 
 | Security | Ask | Admission |
 | --- | --- | --- |
@@ -86,16 +86,16 @@ and backend ReadLints project execution currently return a nonretryable
 exact-future-approval-required block before any operation under an opted-in policy.
 They do not replay an outer delivery to seek broader approval. Local Glob uses
 Python traversal; opted-in backend Grep uses the Python read fallback rather than
-a PATH-resolved subprocess. The IDE rejects unsupported restrictive Grep, linter,
+a PATH-resolved subprocess. The desktop app rejects unsupported restrictive Grep, linter,
 provider, MCP, browser and semantic-search execution instead of running an unbound
 subprocess. Unknown non-read tool kinds are not automatically admitted by the read
 catalog. This initial opt-in boundary intentionally supports fewer tools than
 legacy execution.
 
-## Remote IDE execution
+## Remote execution in the desktop app
 
 `GET /api/execution-policy` returns operator policy metadata and authenticated owner.
-An IDE first hydrates/creates its owned session and registers an actual local root
+The desktop app first hydrates/creates its owned session and registers an actual local root
 mapping with `POST /api/repositories/executor-context` before submitting chat.
 Watching a session or redelivering a result does not register an executor.
 Registration binds session, visible session, executor ID, repository
@@ -111,7 +111,7 @@ a fresh provider call ID and, where required, fresh exact approval.
 
 Configured-policy calls require an unexpired registered context before backend
 progress, dispatch journal or outbox publication. The authenticated tool lease
-returns the authoritative frozen descriptor with token and expiry; the IDE executes
+returns the authoritative frozen descriptor with token and expiry; the desktop app executes
 that descriptor, not mutable SSE arguments. It validates policy, owner/origin,
 repository/root mapping, manifest digest and expiry before cache/log/operation
 acceptance and again before delayed spawn. Renewal changes expiry only, not the

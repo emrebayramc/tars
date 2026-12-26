@@ -23,7 +23,7 @@ contract. The primary model decides whether a note applies to the current work.
 - Fresh workspace snapshots replace cached note state on remote cache reuse,
   including an empty note list. An absent snapshot preserves the available
   cache; an explicitly empty context snapshot clears its notes.
-- The IDE sends complete context JSON within the workspace payload budget, or
+- The desktop app sends complete context JSON within the workspace payload budget, or
   explicit versioned `missing`/`unavailable` metadata. A confirmed missing file
   clears cached notes. Oversized, unreadable, or malformed snapshots produce a
   model-visible source error without aborting unrelated work or overwriting the
