@@ -22,11 +22,11 @@ from tars.text_mode_client import (
 from tars.utils import normalize
 
 _VALID_MODES = ("auto", "execute", "plan", "investigate")
-_CLI_DECISIONS = {"/approve": "approve", "/reject": "reject"}
+_CLI_DECISIONS = {"/approve": "approve", "/always": "always", "/reject": "reject"}
 
 
 def _cli_approval(text: str, pending: dict | None) -> dict | None:
-    """Bind the explicit /approve or /reject command to the pending item it answers."""
+    """Bind the explicit /approve, /always or /reject command to the pending item it answers."""
     decision = _CLI_DECISIONS.get(text)
     if decision is None:
         return None
@@ -113,6 +113,7 @@ def _print_help(console: Console) -> None:
         "  /new                          Start a fresh session\n"
         "  /mode <auto|execute|plan|investigate>  Show or set turn mode\n"
         "  /approve, /reject             Respond to a pending plan/tool approval\n"
+        "  /always                       Approve and always allow the folders outside the project\n"
         "  /exit, /quit                  Exit TARS\n"
         "[dim]Multi-line input: end a line with '\\' or wrap a block with '\"\"\"'.[/dim]"
     )

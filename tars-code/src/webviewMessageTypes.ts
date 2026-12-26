@@ -29,6 +29,8 @@ export interface WebviewMessageControllerOptions {
   saveSettings: (webview: ChatSurface, settings: Record<string, string>) => Promise<void>;
   loadUserRules: (webview: ChatSurface) => Promise<void>;
   saveUserRules: (webview: ChatSurface, text: string) => Promise<void>;
+  loadAllowedFolders: (webview: ChatSurface) => Promise<void>;
+  removeAllowedFolder: (webview: ChatSurface, folder: string) => Promise<void>;
   nodeFetch: typeof globalThis.fetch;
   requestHeaders: (webview?: ChatSurface) => Record<string, string>;
   providerHeaders: (webview: ChatSurface) => Promise<Record<string, string>>;

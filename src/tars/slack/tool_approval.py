@@ -44,5 +44,5 @@ def private_tool_approval(state, *, user_id: str, workspace_dir: str) -> str | N
     if approval is None:
         return None
     pending, batch = approval
-    text = escape(tool_approval_preview(batch, pending["approval_cwd"]), quote=False)
+    text = escape(tool_approval_preview(batch, pending), quote=False)
     return text if len(text) <= _MAX_PREVIEW_BLOCK_CHARS else None

@@ -227,6 +227,8 @@ export function createWebviewMessageController(
     if (typed.type === "saveSettings") return opts.saveSettings(webview, typed.settings as Record<string, string>);
     if (typed.type === "loadUserRules") return opts.loadUserRules(webview);
     if (typed.type === "saveUserRules") return opts.saveUserRules(webview, typed.text as string);
+    if (typed.type === "loadAllowedFolders") return opts.loadAllowedFolders(webview);
+    if (typed.type === "removeAllowedFolder") return opts.removeAllowedFolder(webview, typed.folder as string);
     if (typed.type === "newSession") {
       await startSession(webview, { repositoryPath: opts.repositoryPathForSession(opts.surfaceState(webview).currentSessionId) });
       return;

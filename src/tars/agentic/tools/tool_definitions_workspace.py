@@ -230,10 +230,20 @@ WORKSPACE_TOOL_DEFINITIONS = [
                             "also require approval or prohibit execution."
                         ),
                     },
+                    "changes_outside_project": {
+                        "type": "array",
+                        "items": {"type": "string", "minLength": 1},
+                        "description": (
+                            "Every folder outside the project whose files this command creates, "
+                            "changes or deletes, except temporary folders; [] if none. TARS asks the "
+                            "user about folders they have not always allowed, so do not also set "
+                            "approval_required for that."
+                        ),
+                    },
                     "timeout_class": TIMEOUT_CLASS_PROPERTY,
                     "timeout_seconds": TIMEOUT_SECONDS_PROPERTY,
                 },
-                "required": ["command", "approval_required"],
+                "required": ["command", "approval_required", "changes_outside_project"],
             },
         },
     },
