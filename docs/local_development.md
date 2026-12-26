@@ -265,7 +265,9 @@ git; never commit them.
 
 A workspace's own guidance lives in its `.tars/` directory: `rules.md`,
 `skills/`, `mcp.json` and `subagents.json`. Those files are inputs you may
-choose to commit in that workspace; the runtime files above are not.
+choose to commit in that workspace; the runtime files above are not. The desktop app
+lists the runtime files in the repository's `.git/info/exclude`, so Git ignores them
+without a change to the project (`tars-code/src/projectFiles.ts`).
 
 To inspect a turn, use the session export at
 `GET /api/sessions/export/<session_id>` before reading logs or session files.

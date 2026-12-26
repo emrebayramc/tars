@@ -38,10 +38,11 @@ export function localBackend(appPath: string, dataFolder: string): LocalBackend 
 	return folder && command && fs.existsSync(command) ? { command, args: [], folder } : undefined;
 }
 
-/** The server does not start before a model is set. */
-export function hasModel(folder: string): boolean {
+/** The model in the folder's settings. The server does not start before one is set. */
+export function configuredModel(folder: string): string | undefined {
 	const file = path.join(folder, ".env");
-	return fs.existsSync(file) && /^(export )?TARS_AGENTIC_MODEL=["']?[^\s"']/m.test(fs.readFileSync(file, "utf8"));
+	if (!fs.existsSync(file)) return undefined;
+	return /^(?:export )?TARS_AGENTIC_MODEL=["']?([^\s"']+)/m.exec(fs.readFileSync(file, "utf8"))?.[1];
 }
 
 export function spawnBackend(backend: LocalBackend, args: string[], env: NodeJS.ProcessEnv = {}) {

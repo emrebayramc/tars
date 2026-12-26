@@ -12,7 +12,7 @@ import { assertValidStartupPolicy, executionPolicyStartupEnvelope } from "./exec
 import type { SessionStatePayload, SessionSummary } from "./sessionMessages";
 import { loadSessionHistoryCache, reconcileHistoryPayload, saveSessionHistoryCache } from "./sessionHistoryCache";
 import { markWatchTerminalsDeliveredFromHistory, type SurfaceState } from "./watchState";
-import { hasModel, localBackend, spawnBackend } from "./localBackend";
+import { configuredModel, localBackend, spawnBackend } from "./localBackend";
 
 const NEEDS_CONNECTION = "TARS needs a server address and access key. Enter them in Settings.";
 
@@ -75,7 +75,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
 
   function postOffline(webview: ChatSurface, problem?: string): void {
     const backend = opts.isLocalUrl(opts.serverUrl()) ? localBackend(opts.appPath(), opts.backendFolder()) : undefined;
-    const needsSetup = !problem && !!backend && !hasModel(backend.folder);
+    const needsSetup = !problem && !!backend && !configuredModel(backend.folder);
     if (needsSetup) problem = "TARS needs a model before it can start.";
     else if (starting) problem ??= "Starting TARS…";
     webview.postMessage({
@@ -90,7 +90,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     const refused = ((error as Error).cause as NodeJS.ErrnoException | undefined)?.code === "ECONNREFUSED";
     if (startedOnce || !refused || !opts.isLocalUrl(opts.serverUrl())) return;
     const backend = localBackend(opts.appPath(), opts.backendFolder());
-    if (!backend || !hasModel(backend.folder)) return;
+    if (!backend || !configuredModel(backend.folder)) return;
     startedOnce = true;
     startBackend().catch(problem => { void host().ui.error(String(problem)); });
   }
@@ -414,7 +414,7 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
       void host().ui.error("TARS found no server to start. Create a .venv in your TARS clone, or choose the clone's folder in Settings, under This app.");
       return;
     }
-    if (!hasModel(backend.folder)) {
+    if (!configuredModel(backend.folder)) {
       void host().ui.error("TARS needs a model first. Choose Set Up TARS in the Help menu.");
       return;
     }
@@ -422,8 +422,9 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     await stopOwnBackend();
     const log = host().ui.createLog("TARS Backend");
     opts.tarsDiagLine(`startBackend: starting ${backend.command} in ${backend.folder}`);
+    // Its stdin closes when this app is gone, even after a crash. The server then stops by itself.
     const child = spawnBackend(
-      backend, ["serve", "--prefer-env-file", "--port", new URL(opts.serverUrl()).port || "80"],
+      backend, ["serve", "--stop-with-parent", "--prefer-env-file", "--port", new URL(opts.serverUrl()).port || "80"],
       { TARS_EXECUTION_POLICY_STARTUP: executionPolicyStartupEnvelope() },
     );
     opts.setBackendProcess(child);
