@@ -163,6 +163,7 @@ export function connectHome(shell: Shell, tars: TarsApp, ui: HostUi, state: KeyV
   });
   return {
     run,
+    addRepository,
     useModel(model: string): void {
       home.model = model;
       save();

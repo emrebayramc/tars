@@ -17,8 +17,9 @@ interface Request {
 }
 
 /** The guided setup: a model provider, its key, a model, and a first project. It opens when the server has no model. */
-export function connectFirstRun({ shell, tars, host, appPath, dataFolder, useModel, connect }: {
-  shell: Shell; tars: TarsApp; host: EditorHost; appPath: string; dataFolder: string; useModel(model: string): void; connect(): Promise<void>;
+export function connectFirstRun({ shell, tars, host, appPath, dataFolder, useModel, addRepository, connect }: {
+  shell: Shell; tars: TarsApp; host: EditorHost; appPath: string; dataFolder: string; useModel(model: string): void;
+  addRepository(): Promise<void>; connect(): Promise<void>;
 }): () => void {
   let page: Page | undefined;
   let offered = false;
@@ -62,7 +63,7 @@ export function connectFirstRun({ shell, tars, host, appPath, dataFolder, useMod
       return undefined;
     },
     "setup.project": async () => {
-      await tars.addRepository(shell.sidebar);
+      await addRepository();
       return { ok: true, project: shell.home.repository?.name };
     },
     "setup.finish": async () => {
