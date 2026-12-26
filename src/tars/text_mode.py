@@ -32,7 +32,9 @@ def _cli_approval(text: str, pending: dict | None) -> dict | None:
         return None
     if pending is None:
         raise ValueError("Nothing is awaiting approval.")
-    return {**pending, "decision": decision}
+    if decision == "always" and not pending["always_folders"]:
+        raise ValueError("Nothing can always be allowed here. Type /approve or /reject.")
+    return {"kind": pending["kind"], "target": pending["target"], "decision": decision}
 
 
 def _print_questions(console: Console, questions: Any) -> None:
@@ -65,8 +67,14 @@ def _print_reply(console: Console, text: str, reply: dict) -> dict | None:
     kind = reply.get("approval")
     if text and kind in {"plan", "tool"} and isinstance(uid, str) and uid:
         console.print(text, markup=False, highlight=False, emoji=False)
+        folders = reply.get("always_folders") or []
         console.print(f"[dim]Type /approve or /reject for this {kind}.[/dim]")
-        return {"kind": kind, "target": uid}
+        if folders:
+            console.print(
+                f"Type /always to approve and always allow changes in {', '.join(folders)}.",
+                style="dim", markup=False, highlight=False,
+            )
+        return {"kind": kind, "target": uid, "always_folders": folders}
     if text:
         console.print(text, markup=False, highlight=False, emoji=False)
     _print_questions(console, reply.get("questions"))

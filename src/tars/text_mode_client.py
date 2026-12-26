@@ -155,7 +155,7 @@ def fetch_session_approval(
     kind = extras.get("approval")
     uid = last.get("turn_uid")
     if kind in {"tool", "plan"} and isinstance(uid, str) and uid:
-        return {"kind": kind, "target": uid}, None
+        return {"kind": kind, "target": uid, "always_folders": extras.get("always_folders", [])}, None
     return None, None
 
 
