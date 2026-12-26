@@ -86,6 +86,8 @@ Current checklist selection is identified by its committed receipt, not by
 when selected nodes were created. The current tree includes relevant ancestry
 independently of the 32-item checklist cap, and that cap does not classify
 current work as historical. The active step is prioritized in the checklist.
+The task list sent to clients leaves out the goal when it has steps; the goal is
+sent as `main_objective` and stays in the tree.
 
 Source scope is refreshed alongside the tree projection on every model
 iteration. A scope change cannot leave the initial instruction bundle active.

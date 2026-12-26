@@ -171,7 +171,7 @@ permissions and separate revocation controls.
 | --- | --- | --- |
 | Terminal | `./scripts/tars-text.sh -p <project>` | Loads `.env`, starts SearXNG if configured, runs `tars text` on the project. |
 | Server | `tars serve` | HTTP and SSE backend on `127.0.0.1:8787` (change with `--host`, `--port`). |
-| Desktop app | `./scripts/tars-ui.sh` | Loads `.env`, starts the backend if none is running, and opens the app from source. Needs Node.js 22+. See [`tars-code/README.md`](tars-code/README.md). Release builds do not include the backend: install TARS from source and choose its folder in the app's settings, or enter the address of a running backend. |
+| Desktop app | `./scripts/tars-ui.sh` | Loads `.env`, starts the backend if none is running, and opens the app from source. Needs Node.js 22.12+. See [`tars-code/README.md`](tars-code/README.md). Release builds do not include the backend: install TARS from source and choose its folder in the app's settings, or enter the address of a running backend. |
 | Slack bot | `tars-slack` | Needs the `slack` extra. See [`docs/HEADLESS_SLACK_CLIENT.md`](docs/HEADLESS_SLACK_CLIENT.md). |
 | Docker | `docker compose --profile backend up -d` | Self-hosted backend on `127.0.0.1:${TARS_BACKEND_PORT:-8787}`, configured from `.env`. See [Docker](#docker). |
 
@@ -222,18 +222,23 @@ server settings and the shared user rules.
 
 All settings are environment variables. [`.env.example`](.env.example) lists
 them with comments. Only `TARS_AGENTIC_MODEL` and its provider credentials are
-required.
+required. The backend reads `.env` when it starts, so restart it after a change.
+With `tars serve`, a variable already set in your shell wins over `.env`; TARS
+prints a warning when a TARS or provider setting differs.
 
 Every agent role uses `TARS_AGENTIC_MODEL` unless you override it:
 
 - `TARS_SESSION_MODELS`: comma-separated models offered in the session model
-  picker.
+  picker, for example `azure/<deployment>,azure/<other-deployment>`. Without it,
+  the picker offers only `TARS_AGENTIC_MODEL`. TARS does not look up which models
+  your provider has; all `azure/` models must be deployed in the resource named by
+  `AZURE_OPENAI_ENDPOINT`.
 - Role overrides: `TARS_CODING_MODEL` (turns in sessions with no model
   picked), `TARS_LIGHT_MODEL` (summaries), `TARS_STRONG_MODEL`,
   `TARS_EXPLORE_MODEL` (explore subagents), `TARS_ORCHESTRATOR_MODEL`
   (subagents), `TARS_TITLE_MODEL` (session titles) and `TARS_MEMORY_MODEL`.
 - `TARS_EMBEDDING_MODEL` (for example `openai/text-embedding-3-small`): needed
-  only for the codebase index, vector memory and editor embeddings. It has no
+  only for the codebase index and vector memory. It has no
   default; those features report a configuration error when it is unset.
 - `QWEN_API_KEY` and `QWEN_API_BASE` for `qwencloud/<model>` names.
 - `ANTHROPIC_API_KEY` and optional `ANTHROPIC_BASE_URL` for

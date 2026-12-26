@@ -72,7 +72,7 @@ The active model/tool iteration lives in `run_agentic_turn`
 3. A request resolves its authenticated user, session and repository context
    through `server_context.get_or_create_state`. Per-session locks serialize
    conflicting updates. The server applies the selected chat mode, model
-   policy, question answers, uploads and editor-provided context before
+   policy, question answers, uploads and context from the desktop app before
    creating the user turn.
 4. The server assigns a turn identity/token, persists initial state, wires
    progress and SSE signals, and submits `_run_turn` to a single-worker

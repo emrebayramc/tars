@@ -183,7 +183,7 @@ returns both the saved PNG path and a model-visible image. Set
 
 ## Connect the desktop app
 
-The desktop app needs Node.js 22 or newer. See
+The desktop app needs Node.js 22.12 or newer. See
 [`tars-code/README.md`](../tars-code/README.md).
 
 ```bash

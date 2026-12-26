@@ -1,6 +1,6 @@
 # Headless Slack TARS client
 
-This client runs TARS without the editor and maps Slack threads to durable TARS sessions.
+This client runs TARS without the desktop app and maps Slack threads to durable TARS sessions.
 It runs as one process (on a server or in a container) for a single configured repository root.
 
 ## Install

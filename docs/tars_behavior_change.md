@@ -23,7 +23,7 @@ Reference pattern:
 - Loader: `ReadSkill(name)` returns the body already held by TARS.
 - Choice: the model selects skills; activation is not hardcoded.
 - Domain procedures and command preferences belong in workspace skills, not
-  generic Shell/IDE gates or keyword-triggered prompt directives. Tool and
+  generic Shell or desktop app gates or keyword-triggered prompt directives. Tool and
   evidence decisions use structured fields and explicit policy rather than
   regex or substring guesses over natural language and command/output text.
   Exact protocol identifiers and syntax parsing are not semantic routing.
@@ -82,7 +82,7 @@ documented in `docs/session_state_internals.md`.
   sufficient replay caused expensive re-read loops. Watch for response-id
   continuity errors, missing prior evidence, or sharply more repeated reads.
 - **Remote project skills.** When the backend cannot read the workspace, the
-  editor sends fresh `.tars/skills/` content each turn so remote turns keep
+  desktop app sends fresh `.tars/skills/` content each turn so remote turns keep
   project guidance. Roll back if project skill names disappear from the
   catalog.
 

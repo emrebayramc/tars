@@ -6,7 +6,9 @@ in a side panel.
 
 ## Run from source
 
-Needs Node.js 22 or newer.
+Needs Node.js 22.12 or newer. On Linux, `npm install` also compiles the terminal
+component, which needs Python 3, `make`, a C++ compiler and Node.js 22.22.2+,
+24.15+ or 26+.
 
 ```bash
 npm install
@@ -21,6 +23,11 @@ root, starts both.
 `npm test` checks types and runs the tests. `npm run package` builds the
 release package for your system in `release/`; see
 [`docs/DISTRIBUTION.md`](../docs/DISTRIBUTION.md).
+
+`overrides` in `package.json` holds build tools at versions without known
+security problems. `tar` 8 needs `node-gyp` 13, and `minimatch` 11 needs `glob`
+14, so change those together. Remove an override once the tool that uses the
+package asks for a fixed version itself.
 
 ## Layout
 
