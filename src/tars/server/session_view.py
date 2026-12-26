@@ -31,7 +31,7 @@ def project_tool_approval(state: dict[str, Any], message: dict[str, Any]) -> dic
         pending, batch = approval
         return {
             **message,
-            "content": tool_approval_preview(batch, pending["approval_cwd"]),
+            "content": tool_approval_preview(batch, pending),
         }
     return {
         **message,

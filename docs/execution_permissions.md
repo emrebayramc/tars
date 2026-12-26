@@ -1,11 +1,12 @@
 # Execution permissions
 
-Two things decide whether a tool call runs without asking:
+Three things decide whether a tool call runs without asking:
 
 - The model's typed `approval_required` argument on every `Shell` call.
+- Whether the call changes files outside the open project, described below.
 - An optional operator policy, `TARS_EXECUTION_POLICY`, described below.
 
-Neither is an OS sandbox or filesystem isolation.
+None of them is an OS sandbox or filesystem isolation.
 
 ## Model-requested approval
 
@@ -17,6 +18,31 @@ publishes an approval request, and the command runs only after the user
 approves that exact call. A non-boolean value is rejected. Operator policy can
 still require approval or deny a command the model marked `false`
 (`policy_block` in `src/tars/execution_policy.py`).
+
+## Changes outside the project
+
+TARS asks before it changes files outside the open project
+(`src/tars/agentic/workspace/outside_project.py`). The project is its folder, the
+Git repository that holds it, and that repository's registered worktrees, but not
+Git's own `.git` folder. Temporary
+folders do not count as outside, unless the project itself is in one.
+
+- File tools (`Write`, `MultiFileBulkStrReplace`, `Delete` and generated media) name
+  their files, so TARS checks the exact path after following links.
+- `Shell` commands declare the folders they change in `changes_outside_project`. TARS
+  does not read this from the command text, so a command that the model declares
+  wrongly is not caught.
+
+**Always allow** approves the request and stops asking for that folder, or for the
+whole repository when the file is in one. If the folder also holds your home folder or
+the open project, only that file is allowed, or the choice is not offered. The list is kept per user in
+`~/.tars/allowed_folders.json` on the server, and Settings can remove entries. In the
+terminal client, type `/always`. Subagents cannot ask, so their call is refused and the
+main agent has to make it.
+
+When the app runs the tools for a server on another computer, it refuses file edits
+outside the project, and declared `Shell` changes ask every time. With an operator policy
+(`TARS_EXECUTION_POLICY`), that policy decides instead.
 
 ## Operator policy
 

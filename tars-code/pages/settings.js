@@ -82,7 +82,7 @@
   function load() {
     // Until the rules arrive, saving would replace them.
     $('rulesText').disabled = $('rules').querySelector('button').disabled = true;
-    for (const type of ['openSettings', 'loadUserRules', 'mcp.load']) api.postMessage({ type });
+    for (const type of ['openSettings', 'loadUserRules', 'loadAllowedFolders', 'mcp.load']) api.postMessage({ type });
   }
 
   function fill(form, settings) {
@@ -180,6 +180,16 @@
     }));
   }
 
+  function showFolders({ folders, error }) {
+    Object.assign($('foldersProblem'), { textContent: error ?? '', hidden: !error });
+    if (!folders) return;
+    $('allowedFolders').replaceChildren(...folders.length ? folders.map(folder => {
+      const remove = make('button', { textContent: 'Remove', ariaLabel: `Remove ${folder}` });
+      remove.addEventListener('click', () => api.postMessage({ type: 'removeAllowedFolder', folder }));
+      return make('div', { className: 'server folder' }, make('div', {}, make('b', { textContent: folder.split(/[\\/]/).pop() }), make('small', { textContent: folder, title: folder })), remove);
+    }) : [make('small', { textContent: 'You have not allowed any folder.' })]);
+  }
+
   window.addEventListener('message', ({ data }) => {
     if (data?.type === 'settingsData') {
       const typed = Object.entries(values($('tars'))).filter(([name, value]) => keepTyped && value !== (filled[name] ?? ''));
@@ -205,7 +215,9 @@
         api.postMessage({ type: 'openSettings' });
       }
       if (rulesFailed) api.postMessage({ type: 'loadUserRules' });
+      api.postMessage({ type: 'loadAllowedFolders' });
     }
+    else if (data?.type === 'allowedFoldersData') showFolders(data);
     else if (data?.type === 'userRulesData') {
       // Saving rules that did not load would replace the real ones.
       $('rulesText').value = data.error ? '' : data.text;

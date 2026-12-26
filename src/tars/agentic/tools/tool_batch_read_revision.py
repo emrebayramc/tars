@@ -40,19 +40,24 @@ def _file_fingerprint(path: Path) -> tuple[int, str] | None:
     return (before.st_size, hashlib.sha256(data).hexdigest())
 
 
+def mutation_paths(name: str, args: dict[str, Any]) -> list[str]:
+    """Files that a file-editing call names; empty for other tools and malformed arguments."""
+    if name not in _PATH_SCOPED_MUTATIONS:
+        return []
+    files = args.get("files") if name == "MultiFileBulkStrReplace" else [args]
+    if not isinstance(files, list):
+        return []
+    paths = [file.get("path") or file.get("file_path") for file in files if isinstance(file, dict)]
+    valid = len(paths) == len(files) and all(isinstance(path, str) and path for path in paths)
+    return paths if valid else []
+
+
 def capture_mutation_paths(batch, cwd: str, state: dict[str, Any]) -> None:
     from tars.agentic.workspace.file_safety import _resolve_path
 
     for call_id, name, args in batch:
-        if name not in _PATH_SCOPED_MUTATIONS:
-            continue
-        files = args.get("files") if name == "MultiFileBulkStrReplace" else [args]
-        if not isinstance(files, list) or not files:
-            continue
-        paths = [
-            file.get("path") or file.get("file_path") for file in files if isinstance(file, dict)
-        ]
-        if len(paths) != len(files) or not all(isinstance(path, str) and path for path in paths):
+        paths = mutation_paths(name, args)
+        if not paths:
             continue
         targets = set()
         for path in paths:

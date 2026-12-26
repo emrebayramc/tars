@@ -57,9 +57,10 @@ def approval_batch_matches(pending, batch, cwd):
     )
 
 
-def tool_approval_preview(batch, approval_cwd):
+def tool_approval_preview(batch, pending):
     operations = {
-        "working_directory": approval_cwd,
+        "working_directory": pending["approval_cwd"],
+        **({"outside_project": pending["outside_project"]} if pending.get("outside_project") else {}),
         "operations": [{"tool": name, "arguments": args} for _, name, args in batch],
     }
     return (
@@ -72,10 +73,17 @@ def select_tool_approval(state, batch, cwd):
     """Select an approval only from calls the current objective can admit."""
     from tars.agentic.evidence.action_log import _find_unsafe_bash
     from tars.agentic.objective.objective_step_admission import objective_step_admission
+    from tars.agentic.workspace.outside_project import outside_changes
+
+    def needs_approval(calls):
+        return next((
+            index for index, call in enumerate(calls)
+            if _find_unsafe_bash([call]) is not None or outside_changes(state, [call], cwd)
+        ), None)
 
     policy = policy_for_state(state)
     if not policy.configured:
-        if _find_unsafe_bash(batch) is None or any(name == "AskQuestion" for _, name, _ in batch):
+        if needs_approval(batch) is None or any(name == "AskQuestion" for _, name, _ in batch):
             return batch, None, None
     elif policy.ask == "off" or not any(
         admission(state, call_id, name, args, cwd)[0] == "ask" for call_id, name, args in batch
@@ -84,7 +92,7 @@ def select_tool_approval(state, batch, cwd):
 
     step_block = objective_step_admission(state, batch)
     eligible = step_block.retained_calls(batch) if step_block is not None else batch
-    return eligible, approval_index(state, eligible, cwd, _find_unsafe_bash), step_block
+    return eligible, approval_index(state, eligible, cwd, needs_approval), step_block
 
 
 def publish_tool_approval(
@@ -104,6 +112,9 @@ def publish_tool_approval(
             "No operation ran.",
             event_type="blocked",
         )
+    from tars.agentic.workspace.outside_project import folders_to_allow, outside_changes
+
+    outside = outside_changes(state, batch, cwd)
     batch = freeze_pending_approval(state, batch, cwd)
     call_id, name, args = batch[index]
     approval_cwd = resolved_workspace_path(cwd)
@@ -112,6 +123,8 @@ def publish_tool_approval(
             "id": call_id, "name": name, "args": args,
             "approval_turn_uid": state.get("_current_turn_uid"),
             "approval_cwd": approval_cwd, "approval_batch_sha256": _batch_digest(batch),
+            **({"outside_project": {"paths": outside, "folders": folders_to_allow(state, outside, cwd)}}
+               if outside else {}),
         },
         "_pending_batch": batch,
     }

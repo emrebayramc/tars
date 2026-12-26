@@ -10,8 +10,9 @@ _APPROVAL_COMMAND_RE = re.compile(
 )
 STALE_TOOL_APPROVAL = "This tool approval has expired or no longer matches. No command was run."
 STALE_PLAN_APPROVAL = "This plan approval has expired or no longer matches. Nothing was executed."
+ALWAYS_UNAVAILABLE = "This request has no folder that can always be allowed."
 APPROVAL_KINDS = ("plan", "tool")
-APPROVAL_DECISIONS = ("approve", "reject")
+APPROVAL_DECISIONS = ("approve", "reject", "always")
 
 
 PLAN_APPROVAL_BLOCKED_PREFIX = "Cannot execute the approved plan:"
@@ -27,7 +28,7 @@ class ApprovalDecision:
 
     @property
     def command_kind(self) -> str:
-        return self.kind if self.decision == "approve" else f"{self.kind}_cancel"
+        return f"{self.kind}_cancel" if self.decision == "reject" else self.kind
 
 
 def parse_approval_decision(raw: str | dict | None) -> ApprovalDecision | None:
@@ -39,7 +40,7 @@ def parse_approval_decision(raw: str | dict | None) -> ApprovalDecision | None:
         raise ValueError("approval must be an object with kind, decision and target")
     kind, decision, target = value["kind"], value["decision"], value["target"]
     if kind not in APPROVAL_KINDS or decision not in APPROVAL_DECISIONS:
-        raise ValueError("approval kind must be plan|tool and decision approve|reject")
+        raise ValueError("approval kind must be plan|tool and decision approve|reject|always")
     if not isinstance(target, str) or not target.strip():
         raise ValueError("approval target must be the turn id that published the pending item")
     return ApprovalDecision(kind, decision, target.strip())
@@ -97,6 +98,16 @@ def current_plan_approval(state, source_turn_uid: str | None):
     return None
 
 
+def _always_allow_folders(state) -> None:
+    """Remember the folders that the pending approval showed, then continue as an approval."""
+    from tars.project.allowed_folders import allow_folders
+
+    folders = (state["pending_tool"].get("outside_project") or {}).get("folders")
+    if not folders:
+        raise ValueError(ALWAYS_UNAVAILABLE)
+    allow_folders(str(state.get("user_id") or ""), folders)
+
+
 def resolve_approval(
     state, approval: ApprovalDecision | None, message: str = "", *, workspace_dir: str | None = None,
 ) -> str | None:
@@ -113,6 +124,10 @@ def resolve_approval(
     if approval.kind == "tool":
         if not current_tool_approval(state, approval.target, workspace_dir=workspace_dir):
             raise ValueError(STALE_TOOL_APPROVAL)
+        if approval.decision == "always":
+            _always_allow_folders(state)
+    elif approval.decision == "always":
+        raise ValueError(ALWAYS_UNAVAILABLE)
     elif current_plan_approval(state, approval.target) is None:
         raise ValueError(STALE_PLAN_APPROVAL)
     return approval.command_kind

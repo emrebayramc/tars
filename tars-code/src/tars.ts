@@ -239,6 +239,8 @@ const {
   saveSettings,
   loadUserRules,
   saveUserRules,
+  loadAllowedFolders,
+  removeAllowedFolder,
 } = settingsController;
 
 function forgetDeletedSessions(ids: string[]): void {
@@ -352,6 +354,8 @@ const webviewMessageController = createWebviewMessageController({
   saveSettings,
   loadUserRules,
   saveUserRules,
+  loadAllowedFolders,
+  removeAllowedFolder,
   nodeFetch,
   requestHeaders,
   providerHeaders, configureQwen: qwenCredentials.configure,

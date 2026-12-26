@@ -10,14 +10,14 @@ export interface QuestionAnswerSubmission {
 
 export interface ApprovalDecision {
   kind: "plan" | "tool";
-  decision: "approve" | "reject";
+  decision: "approve" | "reject" | "always";
   target: string;
 }
 
 export function approvalDecision(value: unknown): ApprovalDecision | undefined {
   if (!value || typeof value !== "object") return undefined;
   const { kind, decision, target } = value as Record<string, unknown>;
-  if ((kind !== "plan" && kind !== "tool") || (decision !== "approve" && decision !== "reject")) return undefined;
+  if ((kind !== "plan" && kind !== "tool") || (decision !== "approve" && decision !== "reject" && decision !== "always")) return undefined;
   if (typeof target !== "string" || !target.trim()) return undefined;
   return { kind, decision, target };
 }

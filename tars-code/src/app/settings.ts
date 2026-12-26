@@ -10,8 +10,8 @@ import type { Shell } from "./shell";
 import { PAGES } from "./skin";
 
 /** Handled by TARS itself. The sidebar stands in for this page, because it follows every change of backend. */
-const TARS_REQUESTS = new Set(["openSettings", "saveSettings", "loadUserRules", "saveUserRules"]);
-const TARS_REPLIES = new Set(["settingsData", "settingsSaved", "userRulesData", "userRulesSaved"]);
+const TARS_REQUESTS = new Set(["openSettings", "saveSettings", "loadUserRules", "saveUserRules", "loadAllowedFolders", "removeAllowedFolder"]);
+const TARS_REPLIES = new Set(["settingsData", "settingsSaved", "userRulesData", "userRulesSaved", "allowedFoldersData"]);
 /** Settings that belong to this computer. */
 const APP_SETTINGS = [
   "editorCommand", "rootPath", "webSearch.provider", "webSearch.endpoint", "webSearch.apiKey", "oauthBrowserApp", "oauthChromeProfileDirectory",
@@ -87,6 +87,10 @@ export function createSettingsPage({ shell, tars, host, mcp, version, openLogs }
     if (page && shell.activePage === page) sendServers().catch(error => { void host.ui.error(describeError(error)); });
   };
   shell.events.on("shown", refreshServers);
+  // A chat may have allowed a folder while the page was in the background.
+  shell.events.on("shown", () => {
+    if (page && shell.activePage === page) void tars.handleWebviewMessage(shell.sidebar, { type: "loadAllowedFolders" });
+  });
   shell.events.on("chat-post", (chat: Page, { type }: { type?: string }) => {
     if (type === "loadSession" && chat === shell.recentChat && shell.folder() !== listed) refreshServers();
   });

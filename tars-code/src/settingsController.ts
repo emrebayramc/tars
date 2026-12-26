@@ -28,6 +28,8 @@ export interface SettingsController {
   saveSettings(webview: ChatSurface, settings: Record<string, string>): Promise<void>;
   loadUserRules(webview: ChatSurface): Promise<void>;
   saveUserRules(webview: ChatSurface, text: string): Promise<void>;
+  loadAllowedFolders(webview: ChatSurface): Promise<void>;
+  removeAllowedFolder(webview: ChatSurface, folder: string): Promise<void>;
 }
 
 export function createSettingsController(opts: CreateSettingsControllerOptions): SettingsController {
@@ -276,10 +278,31 @@ export function createSettingsController(opts: CreateSettingsControllerOptions):
     }
   }
 
+  async function sendAllowedFolders(webview: ChatSurface, route: string, body?: object) {
+    const base = opts.serverUrl();
+    const scope = backendScopeId(base);
+    let message: { folders?: string[]; error?: string };
+    try {
+      const res = await opts.nodeFetch(`${base}${route}`, {
+        method: body ? "POST" : "GET",
+        headers: { "Content-Type": "application/json", ...opts.requestHeaders() },
+        body: body && JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      opts.updateCookie(res);
+      message = await res.json() as { folders: string[] };
+    } catch (err) {
+      message = { error: `TARS could not ${body ? "remove the folder" : "load the allowed folders"}: ${opts.formatError(err)}` };
+    }
+    if (scope === backendScopeId(opts.serverUrl())) webview.postMessage({ type: "allowedFoldersData", ...message });
+  }
+
   return {
     loadSettings,
     saveSettings,
     loadUserRules,
     saveUserRules,
+    loadAllowedFolders: webview => sendAllowedFolders(webview, "/api/allowed_folders"),
+    removeAllowedFolder: (webview, folder) => sendAllowedFolders(webview, "/api/allowed_folders/remove", { folder }),
   };
 }

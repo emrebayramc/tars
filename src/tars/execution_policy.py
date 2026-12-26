@@ -503,6 +503,14 @@ def policy_block(
         and not (isinstance(state, dict) and state.get("_executing_approved_pending_batch"))
     ):
         return "BLOCKED: model-requested approval is required; no operation executed."
+    if not (isinstance(state, dict) and state.get("_executing_approved_pending_batch")):
+        from tars.agentic.workspace.outside_project import outside_changes
+
+        if outside := outside_changes(state, [(call_id, tool, args)], cwd):
+            return (
+                f"BLOCKED: this changes files outside the open project ({', '.join(outside)}), which "
+                "needs the user's approval. Only the main agent can ask for it; no operation executed."
+            )
     if policy_for_state(state).configured and tool in {
         "ReadLints",
         "NewPrDelivery",

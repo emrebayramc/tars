@@ -37,6 +37,12 @@
       <textarea id="rulesText" rows="7" aria-label="Your rules" placeholder="- Keep changes small.&#10;- Explain things in plain language." disabled></textarea>
       <footer><button disabled>Save rules</button><span role="status"></span></footer>
     </form>
+    <section id="folders">
+      <h2>Folders outside your projects</h2>
+      <p>TARS asks before it changes files outside the open project. It no longer asks for the folders you always allow.</p>
+      <div id="allowedFolders"></div>
+      <p id="foldersProblem" class="problem" role="alert" hidden></p>
+    </section>
     <form id="app">
       <section>
         <h2>This app</h2>
