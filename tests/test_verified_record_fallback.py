@@ -118,12 +118,13 @@ def test_a_failed_result_is_labelled_so_it_is_not_cited(monkeypatch):
     assert "evidence_ref" in receipts[1] and "ineligible_ref" not in receipts[1]
 
 
-def test_planning_description_names_only_reads_the_runtime_runs_with_a_plan():
+def test_planning_description_names_only_tools_the_runtime_runs_with_a_plan():
     import re
 
-    from tars.agentic.objective.objective_batch import _LOCAL_READ_TOOLS
+    from tars.agentic.objective.objective_batch import _LOCAL_READ_TOOLS, _WORKSPACE_EDIT_TOOLS
     from tars.agentic.primary import primary_tool_schema
 
     source = re.sub(r'"\s*\n\s*"', "", open(primary_tool_schema.__file__).read())
-    named = re.search(r"Read-only lookups \(([^)]*)\)", source).group(1)
-    assert {name.strip() for name in named.split(",")} <= _LOCAL_READ_TOOLS
+    named = re.search(r"same response: ([^.]*?) sent with a plan update run under it", source).group(1)
+    names = {name.strip() for name in re.split(r",| and ", named) if name.strip()}
+    assert names and names <= _LOCAL_READ_TOOLS | _WORKSPACE_EDIT_TOOLS
