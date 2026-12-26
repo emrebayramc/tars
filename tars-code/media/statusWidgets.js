@@ -231,7 +231,9 @@
       contextWidget.innerHTML = '';
       return;
     }
-    var latest = records[records.length - 1];
+    // Token and cache figures arrive when a request ends. Until then, show the last finished one.
+    var finished = records.filter(function(record) { return record.input_tokens != null; });
+    var latest = finished[finished.length - 1] || records[records.length - 1];
     contextWidget.hidden = false;
     if (contextWidgetCollapsed) contextWidget.classList.add('collapsed');
     else contextWidget.classList.remove('collapsed');
@@ -241,7 +243,7 @@
     var approxTokens = numberValue(latest.approx_input_tokens);
     var cachePct = latest.cache_hit_pct == null ? null : numberValue(latest.cache_hit_pct);
     var tokenLabel = inputTokens ? compactNumber(inputTokens) + ' in' : '~' + compactNumber(approxTokens) + ' tok';
-    var cacheLabel = cachePct == null ? 'cache ?' : 'cache ' + cachePct + '%';
+    var cacheLabel = cachePct == null ? '' : ' \u00b7 cache ' + cachePct + '%';
     var header = document.createElement('div');
     header.className = 'ctw-header';
     header.setAttribute('role', 'button');
@@ -252,7 +254,7 @@
     var counts = document.createElement('span');
     counts.className = 'ctw-counts';
     var headerModel = latest.model ? String(latest.model).split('/').pop() : '';
-    counts.textContent = 'iter ' + (latest.iteration == null ? '?' : latest.iteration) + ' \u00b7 ' + tokenLabel + ' \u00b7 ' + cacheLabel + (headerModel ? (' \u00b7 ' + headerModel) : '');
+    counts.textContent = 'iter ' + (latest.iteration == null ? '?' : latest.iteration) + ' \u00b7 ' + tokenLabel + cacheLabel + (headerModel ? (' \u00b7 ' + headerModel) : '');
     header.appendChild(title);
     header.appendChild(counts);
     contextWidget.appendChild(header);
