@@ -61,7 +61,8 @@ jobs:
             fi
             version="$INPUT_VERSION"
           else
-            version="${INPUT_VERSION:-0.0.0-dryrun.$RUN_NUMBER}"
+            # npm and Python both have to accept the version.
+            version="${INPUT_VERSION:-0.0.0-dev.$RUN_NUMBER}"
             echo "::notice title=Dry run::Building $version from $GITHUB_SHA without a version commit, tag, or release."
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"

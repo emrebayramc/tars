@@ -97,7 +97,7 @@ def _iter_deb_data_paths(path: Path) -> list[str]:
         _fail(f"{path.name} does not contain data.tar payload")
 
     with tarfile.open(fileobj=io.BytesIO(data_member), mode="r:*") as tar:
-        return [member.name for member in tar.getmembers()]
+        return [member.name for member in tar.getmembers() if not member.isdir()]
 
 
 def _validate_deb_paths(path: Path) -> None:
@@ -111,9 +111,7 @@ def _validate_payload_path(path: Path, raw_name: str) -> None:
     file_name = Path(normalized).name
     suffix = Path(normalized).suffix
     is_declaration_file = normalized.endswith(".d.ts")
-    if "/resources/backend/" in normalized and (
-        suffix in BACKEND_FILE_SUFFIXES or file_name == "__pycache__"
-    ):
+    if "/resources/backend/" in normalized and suffix in BACKEND_FILE_SUFFIXES:
         return
     if parts & FORBIDDEN_PATH_PARTS:
         _fail(f"{path.name} contains forbidden path {raw_name!r}")
@@ -128,7 +126,7 @@ def _validate_payload_path(path: Path, raw_name: str) -> None:
 def _validate_tar_paths(path: Path) -> None:
     try:
         with tarfile.open(path, mode="r:gz") as archive:
-            names = archive.getnames()
+            names = [member.name for member in archive.getmembers() if not member.isdir()]
     except tarfile.TarError:
         _fail(f"{path.name} is not a valid tar.gz archive")
 

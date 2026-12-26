@@ -37,7 +37,7 @@ Actions tab or with `gh workflow run distribute.yml`. It has two modes:
 - **Dry run** (default, `publish` off): builds every platform from the current
   commit, validates the artifacts, and uploads them plus `SHA256SUMS.txt` and
   `releases.json` as workflow artifacts. It does not commit, tag, or release.
-  `version` is optional (defaults to `0.0.0-dryrun.<run number>`).
+  `version` is optional (defaults to `0.0.0-dev.<run number>`).
 
   ```bash
   gh workflow run distribute.yml --ref <branch> -f publish=false
