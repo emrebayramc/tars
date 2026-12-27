@@ -170,7 +170,7 @@ def fill_delivered_completion(decision, state) -> bool:
     return True
 
 
-def _answer_only_turn(decision, state) -> bool:
+def answer_only_turn(decision, state) -> bool:
     """Nothing this turn ran could have changed the workspace or an outside system."""
     from tars.agentic.tools.tool_mutation import tool_can_mutate
 
@@ -217,7 +217,7 @@ def with_answered_request(decision, work, state):
 
     scope = primary_scope_for_state(state)
     storage = storage_for_state(state)
-    if not _answer_only_turn(decision, state):
+    if not answer_only_turn(decision, state):
         return work, False
     if not scope or storage is None:
         return work, decision.next_action_basis != "required_work"
