@@ -23,6 +23,7 @@ from tars.agentic.objective.objective_result_fence import fenced_call_llm as _ca
 from tars.agentic.turn.turn_loop_events import make_turn_event_emitter, make_turn_finisher
 from tars.agentic.turn.turn_loop_prelude import (
     log_turn_start,
+    note_finished_tasks,
     prepare_turn_start_state,
     reset_stale_in_progress_tasks,
 )
@@ -151,6 +152,8 @@ def run_agentic_turn(
     sid = state.get("session_id") or state.get("id") or "?"
     log_turn_start(state, user_text, cwd, str(sid), _log)
 
+    if not restart_resume_mode:
+        note_finished_tasks(state)
     reset_stale_in_progress_tasks(state, _log)
 
     streaming_text: list[str] = state.setdefault("_streaming_text", [])

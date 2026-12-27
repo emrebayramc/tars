@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from copy import deepcopy
 from typing import Any
 
 
@@ -47,6 +48,15 @@ def prepare_turn_start_state(
             has_pending_resume=isinstance(state.get("pending_tool"), dict),
         )
     sync_complex_plan_gate(state, user_text)
+
+
+def note_finished_tasks(state: dict[str, Any]) -> None:
+    """Remember a checklist that was already finished when this message arrived."""
+    tasks = state.get("_task_list") or {}
+    finished = all(
+        task.get("status") in {"completed", "cancelled", "superseded"} for task in tasks.values()
+    )
+    state["_finished_task_list"] = deepcopy(tasks) if finished else {}
 
 
 def reset_stale_in_progress_tasks(state: dict[str, Any], log: logging.Logger) -> None:

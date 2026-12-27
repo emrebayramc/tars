@@ -465,6 +465,8 @@ function scrollToBottom() {
 log.addEventListener('scroll', function() {
   userAtBottom = shouldAutoScroll();
 });
+// The queue, tasks and message box take their space from the chat.
+new ResizeObserver(scrollToBottom).observe(log);
 
 function finalizeProgressBlock() {
   if (!progressBlock) return;

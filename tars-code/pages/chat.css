@@ -59,8 +59,9 @@
     #taskWidget .tw-list{padding:0 14px 10px}
     #taskWidget .tw-icon{font-family:inherit}
 
-    #queue-indicator{margin:0 var(--gutter) 8px;padding:0;border:0}
+    #queue-indicator{flex-shrink:0;max-height:30vh;margin:0 var(--gutter) 8px;padding:0;border:0;overflow-y:auto}
     .queue-item{padding:7px 10px;border-color:var(--border);border-radius:10px}
+    .queue-item+.queue-item{margin-top:4px}
     #bar{display:grid;grid-template-columns:auto minmax(0,auto) 1fr auto auto;align-items:center;gap:0 4px;margin:0 var(--gutter);padding:13px 11px 10px;border:1px solid var(--border-strong);border-radius:18px;background:var(--raised);box-shadow:var(--shadow)}
     #bar.hidden{display:none}
     #bar:focus-within{border-color:color-mix(in srgb,var(--accent) 55%,var(--border-strong))}
