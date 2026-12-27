@@ -4,7 +4,9 @@ import json
 import logging
 from typing import Any
 
+from tars.agentic.model.llm_runtime import model_failure_message
 from tars.agentic.usage.execution_budget import filter_legacy_execution_budget_questions
+from tars.model_provider import APIError, ModelConfigurationError
 from tars.server.session_view import project_tool_approval
 
 _log = logging.getLogger("tars.server")
@@ -142,6 +144,8 @@ def terminal_payload_json(
 
 
 def assistant_exception_text(exc: BaseException) -> str:
+    if isinstance(exc, (APIError, ModelConfigurationError)):
+        return model_failure_message(exc)
     if str(exc):
         return f"ERROR: {type(exc).__name__}: {exc}"
     return f"ERROR: {type(exc).__name__}"

@@ -148,6 +148,33 @@ def _short_exception_for_user(exc: BaseException, *, limit: int = 360) -> str:
     return detail[: limit - 1].rstrip() + "…"
 
 
+def model_failure_message(exc: BaseException) -> str:
+    """Say what a failed model call means and what to do, then quote the provider."""
+    model = getattr(exc, "model", "") or "the model"
+    status = getattr(exc, "status_code", None)
+    if isinstance(exc, model_provider.ModelConfigurationError):
+        return f"ERROR: The model isn't set up. {exc}"
+    if status in (401, 403):
+        text = (
+            f"The model provider refused access to {model}. Check the provider's API key: choose "
+            "Help > Set Up TARS in the app, or edit the server's .env file and restart the server."
+        )
+    elif status == 404:
+        text = f"The model provider doesn't have {model}. Check the model name in Settings."
+    elif isinstance(exc, model_provider.RateLimitError):
+        text = f"The model provider's usage limit for {model} was reached. Wait a little, then try again."
+    elif isinstance(exc, (model_provider.APIConnectionError, OSError, httpx.TransportError)):
+        text = (
+            "TARS couldn't get a reply from the model provider. Check your internet connection and the "
+            "provider's address, then try again."
+        )
+    elif isinstance(exc, (model_provider.InternalServerError, model_provider.ServiceUnavailableError)):
+        text = "The model provider is having problems. Try again in a few minutes."
+    else:
+        text = f"The model provider couldn't handle the request to {model}."
+    return f"ERROR: {text}\n\nDetails: {_short_exception_for_user(exc)}"
+
+
 def _is_rate_limit_exception(exc: BaseException) -> bool:
     for item in _iter_exception_chain(exc):
         if isinstance(item, model_provider.exceptions.RateLimitError):

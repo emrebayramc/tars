@@ -38,6 +38,7 @@ from tars.server.stream_state import (
     _is_transport_disconnect_exc,
     _turn_has_meaningful_progress,
 )
+from tars.server.stream_terminal import assistant_exception_text
 from tars.skills.loader import _is_project_skill_relpath
 from tars.turn_steering import steering_lock
 
@@ -405,9 +406,7 @@ def _run_turn(
                             raise
                         _log.exception("_run_turn: unhandled exception in run_turn")
                         if not state.get("assistant_text"):
-                            state["assistant_text"] = (
-                                f"ERROR: turn failed — {type(exc).__name__}: {exc}"
-                            )
+                            state["assistant_text"] = assistant_exception_text(exc)
                         try:
                             state["_error_logged_to_history"] = True
                             _append_assistant(state)

@@ -66,9 +66,12 @@ class TerminalDecision(BaseModel):
         reason = self.no_next_action_reason.strip()
         if not reason:
             return ""
-        if self.no_next_action_scope == "current_step" or (
+        step_only = self.no_next_action_scope == "current_step" or (
             self.no_next_action_scope is None and self.execution_scope == "step"
-        ):
+        )
+        if self.status == "completed" and (step_only or self.no_next_action_scope == "user_limit"):
+            return ""  # A finished answer has nothing left to explain.
+        if step_only:
             return "No next action for this step: " + reason
         if self.no_next_action_scope == "user_limit":
             return "No follow-up proposed: " + reason

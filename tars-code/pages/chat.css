@@ -20,7 +20,7 @@
     .assistant table{font-size:13px}.assistant th,.assistant td{border-color:var(--border);padding:6px 10px}
     .thinking{color:var(--muted);font-style:normal}
     .streaming::after{color:var(--accent)}
-    .error{align-self:stretch;padding:10px 14px;border:0;color:var(--bad);font-family:inherit;font-size:13px}
+    .error{flex-shrink:0;align-self:stretch;padding:10px 14px;border:0;color:var(--bad);font-family:inherit;font-size:13px}
     .turn-id-badge,.msg .llm-request-button{display:none}
     .msg-menu-trigger{top:-2px;right:-30px;width:26px;height:26px;border-radius:7px;line-height:24px}
     .user .msg-menu-trigger{right:auto;left:-32px;top:6px}
