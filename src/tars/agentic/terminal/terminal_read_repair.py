@@ -40,10 +40,16 @@ def _criterion_kinds(repair, failure, decision):
 
 def require_supported_repair(state, decision):
     from tars.agentic.objective.objective_work_view import ObjectiveContractError
+    from tars.agentic.primary.primary_auto_completion import answer_only_turn
 
     repair = turn_scratch(state).get("_completion_citation_repair")
     if not repair:
         return
+    # A failed run proves no work, but reporting it can be all the user asked for.
+    reported_run = (
+        repair["status"] == "completed" and decision.execution_scope == "answer"
+        and answer_only_turn(decision, state)
+    )
     work = decision.work_selection
     if work and work.expected_revision != repair["revision"] and any(c.node_id is None for c in work.completions):
         raise ObjectiveContractError("invalid_acceptance", "use explicit completion node IDs after a revision change")
@@ -53,6 +59,7 @@ def require_supported_repair(state, decision):
         kinds = _criterion_kinds(repair, failure, decision)
         if kinds == {"observation"} or not kinds and (
             failure["issue"] == "unknown_call"
+            or failure["issue"] == "failed_execution" and reported_run
             or decision.status in {"blocked", "working", "needs_input"}
         ):
             continue

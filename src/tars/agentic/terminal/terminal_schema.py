@@ -67,8 +67,8 @@ TERMINAL_RESPONSE_JSON_SCHEMA: dict[str, Any] = {
             "enum": ["answer", "step", "goal"],
             "description": (
                 "goal: authorized to pursue outcome across approaches (keep working if feasible); "
-                "step: bounded experiment/review; answer: explanation/status only "
-                "(leave work_selection null)."
+                "step: bounded experiment/review; answer: explanation/status only, including a "
+                "command run just to report its outcome, pass or fail (leave work_selection null)."
             ),
         },
         "blocker_call_id": {

@@ -11,6 +11,11 @@ from tars.agentic.primary.primary_work_completion import (
 from tars.runtime_context import turn_scratch
 
 _CHOICE_ISSUES = {"optional_follow_up", "unselected_behavior_change", "unselected_user_choice"}
+_REPORTED_RUN = (
+    "If the user only asked to run it and hear the outcome, the reported failure is the answer: keep it, "
+    "with status=completed, execution_scope=answer and null work_selection and delivery_assessment. "
+    "That does not apply to a run meant to change, fix or deliver something. Otherwise: "
+)
 
 
 def terminal_contract_repair_input(content, state, error, emit):
@@ -77,6 +82,8 @@ def terminal_contract_repair_input(content, state, error, emit):
         failures = begin_citation_repair(state, TerminalDecision.model_validate(data), error)
     stale = issue == "stale_read" or any(f["issue"] == "stale_read" for f in failures)
     failed = issue == "failed_execution" or any(f["issue"] == "failed_execution" for f in failures)
+    # A correction must not turn a request the model called unmet into a finished one.
+    reported_run = _REPORTED_RUN if data.get("status") == "completed" else ""
     scratch["_terminal_control_repair_only"] = not resume_work and not stale
     if issue in _CHOICE_ISSUES:
         scratch["_terminal_proposal_repair"] = (issue, data.get("follow_up_requested") is True)
@@ -139,6 +146,7 @@ def terminal_contract_repair_input(content, state, error, emit):
         repair_context = content
         correction = (
             f"Rejected execution citations: {json.dumps(failures, ensure_ascii=True)}. "
+            + reported_run +
             "Withdraw unsupported completions. Use a successful observation proving the same criterion "
             "or continue authorized work to resolve the failure. Check external effects first; never "
             "repeat a side effect just to obtain evidence. A failed call alone is not a blocker."
@@ -158,6 +166,7 @@ def terminal_contract_repair_input(content, state, error, emit):
         correction = (
             "At least one cited execution failed. "
             f"Rejected completion citations: {json.dumps(failures, ensure_ascii=True)}. "
+            + reported_run +
             "Cite an existing successful observation only if it proves the same criterion. "
             "Otherwise withdraw the claim, omit the unsupported completion and report status=blocked. "
             "Do not substitute answer evidence for an observation."
