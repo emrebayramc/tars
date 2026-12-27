@@ -3,7 +3,7 @@
 A finished change whose last check passed needs no hand-written completion
 record: TARS cites the turn's own successful edits and that check. Anything
 less certain (no edit, no passing check after the last edit, other open steps,
-a follow-up, a blocker) is left for the model to record in full.
+required follow-up, a blocker) is left for the model to record in full.
 
 A request that changed nothing is delivered by its answer, so the answer
 completes the work this same turn opened for it.
@@ -81,8 +81,14 @@ def fill_delivered_completion(decision, state) -> bool:
     Returns True when it filled them. The filled record then goes through the
     same validation and journal as a model-written one.
     """
-    if (decision is None or decision.status != "completed" or decision.execution_scope != "goal"
-            or decision.next_action_kind != "none" or decision.follow_up_requested
+    if decision is None:
+        return False
+    requested_offer = (
+        decision.next_action_kind == "execute" and decision.follow_up_requested
+        and decision.next_action_basis in {"additional_confidence", "behavior_change"}
+    )
+    if (decision.status != "completed" or decision.execution_scope != "goal"
+            or not (decision.next_action_kind == "none" or requested_offer)
             or decision.work_selection is not None or decision.constraint_selection is not None
             or decision.review_scope_action != "none" or decision.blocker_call_id
             or decision.no_next_action_reason.strip()):
@@ -158,6 +164,9 @@ def fill_delivered_completion(decision, state) -> bool:
             current_decision="Delivered; the check run after the last edit passed.",
             next_action_impact=None,
         )
+    if requested_offer:
+        # The verified goal is over, so the suggestion the user asked for is a new one.
+        decision.next_action_scope = "new_goal"
     return True
 
 
@@ -179,15 +188,23 @@ def _answer_only_turn(decision, state) -> bool:
 
 
 def with_answered_request(decision, work, state):
-    """Return work plus the completions the final answer itself delivers."""
-    if (decision.status != "completed" or decision.blocker_call_id
-            or decision.review_scope_action != "none"
-            or not (decision.next_action_kind == "none"
-                    or decision.next_action_kind == "execute" and decision.next_action_scope == "new_goal")
-            or decision.delivery_assessment is not None
-            and decision.delivery_assessment.status not in {"delivered", "not_applicable"}
+    """Return work plus the completions the final answer itself delivers, and
+    whether the answer leaves nothing of its request open."""
+    kind = decision.next_action_kind
+    assessment = decision.delivery_assessment.status if decision.delivery_assessment is not None else None
+    separate_offer = kind == "execute" and decision.next_action_scope == "new_goal"
+    answer_offer = (
+        decision.execution_scope == "answer" and kind in {"execute", "input", "approval"} and not separate_offer
+    )
+    # "delivered" next to a question means that only the offered extra waits for the user.
+    finished = decision.status == "completed" or (
+        decision.status == "needs_input" and answer_offer and assessment == "delivered"
+    )
+    if (not finished or decision.blocker_call_id or decision.review_scope_action != "none"
+            or not (kind == "none" or separate_offer or answer_offer)
+            or assessment not in {None, "delivered", "not_applicable"}
             or work is not None and (work.next_work is not None or decision.execution_scope != "goal")):
-        return work
+        return work, False
     from tars.agentic.objective.objective_semantics import unfinished_descendants
     from tars.agentic.objective.objective_storage import storage_for_state
     from tars.agentic.primary.primary_terminal_work import (
@@ -200,26 +217,31 @@ def with_answered_request(decision, work, state):
 
     scope = primary_scope_for_state(state)
     storage = storage_for_state(state)
-    if not scope or scope.get("retained_settled_root") or storage is None or not _answer_only_turn(decision, state):
-        return work
+    if not _answer_only_turn(decision, state):
+        return work, False
+    if not scope or storage is None:
+        return work, decision.next_action_basis != "required_work"
+    if scope.get("retained_settled_root"):
+        return work, True
     tree = storage.runtime(state.get("session_id") or state.get("id")).resume()
     root = tree.nodes.get(tree.focused_root_id)
     if (root is None or root.status in _TERMINAL or scope.get("root_id") != root.id
             or work is not None and work.expected_revision != tree.revision):
-        return work
+        return work, False
     written = list(work.completions) if work is not None else []
     recorded = {completion_node_id(completion, work, tree) for completion in written}
     open_steps = [node for _, node in unfinished_descendants(tree) if node.id not in recorded]
     if any(node.id != tree.active_node_id for node in open_steps):
-        return work
+        return work, False
     # Work an earlier message left open needs more than this answer.
     answered = [
         node for node in (*open_steps, root)
         if node.id not in recorded and node.criteria
         and node.source.turn_id == state.get("_current_turn_uid")
     ]
-    if not answered or any(node not in answered for node in open_steps):
-        return work
+    if (not answered or any(node not in answered for node in open_steps)
+            or answer_offer and root not in answered):
+        return work, False
     return TerminalWorkSelection(
         expected_revision=tree.revision, next_work=None,
         completions=[*written, *(
@@ -231,4 +253,4 @@ def with_answered_request(decision, work, state):
                 ],
             ) for node in answered
         )],
-    )
+    ), root in answered

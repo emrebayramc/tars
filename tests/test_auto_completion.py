@@ -49,7 +49,7 @@ def test_unfinished_or_offered_work_is_left_to_the_model():
                 review_scope_action="none", blocker_call_id="", no_next_action_reason="",
                 delivery_assessment=None)
     for change in ({"status": "blocked"}, {"next_action_kind": "execute"},
-                   {"execution_scope": "step"}, {"follow_up_requested": True},
+                   {"execution_scope": "step"},
                    {"no_next_action_reason": "waiting on CI"}):
         assert ac.fill_delivered_completion(SimpleNamespace(**{**base, **change}), {}) is False
 
