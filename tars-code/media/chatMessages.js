@@ -49,11 +49,14 @@ window.addEventListener('message', function(e) {
   if (m.type === 'serverLoad') {
     markLiveTurnActivity();
     var n = m.activeAgentTurns != null ? Number(m.activeAgentTurns) : 0;
-    var txt = n <= 0
-      ? 'Backend: responsive (idle)'
-      : (n === 1
-          ? 'Backend: responsive — 1 agent turn running (this session or another)'
-          : 'Backend: responsive — ' + n + ' agent turn(s) on this process (shared)');
+    if (n <= 0) {
+      if (serverLoadHintEl) serverLoadHintEl.remove();
+      serverLoadHintEl = null;
+      return;
+    }
+    var txt = n === 1
+      ? 'Backend: responsive — 1 agent turn running (this session or another)'
+      : 'Backend: responsive — ' + n + ' agent turn(s) on this process (shared)';
     if (!serverLoadHintEl) {
       serverLoadHintEl = document.createElement('div');
       serverLoadHintEl.className = 'server-load-hint';

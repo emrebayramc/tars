@@ -91,7 +91,8 @@ def fill_delivered_completion(decision, state) -> bool:
             or not (decision.next_action_kind == "none" or requested_offer)
             or decision.work_selection is not None or decision.constraint_selection is not None
             or decision.review_scope_action != "none" or decision.blocker_call_id
-            or decision.no_next_action_reason.strip()):
+            # "You asked for only this" explains a finished goal; any other reason may be a blocker.
+            or decision.no_next_action_reason.strip() and decision.no_next_action_scope != "user_limit"):
         _log.debug("auto_completion skipped: not a final goal completion")
         return False
     if decision.delivery_assessment is not None and decision.delivery_assessment.status != "delivered":

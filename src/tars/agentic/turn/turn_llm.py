@@ -50,6 +50,7 @@ from tars.agentic.model.llm_runtime import (
     _responses_reasoning_payload,
     _short_exception_for_user,
     _timeout,
+    model_failure_message,
 )
 from tars.agentic.model.request_admission import request_breakdown
 from tars.agentic.model.token_reservation import (
@@ -364,10 +365,7 @@ def _call_llm_with_retries(
                     )
                     return None
                 if _attempt == 3:
-                    state["assistant_text"] = (
-                        f"ERROR: LLM API failed on 4 consecutive attempts "
-                        f"({_short_exception_for_user(exc)}). Try again."
-                    )
+                    state["assistant_text"] = model_failure_message(exc)
                     return None
                 if _is_rate_limit_exception(exc):
                     sleep_sec = 15 * (2 ** _attempt)
@@ -440,10 +438,7 @@ def _call_llm_with_retries(
             except model_provider.exceptions.RateLimitError as exc:
                 _log.warning("LLM rate limit (attempt %d/4): %s", _attempt + 1, exc)
                 if _attempt == 3:
-                    state["assistant_text"] = (
-                        f"ERROR: {model} request failed after 4 attempts.\n\n"
-                        f"Provider error: {_short_exception_for_user(exc)}"
-                    )
+                    state["assistant_text"] = model_failure_message(exc)
                     return None
                 sleep_sec = 15 * (2 ** _attempt)
                 _log.info("rate limit backoff: sleeping %ds", sleep_sec)
@@ -492,10 +487,7 @@ def _call_llm_with_retries(
                 )
                 _log.warning("LLM API error (attempt %d/4): %s: %s", _attempt + 1, type(exc).__name__, exc)
                 if _attempt == 3:
-                    state["assistant_text"] = (
-                        f"ERROR: LLM API failed after 4 attempts: "
-                        f"{_short_exception_for_user(exc)}. Try again."
-                    )
+                    state["assistant_text"] = model_failure_message(exc)
                     return None
                 delay = 15 * (2 ** _attempt) if _is_rate_limit_exception(exc) else 2 ** _attempt
                 if not wait_for_turn_retry(state, turn_ref, delay):
@@ -522,10 +514,7 @@ def _call_llm_with_retries(
                 )
                 _log.warning("LLM API error (attempt %d/4): %s: %s", _attempt + 1, type(exc).__name__, exc)
                 if _attempt == 3:
-                    state["assistant_text"] = (
-                        f"ERROR: LLM API failed after 4 attempts: "
-                        f"{_short_exception_for_user(exc)}. Try again."
-                    )
+                    state["assistant_text"] = model_failure_message(exc)
                     return None
                 if not wait_for_turn_retry(state, turn_ref, 2 ** _attempt):
                     return None

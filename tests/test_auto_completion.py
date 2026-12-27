@@ -47,7 +47,7 @@ def test_unfinished_or_offered_work_is_left_to_the_model():
     base = dict(status="completed", execution_scope="goal", next_action_kind="none",
                 follow_up_requested=False, work_selection=None, constraint_selection=None,
                 review_scope_action="none", blocker_call_id="", no_next_action_reason="",
-                delivery_assessment=None)
+                no_next_action_scope=None, delivery_assessment=None)
     for change in ({"status": "blocked"}, {"next_action_kind": "execute"},
                    {"execution_scope": "step"},
                    {"no_next_action_reason": "waiting on CI"}):
