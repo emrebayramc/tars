@@ -5,6 +5,7 @@ from copy import deepcopy
 
 from tars.agentic.objective.objective_state import ChangeSet, ResolveInterpretation, TransitionNode
 from tars.agentic.objective.objective_storage import storage_for_state
+from tars.attachments import attachment_message_text
 
 _CHECKLIST_LIMIT = 32
 
@@ -53,7 +54,19 @@ def _blocked_details(state: dict, tree, focused) -> dict:
     }
 
 
+def _request_names(state: dict) -> dict[str, str]:
+    """What the user typed, for work named after a message with attachments."""
+    from tars.agentic.primary.primary_turn_scope import request_outcome
+
+    return {
+        request_outcome(entry["content"]): attachment_message_text(entry)
+        for entry in state.get("history") or []
+        if isinstance(entry, dict) and entry.get("attachment_names")
+    }
+
+
 def publish_compatibility_view(state: dict, tree) -> None:
+    names = _request_names(state)
     root = tree.nodes.get(tree.focused_root_id)
     active = tree.nodes.get(tree.active_node_id)
     focused = []
@@ -66,7 +79,7 @@ def publish_compatibility_view(state: dict, tree) -> None:
     blocked_details = _blocked_details(state, tree, focused)
     tasks = {
         node.id: {
-            "id": node.id, "description": node.outcome,
+            "id": node.id, "description": names.get(node.outcome, node.outcome),
             "status": "in_progress" if node.status == "active" else node.status,
             "required": node.required, "parent_id": node.parent_id,
             "objective_revision": tree.revision,
@@ -126,8 +139,10 @@ def publish_compatibility_view(state: dict, tree) -> None:
         "revision": tree.revision,
         "focused_root_id": tree.focused_root_id,
         "active_node_id": tree.active_node_id,
-        "main_objective": root.outcome if root else "",
-        "current_objective": active.outcome if active and active is not root else "",
+        "main_objective": names.get(root.outcome, root.outcome) if root else "",
+        "current_objective": (
+            names.get(active.outcome, active.outcome) if active and active is not root else ""
+        ),
         "constraints": constraints,
         "tasks": tasks,
         "checklist": {key: tasks[key] for key in shown if key in tasks},

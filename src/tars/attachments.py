@@ -42,6 +42,11 @@ def attachment_summary(attachments: list[dict[str, Any]]) -> str:
     return "Attachments:\n" + "\n".join(lines)
 
 
+def attachment_message_text(message: dict[str, Any]) -> str:
+    """What the user typed plus the names of the files they attached."""
+    return " ".join([*filter(None, [message["user_text"]]), *(f"[{name}]" for name in message["attachment_names"])])
+
+
 def images_from_text_paths(text: str) -> list[dict[str, str]]:
     images: list[dict[str, str]] = []
     for line in text.splitlines():

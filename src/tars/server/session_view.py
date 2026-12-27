@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from tars.attachments import attachment_message_text
+
 
 def _delivery_view(assessment: Any) -> Any:
     if not isinstance(assessment, dict):
@@ -62,7 +64,7 @@ def project_attachments(message: dict[str, Any]) -> dict[str, Any]:
     if not names:
         return message
     view = {key: value for key, value in message.items() if key not in {"user_text", "attachment_names"}}
-    view["content"] = " ".join([*filter(None, [message["user_text"]]), *(f"[{name}]" for name in names)])
+    view["content"] = attachment_message_text(message)
     return view
 
 
