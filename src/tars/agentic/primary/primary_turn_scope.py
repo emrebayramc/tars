@@ -22,6 +22,10 @@ from tars.agentic.objective.objective_state import (
 _TERMINAL = frozenset({"completed", "cancelled", "superseded"})
 
 
+def request_outcome(text):
+    return text if len(text) <= 1000 else shorten(text, width=320, placeholder="...")
+
+
 def primary_scope_receipt(tree, turn_id):
     return next((
         receipt for receipt in reversed(tree.history)
@@ -181,10 +185,7 @@ def primary_admission_operation(
             )]),
             intake_transition=metadata,
         )
-    outcome = (
-        item.user_text if len(item.user_text) <= 1000
-        else shorten(item.user_text, width=320, placeholder="...")
-    )
+    outcome = request_outcome(item.user_text)
     actions = []
     if approval_call_id is not None:
         metadata.update(approval_continuation=True, approved_call_id=approval_call_id)

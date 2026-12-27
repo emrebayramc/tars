@@ -95,6 +95,7 @@ def reject_model_terminal(
         state, "terminal_protocol_error", status="unclassified",
         error_type=type(error).__name__, error_detail=str(error),
     )
+    details = getattr(error, "details", None) or {}
     reason = (
         "FinishTurn missing or malformed" if stage == "terminal_transport"
         else error.status if isinstance(error, ObjectiveRuntimeError)
@@ -104,6 +105,8 @@ def reject_model_terminal(
         "TARS rejected this turn's terminal decision "
         f"({stage}: {reason}). The answer above was preserved, "
         "but no continuation or approval was admitted."
+    ) if details.get("issue") not in {"unfinished_authorized_work", "missing_root_completion"} else (
+        "TARS left this task open because some of its steps have no recorded result."
     )
     original = (turn_scratch(state).get("_citation_repair_source") or {}).get("content")
     try:

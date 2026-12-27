@@ -1,12 +1,16 @@
-"""Record a delivered, verified goal on the model's behalf.
+"""Record a delivered goal on the model's behalf.
 
 A finished change whose last check passed needs no hand-written completion
 record: TARS cites the turn's own successful edits and that check. Anything
 less certain (no edit, no passing check after the last edit, other open steps,
 a follow-up, a blocker) is left for the model to record in full.
+
+A request that changed nothing is delivered by its answer, so the answer
+completes the work this same turn opened for it.
 """
 from __future__ import annotations
 
+import json
 import logging
 
 from tars.runtime_context import turn_scratch
@@ -155,3 +159,76 @@ def fill_delivered_completion(decision, state) -> bool:
             next_action_impact=None,
         )
     return True
+
+
+def _answer_only_turn(decision, state) -> bool:
+    """Nothing this turn ran could have changed the workspace or an outside system."""
+    from tars.agentic.tools.tool_mutation import tool_can_mutate
+
+    for entry in state.get("_turn_function_chain") or []:
+        if entry.get("turn_id") != state.get("_current_turn_id"):
+            continue
+        if entry.get("mutation_paths"):
+            return False
+        # The model reports that these only looked something up for its explanation.
+        if entry.get("name") in {"Shell", "Task"} and decision.execution_scope == "answer":
+            continue
+        if tool_can_mutate(entry.get("name"), json.loads(entry.get("arguments_json") or "{}")):
+            return False
+    return True
+
+
+def with_answered_request(decision, work, state):
+    """Return work plus the completions the final answer itself delivers."""
+    if (decision.status != "completed" or decision.blocker_call_id
+            or decision.review_scope_action != "none"
+            or not (decision.next_action_kind == "none"
+                    or decision.next_action_kind == "execute" and decision.next_action_scope == "new_goal")
+            or decision.delivery_assessment is not None
+            and decision.delivery_assessment.status not in {"delivered", "not_applicable"}
+            or work is not None and (work.next_work is not None or decision.execution_scope != "goal")):
+        return work
+    from tars.agentic.objective.objective_semantics import unfinished_descendants
+    from tars.agentic.objective.objective_storage import storage_for_state
+    from tars.agentic.primary.primary_terminal_work import (
+        CriterionObservation,
+        TerminalWorkSelection,
+        WorkCompletion,
+        completion_node_id,
+    )
+    from tars.agentic.primary.primary_turn_scope import primary_scope_for_state
+
+    scope = primary_scope_for_state(state)
+    storage = storage_for_state(state)
+    if not scope or scope.get("retained_settled_root") or storage is None or not _answer_only_turn(decision, state):
+        return work
+    tree = storage.runtime(state.get("session_id") or state.get("id")).resume()
+    root = tree.nodes.get(tree.focused_root_id)
+    if (root is None or root.status in _TERMINAL or scope.get("root_id") != root.id
+            or work is not None and work.expected_revision != tree.revision):
+        return work
+    written = list(work.completions) if work is not None else []
+    recorded = {completion_node_id(completion, work, tree) for completion in written}
+    open_steps = [node for _, node in unfinished_descendants(tree) if node.id not in recorded]
+    if any(node.id != tree.active_node_id for node in open_steps):
+        return work
+    # Work an earlier message left open needs more than this answer.
+    answered = [
+        node for node in (*open_steps, root)
+        if node.id not in recorded and node.criteria
+        and node.source.turn_id == state.get("_current_turn_uid")
+    ]
+    if not answered or any(node not in answered for node in open_steps):
+        return work
+    return TerminalWorkSelection(
+        expected_revision=tree.revision, next_work=None,
+        completions=[*written, *(
+            WorkCompletion(
+                node_id=node.id, reason="The final answer is what was asked for.",
+                observations=[
+                    CriterionObservation(criterion_id=c.id, evidence_kind="answer", source_call_ids=[])
+                    for c in node.criteria
+                ],
+            ) for node in answered
+        )],
+    )

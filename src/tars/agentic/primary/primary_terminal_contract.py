@@ -292,7 +292,7 @@ def _use_verified_record(decision, state, error) -> bool:
 
 
 def _commit_terminal_contract(decision, state):
-    from tars.agentic.primary.primary_auto_completion import fill_delivered_completion
+    from tars.agentic.primary.primary_auto_completion import fill_delivered_completion, with_answered_request
     from tars.agentic.pull_requests.pr_review_profile import require_review_snapshot_for_completion
     from tars.agentic.terminal.terminal_read_repair import require_supported_repair
 
@@ -319,6 +319,7 @@ def _commit_terminal_contract(decision, state):
             "invalid_acceptance", "an informational answer does not advance objective work",
             issue="answer_scope_work",
         )
+    work = with_answered_request(decision, work, state)
     if constraints is None and work is None:
         _validate_root_decision(decision, state)
         return
