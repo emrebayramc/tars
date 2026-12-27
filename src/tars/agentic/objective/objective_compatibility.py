@@ -98,6 +98,16 @@ def publish_compatibility_view(state: dict, tree) -> None:
         key == tree.focused_root_id or tasks[key]["status"] != "superseded"
     )]
     shown = ids[:_CHECKLIST_LIMIT]
+    # A new message keeps finished work in the tree until it selects its own.
+    finished_earlier = (
+        primary is not None
+        and (primary.operation.intake_transition or {}).get("retained_settled_root") is True
+        and not any(
+            node_id in tasks for receipt in tree.history
+            if receipt.operation.source.turn_id == state.get("_current_turn_uid")
+            for node_id in receipt.affected_node_ids
+        )
+    )
     ancestry = []
     node = active or root
     while node is not None:
@@ -123,6 +133,7 @@ def publish_compatibility_view(state: dict, tree) -> None:
         "checklist": {key: tasks[key] for key in shown if key in tasks},
         "checklist_revision": selection.revision if selection else tree.revision,
         "omitted": max(0, len(ids) - len(shown)),
+        "finished_earlier": finished_earlier,
         **({
             "current_node_ids": sorted(current),
             "historical_work_count": sum(node_id not in current for node_id in tree.nodes),
@@ -185,7 +196,7 @@ def compatibility_snapshot(state: dict, *, current_only=False) -> dict:
                 "historical_work_count", sum(node["id"] not in shown for node in nodes),
             )
             nodes = [node for node in nodes if node["id"] in shown]
-        checklist = task_view(state, checklist=True)
+        checklist = {} if view.get("finished_earlier") else task_view(state, checklist=True)
         if len(checklist) > 1:
             # The goal is shown as the objective; as a task it repeats its first step.
             checklist.pop(view["focused_root_id"], None)
@@ -205,11 +216,14 @@ def compatibility_snapshot(state: dict, *, current_only=False) -> dict:
             },
         }
     legacy = not tree_enabled(state)
+    checklist = task_view(state, checklist=True)
+    if checklist == state.get("_finished_task_list"):
+        checklist = {}
     return {
         "main_objective": str(state.get("main_objective") or "") if legacy else "",
         "current_objective": str(state.get("current_objective") or "") if legacy else "",
         "objective_revision": None,
-        "task_list": list(task_view(state, checklist=True).values()),
+        "task_list": list(checklist.values()),
         "objective_tree": None,
     }
 

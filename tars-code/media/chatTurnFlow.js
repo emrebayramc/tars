@@ -97,6 +97,86 @@ function queueMessage(text, files) {
   renderQueue();
 }
 
+/** Takes a waiting message out of the queue; one already being sent stays. */
+function removeQueued(entry) {
+  var index = queuedMessage.indexOf(entry);
+  if (index === -1 || entry.sending) return false;
+  queuedMessage.splice(index, 1);
+  saveQueuedMessages();
+  return true;
+}
+
+function queueRow(entry, next) {
+  var unbound = entry.sessionId === window.TARS_QUEUED_MESSAGES.PENDING_SESSION_ID;
+  var item = document.createElement('div');
+  item.className = 'queue-item';
+
+  var circle = document.createElement('span');
+  circle.className = 'queue-circle';
+
+  var msgText = document.createElement('span');
+  msgText.className = 'queue-text';
+  var label = entry.text;
+  if (!label && entry.approval) label = (entry.approval.decision === 'approve' ? 'Approve ' : 'Reject ') + entry.approval.kind;
+  msgText.textContent = label.length > 80 ? label.slice(0, 80) + '\u2026' : label;
+
+  var actions = document.createElement('span');
+  actions.className = 'queue-actions';
+
+  var editBtn = document.createElement('button');
+  editBtn.className = 'queue-action-btn queue-edit';
+  editBtn.innerHTML = '\u270f';
+  editBtn.addEventListener('click', function() {
+    if (!removeQueued(entry)) return;
+    inp.value = entry.text || '';
+    inp.dispatchEvent(new Event('input'));
+    inp.style.height = '';
+    inp.style.height = Math.min(inp.scrollHeight, MESSAGE_INPUT_MAX_HEIGHT) + 'px';
+    pendingFiles = (entry.files || []).slice();
+    renderThumbs(); renderQueue();
+    updateSendButton();
+    inp.focus();
+  });
+  actions.appendChild(editBtn);
+
+  // Messages go in order, so only the next one can be sent now.
+  if (next) {
+    var sendNowBtn = document.createElement('button');
+    sendNowBtn.className = 'queue-action-btn';
+    sendNowBtn.innerHTML = '\u2191';
+    sendNowBtn.title = unbound ? 'Choose a session before sending' : entry.backendUnverified ? 'Edit and verify this message before sending' : busy ? 'Interrupt & send now' : entry.retryBlocked ? 'Retry queued message' : 'Send next queued message';
+    sendNowBtn.disabled = !!(unbound || entry.backendUnverified);
+    sendNowBtn.addEventListener('click', function() { requestQueuedSendNow(entry); });
+    actions.appendChild(sendNowBtn);
+  }
+
+  if (unbound && activeTabId) {
+    var moveBtn = document.createElement('button');
+    moveBtn.className = 'queue-action-btn';
+    moveBtn.textContent = 'Move to this session';
+    moveBtn.addEventListener('click', function() { assignPendingQueue(activeTabId, entry.id); });
+    actions.appendChild(moveBtn);
+  }
+
+  var deleteBtn = document.createElement('button');
+  deleteBtn.className = 'queue-action-btn';
+  deleteBtn.innerHTML = '\ud83d\uddd1';
+  deleteBtn.title = 'Delete';
+  deleteBtn.addEventListener('click', function() {
+    if (!removeQueued(entry)) return;
+    renderQueue();
+    updateSendButton();
+    // The deleted message may have been holding up the next one.
+    if (!busy) flushQueue();
+  });
+  actions.appendChild(deleteBtn);
+
+  item.appendChild(circle);
+  item.appendChild(msgText);
+  item.appendChild(actions);
+  return item;
+}
+
 function renderQueue() {
   var visibleQueue = currentQueue();
   var unbound = visibleQueue.length && visibleQueue[0].sessionId === window.TARS_QUEUED_MESSAGES.PENDING_SESSION_ID;
@@ -119,82 +199,9 @@ function renderQueue() {
   header.textContent = visibleQueue.length + ' Queued' + (unbound ? ' (session unconfirmed)' : visibleQueue[0].backendUnverified ? ' (backend and delivery unverified)' : visibleQueue[0].retryBlocked ? ' (retry manually)' : visibleQueue[0].sending ? ' (delivery unconfirmed)' : '');
   container.appendChild(header);
 
-  var item = document.createElement('div');
-  item.className = 'queue-item';
-
-  var circle = document.createElement('span');
-  circle.className = 'queue-circle';
-
-  var msgText = document.createElement('span');
-  msgText.className = 'queue-text';
-  var queuedLabel = visibleQueue[0].text;
-  var queuedApproval = visibleQueue[0].approval;
-  if (!queuedLabel && queuedApproval) queuedLabel = (queuedApproval.decision === 'approve' ? 'Approve ' : 'Reject ') + queuedApproval.kind;
-  msgText.textContent = queuedLabel.length > 80 ? queuedLabel.slice(0, 80) + '\u2026' : queuedLabel;
-
-  var actions = document.createElement('span');
-  actions.className = 'queue-actions';
-
-  var editBtn = document.createElement('button');
-  editBtn.className = 'queue-action-btn';
-  editBtn.innerHTML = '\u270f';
-  editBtn.id = 'editQueued';
-  editBtn.addEventListener('click', function() {
-    var index = window.TARS_QUEUED_MESSAGES.firstIndex(queuedMessage, visibleQueue[0].sessionId);
-    if (index === -1) return;
-    if (queuedMessage[index].sending) return;
-    var q = queuedMessage.splice(index, 1)[0];
-    saveQueuedMessages();
-    inp.value = q.text || '';
-    inp.dispatchEvent(new Event('input'));
-    inp.style.height = '';
-    inp.style.height = Math.min(inp.scrollHeight, MESSAGE_INPUT_MAX_HEIGHT) + 'px';
-    pendingFiles = (q.files || []).slice();
-    renderThumbs(); renderQueue();
-    updateSendButton();
-    inp.focus();
+  visibleQueue.forEach(function(entry, position) {
+    container.appendChild(queueRow(entry, position === 0));
   });
-
-  var sendNowBtn = document.createElement('button');
-  sendNowBtn.className = 'queue-action-btn';
-  sendNowBtn.innerHTML = '\u2191';
-  sendNowBtn.title = unbound ? 'Choose a session before sending' : visibleQueue[0].backendUnverified ? 'Edit and verify this message before sending' : busy ? 'Interrupt & send now' : visibleQueue[0].retryBlocked ? 'Retry queued message' : 'Send next queued message';
-  sendNowBtn.disabled = !!(unbound || visibleQueue[0].backendUnverified);
-  sendNowBtn.addEventListener('click', function() {
-    requestQueuedSendNow(visibleQueue[0]);
-  });
-
-  var deleteBtn = document.createElement('button');
-  deleteBtn.className = 'queue-action-btn';
-  deleteBtn.innerHTML = '\ud83d\uddd1';
-  deleteBtn.title = 'Delete';
-  deleteBtn.addEventListener('click', function() {
-    var index = window.TARS_QUEUED_MESSAGES.firstIndex(queuedMessage, visibleQueue[0].sessionId);
-    if (index === -1) return;
-    if (queuedMessage[index].sending) return;
-    queuedMessage.splice(index, 1);
-    saveQueuedMessages();
-    renderQueue();
-    updateSendButton();
-    // The deleted message may have been holding up the next one.
-    if (!busy) flushQueue();
-  });
-
-  actions.appendChild(editBtn);
-  actions.appendChild(sendNowBtn);
-  if (unbound && activeTabId) {
-    var moveBtn = document.createElement('button');
-    moveBtn.className = 'queue-action-btn';
-    moveBtn.textContent = 'Move to this session';
-    moveBtn.addEventListener('click', function() { assignPendingQueue(activeTabId, visibleQueue[0].id); });
-    actions.appendChild(moveBtn);
-  }
-  actions.appendChild(deleteBtn);
-
-  item.appendChild(circle);
-  item.appendChild(msgText);
-  item.appendChild(actions);
-  container.appendChild(item);
   updateEditButton();
 }
 
@@ -294,10 +301,11 @@ function updateSendButton() {
 
 /** Editing puts the queued message in the box, so what is typed there has to go first. */
 function updateEditButton() {
-  var edit = document.getElementById('editQueued');
-  if (!edit) return;
-  edit.disabled = !!(inp.value.trim() || pendingFiles.length);
-  edit.title = edit.disabled ? 'Send or clear what you are typing first' : 'Edit';
+  var drafting = !!(inp.value.trim() || pendingFiles.length);
+  document.querySelectorAll('.queue-edit').forEach(function(edit) {
+    edit.disabled = drafting;
+    edit.title = drafting ? 'Send or clear what you are typing first' : 'Edit';
+  });
 }
 
 function requestCancel() {

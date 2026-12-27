@@ -64,6 +64,7 @@ SESSION_PERSISTED_FIELDS = frozenset({
     "_remote_execution_required",
     "_file_changes",
     "_task_list",
+    "_finished_task_list",
     "_usage",
     "_usage_calls",
     "_agent_usage",
