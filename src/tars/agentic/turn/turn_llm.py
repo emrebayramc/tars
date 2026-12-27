@@ -7,7 +7,12 @@ from collections.abc import Callable
 from typing import Any
 
 from tars import model_provider
-from tars.agentic.context.chain_instructions import record_instruction_payload
+from tars.agentic.context.chain_instructions import (
+    instructions_in_input,
+    place_instructions,
+    record_instruction_payload,
+    stream_request_kwargs,
+)
 from tars.agentic.context.chain_replay import _bounded_auto_disabled_replay
 from tars.agentic.context.context_pressure import _model_max_output_tokens
 from tars.agentic.context.context_telemetry import (
@@ -186,9 +191,16 @@ def _call_llm_with_retries(
             request_chained = bool(rk.get("previous_response_id"))
             request_input = prepared_input.items
             request_instructions, request_segments = instructions, instruction_segments
-            stream_kwargs = {
-                **rk, "instructions": request_instructions, "input": request_input, "stream": True,
-            }
+            send_input, instructions_sent_in_input = request_input, False
+            if instructions_in_input(model):
+                send_input, instructions_sent_in_input = place_instructions(
+                    state, instructions=request_instructions, segments=request_segments,
+                    input_items=request_input, previous_response_id=rk.get("previous_response_id"),
+                )
+            stream_kwargs = stream_request_kwargs(
+                rk, input_items=send_input, instructions=request_instructions,
+                instructions_in_input=instructions_sent_in_input,
+            )
 
             bd = log_and_span_context_breakdown(
                 session_id=str(sid),
@@ -322,6 +334,7 @@ def _call_llm_with_retries(
                         request_segments = instruction_segments
                         resp, prepared_input = recovery_resp
                         request_chained = False
+                        instructions_sent_in_input = False
                         used_non_stream_recovery = True
                         break
                     recovery_detail = str(
@@ -535,7 +548,7 @@ def _call_llm_with_retries(
         record_submitted_input(state, prepared_input, acknowledge_steering=not commentary_only)
         record_instruction_payload(
             state, response_id=resp.id, instructions=request_instructions,
-            segments=request_segments,
+            segments=request_segments, instructions_in_input=instructions_sent_in_input,
         )
         record_request_envelope(
             state, response_id=resp.id,
