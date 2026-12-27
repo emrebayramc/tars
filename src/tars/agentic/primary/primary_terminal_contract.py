@@ -19,14 +19,19 @@ _log = logging.getLogger("tars.agentic")
 
 def validate_terminal_proposal(decision, state):
     work = decision.work_selection
+    # A requested suggestion outside the finished work waits for the user to pick it.
+    separate_offer = (
+        decision.status != "working" and decision.follow_up_requested
+        and decision.next_action_kind == "execute" and decision.next_action_scope == "new_goal"
+        and decision.next_action_basis in {"additional_confidence", "behavior_change"}
+        and not (work and work.next_work is not None)
+    )
     proposal_repair = turn_scratch(state).get("_terminal_proposal_repair")
     if proposal_repair:
         issue, requested = proposal_repair
-        separate_offer = (issue == "optional_follow_up" and requested and decision.follow_up_requested
-                          and decision.next_action_kind == "execute" and decision.next_action_scope == "new_goal"
-                          and decision.next_action_basis == "additional_confidence")
         allowed = {"input", "approval"} if issue == "unselected_user_choice" else {"input", "none"}
-        if (decision.status == "working" or (decision.next_action_kind not in allowed and not separate_offer)
+        if (decision.status == "working" or (decision.next_action_kind not in allowed
+                                               and not (requested and separate_offer))
                 or (work and work.next_work is not None)):
             raise ObjectiveContractError(
                 "invalid_acceptance", "a rejected proposal cannot become selected work during correction",
@@ -39,17 +44,14 @@ def validate_terminal_proposal(decision, state):
             "invalid_acceptance", "do not select work before the user chooses or approves it",
             issue="unselected_user_choice",
         )
-    if decision.next_action_kind == "execute":
+    if decision.next_action_kind == "execute" and not separate_offer:
         if decision.next_action_basis == "behavior_change":
             raise ObjectiveContractError(
                 "invalid_acceptance",
                 "changing the requested behavior needs a user decision, not an executable continuation",
                 issue="unselected_behavior_change",
             )
-        if decision.next_action_basis == "additional_confidence" and not (
-            decision.status != "working" and decision.follow_up_requested and decision.next_action_scope == "new_goal"
-            and not (work and work.next_work is not None)
-        ):
+        if decision.next_action_basis == "additional_confidence":
             raise ObjectiveContractError(
                 "invalid_acceptance", "additional confidence is not unfinished delivery work",
                 issue="optional_follow_up",
@@ -297,10 +299,27 @@ def _commit_terminal_contract(decision, state):
     from tars.agentic.terminal.terminal_read_repair import require_supported_repair
 
     fill_delivered_completion(decision, state)
-    validate_terminal_proposal(decision, state)
+    written = decision.work_selection
+    if written is not None and not written.completions and written.next_work is None:
+        written = None
+    if decision.execution_scope == "answer" and (
+        written is not None or decision.status == "working" or decision.review_scope_action != "none"
+    ):
+        raise ObjectiveContractError(
+            "invalid_acceptance", "an informational answer does not advance objective work",
+            issue="answer_scope_work",
+        )
+    work, settled = with_answered_request(decision, written, state)
+    if settled and decision.execution_scope == "answer" and decision.next_action_kind != "none":
+        # An answer that settles its request leaves nothing to continue. What it
+        # offers is a new goal that waits for the user to pick it.
+        if decision.next_action_kind == "execute":
+            decision.next_action_scope, decision.next_action_basis = "new_goal", None
+    else:
+        validate_terminal_proposal(decision, state)
     require_supported_repair(state, decision)
     require_review_snapshot_for_completion(state, decision)
-    constraints, work = decision.constraint_selection, decision.work_selection
+    constraints = decision.constraint_selection
     scope = primary_scope_for_state(state)
     if scope and scope.get("retained_settled_root") and (
         (work is not None and (work.completions or work.next_work is not None))
@@ -310,16 +329,6 @@ def _commit_terminal_contract(decision, state):
             "invalid_acceptance", "the prior root is settled; no current work is selected",
             issue="settled_root_work",
         )
-    if work is not None and not work.completions and work.next_work is None:
-        work = None
-    if decision.execution_scope == "answer" and (
-        work is not None or decision.status == "working" or decision.review_scope_action != "none"
-    ):
-        raise ObjectiveContractError(
-            "invalid_acceptance", "an informational answer does not advance objective work",
-            issue="answer_scope_work",
-        )
-    work = with_answered_request(decision, work, state)
     if constraints is None and work is None:
         _validate_root_decision(decision, state)
         return

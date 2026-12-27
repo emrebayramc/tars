@@ -246,7 +246,8 @@ def terminal_contract_repair_input(content, state, error, emit):
                                   "Do not relabel the check as required_work.",
             "unselected_behavior_change": "State what the user chose and how the alternative behaves differently. "
                                           "Ask which behavior they want with next_action_kind=input; do not select "
-                                          "or implement the replacement. An experiment is not a design choice.",
+                                          "or implement the replacement. An experiment is not a design choice. "
+                                          "If follow-up was requested, you may offer it separately as new_goal.",
             "missing_action_basis": "Classify the executable proposal by its actual relation to the requested "
                                     "outcome. Use next_action_basis=null if there is no executable proposal.",
         }[issue]

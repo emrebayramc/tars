@@ -107,7 +107,8 @@ def terminal_decision(content):
         ) from error
     # Repairable contract check: the model can reissue the same answer with a
     # corrected action or no-action reason, not a hard schema ValidationError.
-    reason_required = decision.status != "working" and decision.follow_up_requested
+    # A completed answer can make the requested offer in its own text.
+    reason_required = decision.status not in {"working", "completed"} and decision.follow_up_requested
     if decision.next_action_kind == "none" and reason_required and (
         not decision.no_next_action_reason.strip() or decision.no_next_action_scope == "user_limit"
     ):

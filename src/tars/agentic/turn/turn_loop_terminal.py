@@ -198,9 +198,13 @@ def complete_model_terminal(
     except (ValueError, ObjectiveRuntimeError) as exc:
         reject_model_terminal(content, state, exc, finish, session_id, stage=stage)
         return
-    from tars.agentic.turn.run_loop_helpers import terminal_action_offer
+    from tars.agentic.terminal.terminal_rendering import terminal_action_data, terminal_action_offer
 
-    offer = terminal_action_offer(content, text)
+    updates = {
+        "_terminal_next_action": terminal_action_offer(content, text),
+        **question_updates,
+        **receipt_updates,
+    }
 
     def admit_terminal() -> None:
         blocker = decision.blocker_call_id if decision is not None else ""
@@ -218,6 +222,9 @@ def complete_model_terminal(
             blocker = resolved
         commit_terminal_contract(decision, state)
         if decision is not None:
+            if updates["_terminal_next_action"] is not None:
+                # Admission can separate the offer from the goal this turn finished.
+                updates["_terminal_next_action"] = terminal_action_data(decision.model_dump_json())
             from tars.agentic.pull_requests.delivery_context import record_delivery_assessment
             from tars.agentic.pull_requests.pr_review_profile import end_review_scope
 
@@ -238,11 +245,7 @@ def complete_model_terminal(
     try:
         finish(
             cost_warnings(state, text),
-            updates={
-                "_terminal_next_action": offer,
-                **question_updates,
-                **receipt_updates,
-            },
+            updates=updates,
             before_publish=admit_terminal,
         )
     except (ValueError, ObjectiveRuntimeError) as exc:
