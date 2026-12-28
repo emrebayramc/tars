@@ -237,7 +237,7 @@ SESSION_TOOL_DEFINITIONS = [
                 "properties": {
                     "query": {
                         "type": "string",
-                        "description": "Optional words to filter the tool catalog by name or description.",
+                        "description": "Optional words to search tool names and descriptions; best matches come first.",
                     },
                     "tool_name": {
                         "type": "string",

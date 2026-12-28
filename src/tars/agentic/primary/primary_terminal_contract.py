@@ -251,14 +251,14 @@ def _terminal_update_args(tree, constraints, work, expected_revision, turn_uid, 
 
 
 # A hand-written completion record refused for one of these reasons is only
-# bookkeeping gone wrong: a citation that does not resolve to a usable result, or
-# a root left open. When TARS can verify the delivery itself, its own record
+# bookkeeping gone wrong: a citation that does not resolve to a usable result, a
+# mistyped step ID, or a root left open. When TARS can verify the delivery itself, its own record
 # replaces the refused one instead of a second model call.
 _RECORD_ISSUES = frozenset({
     "ineligible_observation", "unknown_call", "stale_read", "failed_execution",
     "unconfirmed_execution", "ambiguous_observation", "reported_execution_failure",
     "saved_evidence_index", "criterion_mismatch", "unfinished_child",
-    "unfinished_authorized_work", "missing_root_completion",
+    "unfinished_authorized_work", "missing_root_completion", "unknown_node",
 })
 
 
@@ -280,13 +280,16 @@ def commit_terminal_contract(decision, state):
 
 
 def _use_verified_record(decision, state, error) -> bool:
-    from tars.agentic.primary.primary_auto_completion import fill_delivered_completion
+    from tars.agentic.primary.primary_auto_completion import fill_delivered_completion, with_answered_request
 
     if error.details.get("issue") not in _RECORD_ISSUES or decision.work_selection is None:
         return False
     written = decision.work_selection
     decision.work_selection = None
-    if fill_delivered_completion(decision, state):
+    if fill_delivered_completion(decision, state) or (
+        # Without the mistyped record, the answer to a request that changed nothing closes it.
+        error.details.get("issue") == "unknown_node" and with_answered_request(decision, None, state)[1]
+    ):
         _log.info("terminal record replaced by verified completion after %s", error.details.get("issue"))
         return True
     decision.work_selection = written
@@ -346,6 +349,15 @@ def _commit_terminal_contract(decision, state):
     if storage is None:
         raise ObjectiveRuntimeError("storage_disabled", "Objective Tree storage is disabled")
     tree = storage.runtime(state.get("session_id") or state.get("id")).resume()
+    unknown = [
+        completion.node_id for completion in (work.completions if work is not None else [])
+        if completion.node_id is not None and completion.node_id not in tree.nodes
+    ]
+    if unknown:
+        raise ObjectiveContractError(
+            "invalid_acceptance", "completion names a step that does not exist", issue="unknown_node",
+            unknown_node_ids=unknown, active_node_id=tree.active_node_id, root_id=tree.focused_root_id,
+        )
     # Replaying the same decision must not acquire a new identity after a root change.
     selections = {
         "constraints": constraints.model_dump() if constraints is not None else None,

@@ -142,6 +142,8 @@ def terminal_answer(content: str) -> str:
 
 def continuation_for_working(content, state, emit):
     decision = terminal_decision(content)
+    if decision is not None and not decision.answer.strip():
+        raise ObjectiveContractError("invalid_acceptance", "the answer is empty", issue="missing_answer")
     if decision is None or decision.status != "working":
         return None
     scratch = turn_scratch(state)
