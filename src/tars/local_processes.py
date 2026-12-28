@@ -33,6 +33,7 @@ class LocalProcess:
 
 _LOCK = threading.RLock()
 _RUNNING: dict[int, LocalProcess] = {}
+_SHUTTING_DOWN = threading.Event()
 
 if os.name == "nt":
     # PowerShell is the Windows shell models write most reliably; cmd quoting
@@ -90,7 +91,7 @@ def start_local_process(argv, cwd, state, turn_token, call_id, **kwargs):
     owner = _owner(state)
     with _LOCK:
         event = state.get("_local_process_cancellation")
-        if (owner.get("_session_deleted") or owner.get("_turn_token") != turn_token
+        if (_SHUTTING_DOWN.is_set() or owner.get("_session_deleted") or owner.get("_turn_token") != turn_token
                 or isinstance(event, threading.Event) and event.is_set()):
             return None
         process = subprocess.Popen(
@@ -171,8 +172,24 @@ def cancel_local_processes(state, turn_token, *, wait_seconds=3):
     with _LOCK:
         processes = [item for item in _RUNNING.values()
                      if item.owner is state and item.turn_token == turn_token]
-        for item in processes:
-            item.cancelled.set()
+    return _cancel(processes, wait_seconds)
+
+
+def accept_local_processes():
+    _SHUTTING_DOWN.clear()
+
+
+def shut_down_local_processes():
+    """Start no more commands and end the running ones: none may outlive the server unseen."""
+    with _LOCK:
+        _SHUTTING_DOWN.set()
+        processes = list(_RUNNING.values())
+    return _cancel(processes, 3)
+
+
+def _cancel(processes, wait_seconds):
+    for item in processes:
+        item.cancelled.set()
     deadline = time.monotonic() + wait_seconds
     for item in processes:
         item.collected.wait(max(0, deadline - time.monotonic()))

@@ -16,6 +16,11 @@ _REPORTED_RUN = (
     "with status=completed, execution_scope=answer and null work_selection and delivery_assessment. "
     "That does not apply to a run meant to change, fix or deliver something. Otherwise: "
 )
+_STOPPED_CHANGE = (
+    "If the user asked for this change and told you to leave whatever the check shows, that is finished: keep the "
+    "answer, with status=completed, execution_scope=goal, null work_selection and delivery_assessment, "
+    "no_next_action_scope=user_limit and the user's instruction as no_next_action_reason. Otherwise: "
+)
 
 
 def terminal_contract_repair_input(content, state, error, emit):
@@ -83,7 +88,8 @@ def terminal_contract_repair_input(content, state, error, emit):
     stale = issue == "stale_read" or any(f["issue"] == "stale_read" for f in failures)
     failed = issue == "failed_execution" or any(f["issue"] == "failed_execution" for f in failures)
     # A correction must not turn a request the model called unmet into a finished one.
-    reported_run = _REPORTED_RUN if data.get("status") == "completed" else ""
+    completed = data.get("status") == "completed"
+    reported_run = _REPORTED_RUN + _STOPPED_CHANGE if completed else ""
     scratch["_terminal_control_repair_only"] = not resume_work and not stale
     if issue in _CHOICE_ISSUES:
         scratch["_terminal_proposal_repair"] = (issue, data.get("follow_up_requested") is True)
@@ -198,7 +204,7 @@ def terminal_contract_repair_input(content, state, error, emit):
         )
     elif issue == "unfinished_authorized_work":
         repair_context = content
-        correction = (
+        correction = (_STOPPED_CHANGE if completed else "") + (
             "The user authorized the whole outcome, not just the last experiment. "
             "If existing observations establish the requested root criteria, complete the root "
             "with those receipts and hand off. Otherwise continue feasible required work now. "
@@ -227,7 +233,7 @@ def terminal_contract_repair_input(content, state, error, emit):
         )
     elif issue == "missing_root_completion":
         repair_context = content
-        correction = (
+        correction = (_STOPPED_CHANGE if completed else "") + (
             f"You assessed root {error.details['root_id']} as delivered. Include "
             f"expected_revision={error.details['revision']} in work_selection and complete its "
             f"criteria {error.details['criteria']} using existing observations, completing finished "

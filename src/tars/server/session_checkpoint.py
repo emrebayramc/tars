@@ -12,6 +12,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from tars.agentic.tools.interrupted_local_calls import STARTED_LOCAL_CALLS
 from tars.server import postgres_checkpoint
 from tars.server.approval_admission_recovery import APPROVAL_STARTED_UID, UNSTARTED_APPROVAL, unstarted_approval_uid
 
@@ -24,6 +25,10 @@ _REMOTE_RECOVERY_KEYS = (
     "_objective_result_observations",
     "_execution_budget",
     "_pending_user_text",
+    # Where this turn's tools run. A resumed turn must not move them to the server.
+    "_remote_execution_required",
+    "_remote_executor_tools",
+    "_remote_executor_tools_turn_uid",
     "_tool_calls_pending",
     "_remote_tool_leases",
     "_tool_result_inbox",
@@ -218,6 +223,8 @@ def append_checkpoint_journal(
 
             if incremental:
                 record["journal_version"] = 2
+                if kind == "objective_result_dispatch" and STARTED_LOCAL_CALLS in state:
+                    record["state"][STARTED_LOCAL_CALLS] = deepcopy(state[STARTED_LOCAL_CALLS])
                 if kind == "background_delivery":
                     record["state"].update({
                         key: deepcopy(state[key]) for key in _BACKGROUND_RECOVERY_KEYS
@@ -362,7 +369,7 @@ def replay_checkpoint_journal(
         recovery_keys = (
             *_REMOTE_RECOVERY_KEYS, *_BACKGROUND_RECOVERY_KEYS,
             "_turn_evidence_rounds", "_tool_evidence_by_turn",
-            "_turn_evidence_rounds_by_turn",
+            "_turn_evidence_rounds_by_turn", STARTED_LOCAL_CALLS,
         )
         for key in recovery_keys:
             if key in recovery_state:

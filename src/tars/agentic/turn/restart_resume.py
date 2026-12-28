@@ -173,9 +173,10 @@ def resume_after_model_call(state: dict[str, Any]) -> None:
         from `_tool_evidence_by_turn` by
         `tars.server.session_helpers._rehydrate_in_flight_chain`.
 
-    The model call that died produced no tool calls and no side effects, so
-    re-entering the loop replays the recorded chain and asks for the next step
-    again. The turn keeps its id, objective, task list and verbatim evidence.
+    A model call that died produced no side effects, so re-entering the loop
+    replays the recorded chain and asks for the next step again. A local tool
+    that died with the server is recorded with an unknown outcome first.
+    The turn keeps its id, objective, task list and verbatim evidence.
     That is what separates this from the user resending "continue" as a fresh
     turn: a fresh turn inherits the chain as its *oldest* entries, which makes
     them the first the replay budget demotes to stubs, so the model pays for
@@ -193,6 +194,9 @@ def resume_after_model_call(state: dict[str, Any]) -> None:
             "resume_after_model_call: no pending user text — cannot rebuild the turn input"
         )
         return
+    from tars.agentic.tools.interrupted_local_calls import record_interrupted_calls
+
+    record_interrupted_calls(state, user_text)
     sid = state.get("session_id") or state.get("id") or "?"
     chain = state.get("_turn_function_chain") or []
     _log.info(

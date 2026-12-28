@@ -62,6 +62,7 @@ def build_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        from tars.local_processes import accept_local_processes, shut_down_local_processes
         from tars.metrics import get_metrics
         from tars.server.session_recovery import schedule_startup_reconcile
 
@@ -78,12 +79,14 @@ def build_app(
         active = channel_mgr.active_channels
         if active:
             _log.info("channels started: %s", active)
+        accept_local_processes()
         schedule_startup_reconcile(ctx)
         write_local_backend_record()
         try:
             yield
         finally:
             remove_local_backend_record()
+        await asyncio.to_thread(shut_down_local_processes)
         from tars.agentic.integrations.local_browser import close_all_browser_sessions
 
         await asyncio.to_thread(close_all_browser_sessions)

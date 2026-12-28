@@ -35,9 +35,10 @@ At backend startup, scan every persisted session under `<working_dir>/
   If no executor claims a batch before the receipt deadline, retain it without
   a worker and resume only after the complete batch reaches the durable inbox.
 - **Resumable via model call** (`_turn_in_flight=True`, no pending tool calls,
-  but the original user text and turn id are on disk): the dead model call had
-  no side effects, so a worker re-enters the same turn and asks the model for
-  the next step against the rehydrated chain. Case 2 above used to be treated
+  but the original user text and turn id are on disk): a dead model call had
+  no side effects, and a local tool that was cut off is recorded with an unknown
+  outcome, so a worker re-enters the same turn and asks the model for the next
+  step against the rehydrated chain. Case 2 above used to be treated
   as fatal, which forced the user to type "continue" — and that fresh turn
   inherits the dead turn's evidence as its oldest entries, so the replay budget
   demotes all of it to stubs and the model re-does work it cannot see. Bounded
@@ -374,7 +375,10 @@ def _spawn_resume_worker(
             clear_result_broker(state)
 
         try:
-            restore_recovery_result_broker(state)
+            # A result channel sends the turn's tools to the client. A turn whose tools
+            # run in this server must not get one: nobody would answer.
+            if pending_batches or state.get("_remote_execution_required"):
+                restore_recovery_result_broker(state)
             state["_recovery_resume_active"] = True
             live_parked = state.get("_live_parked_turn") == (state.get("_current_turn_uid"), state.get("_turn_token"))
             if ctx.objective_storage is not None and not live_parked:
@@ -459,10 +463,10 @@ def _resume_thread_body(
         resume_after_remote_tool_dispatch,
     )
     from tars.server.agent_turns import (
-        active_agent_turn_begin as _begin,
+        active_agent_turn_end as _end,
     )
     from tars.server.agent_turns import (
-        active_agent_turn_end as _end,
+        resumed_agent_turn_begin as _begin,
     )
 
     slot = _begin()

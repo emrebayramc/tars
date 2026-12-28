@@ -116,7 +116,8 @@ TERMINAL_RESPONSE_JSON_SCHEMA: dict[str, Any] = {
                 "completion of the unfinished focused root by exact node_id, not just its active "
                 "child. Complete children before parents; never cite skill/planning calls. "
                 "When status is completed, nothing is left or offered, and a check run after your "
-                "last edit passed, leave this null: TARS records completion from this turn's "
+                "last edit passed or the user told you to stop there (user_limit), "
+                "leave this null: TARS records completion from this turn's "
                 "edits and that check."
             ),
         },
