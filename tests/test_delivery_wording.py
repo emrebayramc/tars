@@ -8,6 +8,7 @@ def test_commit_push_and_pr_only_when_asked():
     assert "without Git or a remote is not a blocker" in CORE_TEXT
 
 
-def test_finished_change_completes_root_before_answering():
-    assert "complete the root objective with those calls as evidence" in CORE_TEXT
+def test_finished_change_is_answered_without_a_completion_call():
+    assert "records the completion from those calls" in CORE_TEXT
+    assert "no separate completion call is needed" in CORE_TEXT
     assert "are a suggested new goal, not unfinished work to wait on" in CORE_TEXT

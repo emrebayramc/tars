@@ -75,6 +75,33 @@ def _short(text: str, limit: int = 200) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+def _requested_offer(decision) -> bool:
+    return (
+        decision.next_action_kind == "execute" and decision.follow_up_requested
+        and decision.next_action_basis in {"additional_confidence", "behavior_change"}
+    )
+
+
+def final_goal_completion(decision) -> bool:
+    """The answer reports the goal finished, with nothing of it left open.
+
+    A suggestion for a distinct outcome (a new goal to run, wait for or ask
+    about, such as a staging check) leaves the finished goal finished.
+    """
+    separate_goal = (
+        decision.next_action_scope == "new_goal"
+        and decision.next_action_kind in {"execute", "wait", "input"}
+    )
+    return not (
+        decision.status != "completed" or decision.execution_scope != "goal"
+        or not (decision.next_action_kind == "none" or _requested_offer(decision) or separate_goal)
+        or decision.work_selection is not None or decision.constraint_selection is not None
+        or decision.review_scope_action != "none" or decision.blocker_call_id
+        # "You asked for only this" explains a finished goal; any other reason may be a blocker.
+        or decision.no_next_action_reason.strip() and decision.no_next_action_scope != "user_limit"
+    )
+
+
 def fill_delivered_completion(decision, state) -> bool:
     """Fill work_selection and delivery_assessment for a verified delivery.
 
@@ -83,16 +110,8 @@ def fill_delivered_completion(decision, state) -> bool:
     """
     if decision is None:
         return False
-    requested_offer = (
-        decision.next_action_kind == "execute" and decision.follow_up_requested
-        and decision.next_action_basis in {"additional_confidence", "behavior_change"}
-    )
-    if (decision.status != "completed" or decision.execution_scope != "goal"
-            or not (decision.next_action_kind == "none" or requested_offer)
-            or decision.work_selection is not None or decision.constraint_selection is not None
-            or decision.review_scope_action != "none" or decision.blocker_call_id
-            # "You asked for only this" explains a finished goal; any other reason may be a blocker.
-            or decision.no_next_action_reason.strip() and decision.no_next_action_scope != "user_limit"):
+    requested_offer = _requested_offer(decision)
+    if not final_goal_completion(decision):
         _log.debug("auto_completion skipped: not a final goal completion")
         return False
     if decision.delivery_assessment is not None and decision.delivery_assessment.status != "delivered":
