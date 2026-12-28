@@ -5,6 +5,7 @@
   var sessionEffort = '';
   var modelBackendScope = '';
   var modelKnown = false;
+  var changingTo = {};
 
   // Keep the same session scoping on both the dashboard and chat surfaces.
   window.addEventListener('message', function(event) {
@@ -31,6 +32,9 @@
       modelKnown = typeof message.sessionModel === 'string' && message.loading !== true;
     } else if (message.type === 'modelUpdate' && message.sessionId === panelSessionId && typeof message.sessionModel === 'string') {
       pinnedSessionModel = message.sessionModel;
+    } else if (message.type === 'modelChanging') {
+      changingTo[message.sessionId] = message.name;
+      if (message.sessionId === panelSessionId) renderActiveModelWidget(currentActiveModel);
     } else if (message.type === 'effortUpdate' && message.sessionId === panelSessionId) {
       sessionEffort = message.sessionEffort;
       renderActiveModelWidget(currentActiveModel);
@@ -501,8 +505,9 @@
     pill.type = 'button';
     pill.className = 'model-pill';
     pill.title = 'Change active model' + (currentActiveModel.model ? ' (' + currentActiveModel.model + ')' : '');
-    pill.textContent = name;
-    pill.disabled = !panelSessionId || !window.TARS_WEBVIEW_API;
+    var nextName = changingTo[panelSessionId];
+    pill.textContent = nextName ? 'Changing to ' + nextName + '\u2026' : name;
+    pill.disabled = !!nextName || !panelSessionId || !window.TARS_WEBVIEW_API;
     pill.addEventListener('click', function() {
       window.TARS_WEBVIEW_API.postMessage({ type: 'changeSessionModel', sessionId: panelSessionId, currentModel: pinnedSessionModel || currentActiveModel.model });
     });
@@ -531,7 +536,7 @@
     change.textContent = 'Change model';
     change.disabled = pill.disabled;
     change.title = change.disabled ? 'Waiting for the session to load' :
-      'Keep this chat history and start a new response chain on another model';
+      'Keep this chat and continue it with another model';
     change.addEventListener('click', function() { pill.click(); });
     bar.appendChild(change);
     if (currentActiveModel.rationale) {

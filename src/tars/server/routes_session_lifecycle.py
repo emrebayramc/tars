@@ -284,6 +284,7 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
                 status_code=409,
             )
         from tars import model_provider
+        from tars.agentic.model.llm_runtime import model_failure_reason
         from tars.llm_request_capture import request_capture
         from tars.server.client_provider_credentials import qwen_connection
 
@@ -318,7 +319,7 @@ def register_session_lifecycle_routes(app: FastAPI, ctx: ServerContext) -> None:
                 await asyncio.to_thread(
                     _save_session, working_dir=ctx.working_dir, session_id=session_id, state=state,
                 )
-                return JSONResponse({"ok": False, "error": "Model readiness check failed"}, status_code=503)
+                return JSONResponse({"ok": False, "error": model_failure_reason(exc)}, status_code=503)
             await asyncio.to_thread(
                 _save_session, working_dir=ctx.working_dir, session_id=session_id, state=state
             )

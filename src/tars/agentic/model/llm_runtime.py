@@ -148,12 +148,12 @@ def _short_exception_for_user(exc: BaseException, *, limit: int = 360) -> str:
     return detail[: limit - 1].rstrip() + "…"
 
 
-def model_failure_message(exc: BaseException) -> str:
-    """Say what a failed model call means and what to do, then quote the provider."""
+def model_failure_reason(exc: BaseException) -> str:
+    """Say what a failed model call means and what to do."""
     model = getattr(exc, "model", "") or "the model"
     status = getattr(exc, "status_code", None)
     if isinstance(exc, model_provider.ModelConfigurationError):
-        return f"ERROR: The model isn't set up. {exc}"
+        return f"The model isn't set up. {exc}"
     if status in (401, 403):
         text = (
             f"The model provider refused access to {model}. Check the provider's API key: choose "
@@ -177,7 +177,15 @@ def model_failure_message(exc: BaseException) -> str:
         text = "The model provider is having problems. Try again in a few minutes."
     else:
         text = f"The model provider couldn't handle the request to {model}."
-    return f"ERROR: {text}\n\nDetails: {_short_exception_for_user(exc)}"
+    return text
+
+
+def model_failure_message(exc: BaseException) -> str:
+    """The reason a model call failed, then what the provider said."""
+    text = f"ERROR: {model_failure_reason(exc)}"
+    if isinstance(exc, model_provider.ModelConfigurationError):
+        return text
+    return f"{text}\n\nDetails: {_short_exception_for_user(exc)}"
 
 
 def _is_quota_exhausted(exc: BaseException) -> bool:
