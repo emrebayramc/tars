@@ -38,12 +38,21 @@ def _provider_context():
     if _CONTEXT is None:
         if "forkserver" in multiprocessing.get_all_start_methods():
             ctx = multiprocessing.get_context("forkserver")
-            ctx.set_forkserver_preload([__name__, "tars.agentic.model.responses_stream"])
+            ctx.set_forkserver_preload([__name__, *_FORKSERVER_PRELOAD])
         else:
             ctx = multiprocessing.get_context("spawn")
         _CONTEXT = ctx
     return _CONTEXT
 
+
+# The OpenAI client loads its responses resource and stream types lazily, on the first
+# ``client.responses`` access: about 0.4 s that every request process would pay before
+# sending. Importing them in the fork server pays it once.
+_FORKSERVER_PRELOAD = (
+    "tars.agentic.model.responses_stream",
+    "openai.resources.responses",
+    "openai.lib.streaming.responses",
+)
 
 _CONTEXT = None
 
