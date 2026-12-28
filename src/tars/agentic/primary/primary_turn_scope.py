@@ -406,8 +406,13 @@ def publish_primary_scope(state, tree):
         "request_source_kind": instruction_source_kind(tree, state, receipt.operation.source.turn_id),
         "prior_continuation_blocker": blocker_context,
     }
+    from tars.agentic.primary.primary_auto_completion import only_answers_can_deliver
     from tars.agentic.pull_requests.pr_work_scope import selected_pr_work
 
+    if (root is not None and root.status not in _TERMINAL
+            and root.source.turn_id != receipt.operation.source.turn_id
+            and only_answers_can_deliver(root, state)):
+        state["_primary_turn_scope"]["unanswered_request"] = root.outcome
     selection = selected_pr_work(state)
     profile = state.get("_pr_review_execution")
     restored_review = (
@@ -485,6 +490,13 @@ def format_primary_scope_record(state):
         "prior_continuation_blocker": scope.get("prior_continuation_blocker") or None,
         "delivery_context": delivery_context(state),
     }
+    if scope.get("unanswered_request"):
+        payload["unanswered_request"] = {
+            "text": scope["unanswered_request"],
+            "closing": "If your final answer delivers this earlier request, set execution_scope to "
+                       "goal, even for a short answer. If it only responds to the new message, "
+                       "leave this request open.",
+        }
     return (
         "Current user request record; supersedes earlier request records.\n"
         + json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")

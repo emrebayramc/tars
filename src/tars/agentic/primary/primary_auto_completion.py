@@ -121,7 +121,7 @@ def final_goal_completion(decision) -> bool:
         # "Do only this" is often called a step; it still finishes a request this turn opened.
         or not (decision.execution_scope == "goal" or decision.execution_scope == "step" and user_stopped)
         or not (decision.next_action_kind == "none" or _requested_offer(decision) or separate_goal)
-        or decision.work_selection is not None or decision.constraint_selection is not None
+        or decision.work_selection is not None
         or decision.review_scope_action != "none" or decision.blocker_call_id
         # "You asked for only this" explains a finished goal; any other reason may be a blocker.
         or decision.no_next_action_reason.strip() and not user_stopped
@@ -174,6 +174,11 @@ def fill_delivered_completion(decision, state) -> bool:
         tree = storage.runtime(state.get("session_id") or state.get("id")).resume()
     except ObjectiveRuntimeError:
         _log.debug("auto_completion skipped: objective state unavailable")
+        return False
+    # A restriction the model records with its ending is saved together with this record.
+    restrictions = decision.constraint_selection
+    if restrictions is not None and restrictions.expected_revision != tree.revision:
+        _log.debug("auto_completion skipped: restrictions name another revision")
         return False
     root = tree.nodes.get(tree.focused_root_id)
     if root is None or root.status in _TERMINAL or scope.get("root_id") != root.id:
@@ -250,6 +255,16 @@ def answer_only_turn(decision, state) -> bool:
     return True
 
 
+def only_answers_can_deliver(root, state) -> bool:
+    """Nothing run for this request so far could have changed anything."""
+    from tars.agentic.tools.tool_mutation import tool_can_mutate
+
+    return not any(
+        origin.get("root_id") == root.id and tool_can_mutate(origin.get("name"), None)
+        for origin in (state.get("_objective_result_origins") or {}).values()
+    )
+
+
 def with_answered_request(decision, work, state):
     """Return work plus the completions the final answer itself delivers, and
     whether the answer leaves nothing of its request open."""
@@ -296,11 +311,13 @@ def with_answered_request(decision, work, state):
     open_steps = [node for _, node in unfinished_descendants(tree) if node.id not in recorded]
     if any(node.id != tree.active_node_id for node in open_steps):
         return work, False
-    # Work an earlier message left open needs more than this answer.
+    # Work an earlier message left open needs more than this answer, unless the
+    # model says that the goal is reached and no work was ever done for it.
+    delivers_earlier = decision.execution_scope == "goal" and only_answers_can_deliver(root, state)
     answered = [
         node for node in (*open_steps, root)
         if node.id not in recorded and node.criteria
-        and node.source.turn_id == state.get("_current_turn_uid")
+        and (delivers_earlier or node.source.turn_id == state.get("_current_turn_uid"))
     ]
     if (not answered or any(node not in answered for node in open_steps)
             or answer_offer and root not in answered):
