@@ -1,7 +1,7 @@
 """Record a delivered goal on the model's behalf.
 
 A finished change whose last check passed needs no hand-written completion
-record: TARS cites the turn's own successful edits and that check. The edits
+record: TARS cites the request's own successful edits and that check. The edits
 alone are enough when the user told TARS to stop there, whatever a check shows,
 or when no command ran after them, none failed before, and the model, sent back
 once, says again that the goal is finished.
@@ -45,15 +45,29 @@ def _confirmed_unchecked(state) -> bool:
     )
 
 
-def _verified_change_refs(state, user_stopped=False) -> list[str]:
+def _earlier_entries(state, root) -> list[dict]:
+    """What earlier turns did for this request, such as edits made before the user pressed Stop."""
+    origins = state.get("_objective_result_origins") or {}
+    return [
+        entry for turn, chain in (state.get("_tool_evidence_by_turn") or {}).items()
+        if str(turn) != str(state.get("_current_turn_id"))
+        for entry in chain or []
+        if isinstance(entry, dict) and not entry.get("inherited")
+        and (origins.get(entry.get("call_id")) or {}).get("root_id") == root.id
+    ]
+
+
+def _verified_change_refs(state, user_stopped=False, root=None) -> list[str]:
     from tars.agentic.evidence.tool_evidence_ref import tool_evidence_ref
     from tars.agentic.objective.objective_evidence_tool import _successful_shell_status
 
     turn_id = state.get("_current_turn_id")
     entries = [
-        entry for entry in state.get("_turn_function_chain") or []
-        if isinstance(entry, dict) and entry.get("turn_id") == turn_id
-        and isinstance(entry.get("call_id"), str)
+        entry for entry in (*(_earlier_entries(state, root) if root is not None else ()), *(
+            entry for entry in state.get("_turn_function_chain") or []
+            if isinstance(entry, dict) and entry.get("turn_id") == turn_id
+        ))
+        if isinstance(entry.get("call_id"), str)
         and not entry.get("is_error") and not entry.get("execution_status")
     ]
     edits = [i for i, entry in enumerate(entries) if entry.get("name") in _EDIT_TOOLS]
@@ -200,7 +214,7 @@ def fill_delivered_completion(decision, state) -> bool:
         _log.debug("auto_completion skipped: active step shape")
         return False
     user_stopped = decision.no_next_action_scope == "user_limit"
-    refs = _verified_change_refs(state, user_stopped)
+    refs = _verified_change_refs(state, user_stopped, root)
     if not refs:
         _log.debug("auto_completion skipped: no verified change")
         return False
