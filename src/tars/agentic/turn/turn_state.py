@@ -372,6 +372,7 @@ def _try_non_stream_recovery_call(
     from tars.agentic.context.context_pressure import _model_max_output_tokens
     from tars.agentic.model.llm_retry import (
         TurnModelCancelledError,
+        wait_for_connection,
         wait_for_turn_retry,
     )
     from tars.agentic.model.request_admission import admit_primary_request
@@ -459,6 +460,14 @@ def _try_non_stream_recovery_call(
                 )
                 if not wait_for_turn_retry(state, turn_ref, sleep_s):
                     return None
+                continue
+            if (
+                isinstance(exc, model_provider.APIConnectionError)
+                and attempt < max_attempts - 1
+                and wait_for_connection(
+                    state, turn_ref, kwargs["model"], kwargs.get("api_base"), attempt,
+                )
+            ):
                 continue
             _log.error(
                 "non-stream recovery call failed after %d attempt(s): %s: %s",

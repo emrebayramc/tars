@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-import random
+import logging
 import time
 from typing import Any
+
+import httpx
 
 from tars import model_provider
 from tars.agentic.model.llm_runtime import (
@@ -12,6 +14,8 @@ from tars.agentic.model.llm_runtime import (
 )
 from tars.agentic.tools.remote_tool_bridge import _turn_was_invalidated
 
+_log = logging.getLogger("tars.agentic")
+_CONNECTION_WAIT_SECONDS = 300
 
 class TurnModelCancelledError(Exception):
     """The turn was invalidated while its provider call was pending."""
@@ -35,20 +39,31 @@ def wait_for_rate_limit(state: dict[str, Any], turn_ref: object, attempt: int) -
     return wait_for_turn_retry(state, turn_ref, seconds)
 
 
-__all__ = ["is_retryable_provider_api_error", "retry_backoff_seconds"]
-
-
-def retry_backoff_seconds(
-    attempt: int,
-    *,
-    base_seconds: float = 0.75,
-    max_seconds: float = 12.0,
-    jitter_seconds: float = 0.25,
-) -> float:
-    """Exponential backoff with bounded random jitter for retryable LLM failures."""
-    exp = min(max_seconds, base_seconds * (2 ** max(0, attempt - 1)))
-    jitter = random.uniform(0.0, max(0.0, jitter_seconds))
-    return min(max_seconds, exp + jitter)
+def wait_for_connection(
+    state: dict[str, Any], turn_ref: object, model: str, api_base: str | None, attempt: int,
+) -> bool:
+    """Wait until the provider's address answers again. False when cancelled or it stays away."""
+    address = api_base or (
+        "https://api.anthropic.com" if model.startswith("anthropic/") else "https://api.openai.com"
+    )
+    deadline = time.monotonic() + _CONNECTION_WAIT_SECONDS
+    _emit_progress_if_possible(
+        state, "No connection to the model provider. Waiting for it to come back…",
+    )
+    pause = 2 ** attempt
+    while wait_for_turn_retry(state, turn_ref, pause):
+        try:
+            # Any answer will do: this only asks whether the address can be reached.
+            httpx.get(address, timeout=3)
+        except httpx.TransportError as exc:
+            if time.monotonic() >= deadline:
+                _log.warning("model provider still unreachable, giving up: %s", exc)
+                return False
+            pause = 2
+            continue
+        _emit_progress_if_possible(state, "The connection is back. Continuing…")
+        return True
+    return False
 
 
 def is_retryable_provider_api_error(exc: BaseException) -> bool:

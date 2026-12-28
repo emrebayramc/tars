@@ -182,16 +182,20 @@ export function createWebviewMessageController(
       }, String(typed.currentModel || ""));
       if (!model || model === typed.currentModel || scope !== backendScopeId(opts.serverUrl()) ||
           opts.surfaceState(webview).currentSessionId !== sessionId) return;
+      const name = model.split("/").pop();
       const confirm = await host().ui.modal(
-        "warn",
-        "Changing models keeps this chat history, but the next response must replay local context instead of continuing the previous model's response chain. Change only when the session is idle.",
-        undefined, "Change model",
+        "info", `Change this chat to ${name}?`,
+        "The chat is kept. Your next message sends all of it to the new model, which can cost more than usual.",
+        "Change model",
       );
       if (confirm !== "Change model" || scope !== backendScopeId(opts.serverUrl()) ||
           opts.surfaceState(webview).currentSessionId !== sessionId) return;
+      // TARS tries the new model first, which takes a few seconds.
+      opts.broadcastToWebviews({ type: "modelChanging", sessionId, name });
       if (await saveSessionChoice(webview, sessionId, "model", { model })) {
-        opts.broadcastToWebviews({ type: "modelUpdate", sessionId, sessionModel: model, activeModel: { model, display_name: model.split("/").pop() } });
+        opts.broadcastToWebviews({ type: "modelUpdate", sessionId, sessionModel: model, activeModel: { model, display_name: name } });
       }
+      opts.broadcastToWebviews({ type: "modelChanging", sessionId });
       return;
     }
     if (typed.type === "changeSessionEffort") {

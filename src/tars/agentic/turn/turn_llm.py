@@ -40,6 +40,7 @@ from tars.agentic.model.llm_attempt_telemetry import attribute_stream_usage, con
 from tars.agentic.model.llm_retry import (
     TurnModelCancelledError,
     is_retryable_provider_api_error,
+    wait_for_connection,
     wait_for_rate_limit,
     wait_for_turn_retry,
 )
@@ -487,8 +488,15 @@ def _call_llm_with_retries(
                 if _attempt == 3:
                     state["assistant_text"] = model_failure_message(exc)
                     return None
-                if not (wait_for_rate_limit(state, turn_ref, _attempt) if _is_rate_limit_exception(exc)
-                        else wait_for_turn_retry(state, turn_ref, 2 ** _attempt)):
+                if isinstance(exc, model_provider.APIConnectionError):
+                    if not wait_for_connection(
+                        state, turn_ref, model, connection.get("api_base"), _attempt,
+                    ):
+                        if not _turn_was_invalidated(state, turn_ref):
+                            state["assistant_text"] = model_failure_message(exc)
+                        return None
+                elif not (wait_for_rate_limit(state, turn_ref, _attempt) if _is_rate_limit_exception(exc)
+                          else wait_for_turn_retry(state, turn_ref, 2 ** _attempt)):
                     return None
                 input_snapshot = _build_iteration_input(state, user_text)
                 turn_scratch(state)["_response_chaining_next_input"] = "full_replay"
