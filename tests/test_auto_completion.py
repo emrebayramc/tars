@@ -43,15 +43,30 @@ def test_no_refs_from_an_earlier_turn(monkeypatch):
     assert ac._verified_change_refs(_state([old, _shell("s1")], monkeypatch)) == []
 
 
+_FINISHED = dict(status="completed", execution_scope="goal", next_action_kind="none",
+                 next_action_scope="continuation", next_action_basis=None,
+                 follow_up_requested=False, work_selection=None, constraint_selection=None,
+                 review_scope_action="none", blocker_call_id="", no_next_action_reason="",
+                 no_next_action_scope=None, delivery_assessment=None)
+
+
 def test_unfinished_or_offered_work_is_left_to_the_model():
-    base = dict(status="completed", execution_scope="goal", next_action_kind="none",
-                follow_up_requested=False, work_selection=None, constraint_selection=None,
-                review_scope_action="none", blocker_call_id="", no_next_action_reason="",
-                no_next_action_scope=None, delivery_assessment=None)
     for change in ({"status": "blocked"}, {"next_action_kind": "execute"},
+                   {"next_action_kind": "wait"}, {"next_action_kind": "input"},
+                   {"next_action_kind": "approval", "next_action_scope": "new_goal"},
                    {"execution_scope": "step"},
                    {"no_next_action_reason": "waiting on CI"}):
-        assert ac.fill_delivered_completion(SimpleNamespace(**{**base, **change}), {}) is False
+        decision = SimpleNamespace(**{**_FINISHED, **change})
+        assert ac.final_goal_completion(decision) is False
+        assert ac.fill_delivered_completion(decision, {}) is False
+
+
+def test_a_suggested_new_goal_leaves_the_finished_goal_finished():
+    # "Completed; next, run it against staging" is a separate outcome, not open work.
+    assert ac.final_goal_completion(SimpleNamespace(**_FINISHED)) is True
+    for kind in ("execute", "wait", "input"):
+        decision = SimpleNamespace(**{**_FINISHED, "next_action_kind": kind, "next_action_scope": "new_goal"})
+        assert ac.final_goal_completion(decision) is True
 
 
 def test_a_failed_edit_attempt_is_not_cited(monkeypatch):
