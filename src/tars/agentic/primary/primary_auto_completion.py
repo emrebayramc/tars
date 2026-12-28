@@ -2,7 +2,9 @@
 
 A finished change whose last check passed needs no hand-written completion
 record: TARS cites the turn's own successful edits and that check. The edits
-alone are enough when the user told TARS to stop there, whatever a check shows.
+alone are enough when the user told TARS to stop there, whatever a check shows,
+or when no command ran after them, none failed before, and the model, sent back
+once, says again that the goal is finished.
 Anything less certain (no edit, no passing check after the last edit, other open steps,
 required follow-up, a blocker) is left for the model to record in full.
 
@@ -24,6 +26,25 @@ _EDIT_TOOLS = {"Write", "MultiFileBulkStrReplace", "Delete"}
 _MAX_REFS = 16
 
 
+def _confirmed_unchecked(state) -> bool:
+    """Sent back once, the model finished again; no command failed or ran after the last edit."""
+    from tars.agentic.objective.objective_evidence_tool import _successful_shell_status
+
+    scratch = turn_scratch(state)
+    if not (scratch.get("_goal_stop_repair_evidence") or scratch.get("_completion_rejection_used")):
+        return False
+    entries = [
+        entry for entry in state.get("_turn_function_chain") or []
+        if isinstance(entry, dict) and entry.get("turn_id") == state.get("_current_turn_id")
+    ]
+    edits = [i for i, entry in enumerate(entries) if entry.get("name") in _EDIT_TOOLS]
+    runs = [i for i, entry in enumerate(entries) if entry.get("name") == "Shell"]
+    return (
+        bool(edits) and not any(i > edits[-1] for i in runs)
+        and all(_successful_shell_status(state, entries[i]) for i in runs)
+    )
+
+
 def _verified_change_refs(state, user_stopped=False) -> list[str]:
     from tars.agentic.evidence.tool_evidence_ref import tool_evidence_ref
     from tars.agentic.objective.objective_evidence_tool import _successful_shell_status
@@ -41,14 +62,15 @@ def _verified_change_refs(state, user_stopped=False) -> list[str]:
     checks = [i for i, entry in enumerate(entries)
               if i > edits[-1] and entry.get("name") == "Shell"
               and _successful_shell_status(state, entry)]
-    if not checks and not user_stopped:
+    unchecked = user_stopped or _confirmed_unchecked(state)
+    if not checks and not unchecked:
         return []
     # Cite only what completion admission accepts: a failed edit attempt (say,
     # text not found) is not proof, even when a later retry succeeded.
     citable = _citable_call_ids(state, [entries[i]["call_id"] for i in edits + checks[-1:]])
     edits = [i for i in edits if entries[i]["call_id"] in citable]
     checked = [entries[i]["call_id"] for i in checks[-1:] if entries[i]["call_id"] in citable]
-    if not edits or not checked and not user_stopped:
+    if not edits or not checked and not unchecked:
         return []
     picked = [entries[i]["call_id"] for i in edits][-(_MAX_REFS - 1):] + checked
     return [tool_evidence_ref(call_id) for call_id in picked]
@@ -186,7 +208,11 @@ def fill_delivered_completion(decision, state) -> bool:
             for c in node.criteria
         ]
 
-    outcome = "the user asked TARS to stop there." if user_stopped else "the check run after the last edit passed."
+    outcome = (
+        "the user asked TARS to stop there." if user_stopped else
+        "no command was run after the last edit." if _confirmed_unchecked(state) else
+        "the check run after the last edit passed."
+    )
     reason = "Changed as requested; " + outcome
     completions = []
     if active is not None:

@@ -196,13 +196,22 @@ export async function toolMcpListTools(args: Record<string, any>, cwd: string): 
     return JSON.stringify({ tools: available.filter(tool => tool.name === toolName), unavailable }, null, 2);
   }
   const terms = query.split(/\s+/).filter(Boolean);
+  const matches = (tool: { name: string; description?: string }) => {
+    const text = `${tool.name} ${tool.description || ""}`.toLowerCase();
+    return terms.filter(term => text.includes(term)).length;
+  };
+  // Best match first: a search rarely uses exactly the words of a tool's description.
   const tools = available
-    .filter(tool => terms.every(term => `${tool.name} ${tool.description || ""}`.toLowerCase().includes(term)))
-    .map(tool => ({
+    .map(tool => ({ tool, score: matches(tool) }))
+    .filter(({ score }) => !terms.length || score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map(({ tool }) => ({
       name: tool.name,
       description: String(tool.description || "").replace(/\s+/g, " ").trim().slice(0, 160),
     }));
-  return JSON.stringify({ tools, unavailable }, null, 2);
+  const note = !tools.length && available.length
+    ? { note: `None of the ${available.length} available tools match this query. List them without a query.` } : {};
+  return JSON.stringify({ tools, ...note, unavailable }, null, 2);
 }
 
 export async function toolMcpCallTool(args: Record<string, any>, cwd: string): Promise<string> {

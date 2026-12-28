@@ -36,6 +36,7 @@ def terminal_contract_repair_input(content, state, error, emit):
         *_CHOICE_ISSUES, "missing_action_basis", "required_follow_up",
         "unfinished_authorized_work", "answer_scope_work", "invalid_terminal_fields",
         "root_revision_requires_reconciliation", "invalid_constraint_retirement",
+        "missing_answer", "unknown_node",
     }
     if not invalid_reference and not bad_citation and not bad_decision:
         return None
@@ -49,7 +50,7 @@ def terminal_contract_repair_input(content, state, error, emit):
     if not isinstance(data, dict):
         return None
     answer = str(data.get("answer") or "").strip()
-    if not answer:
+    if not answer and issue not in {"missing_answer", "invalid_terminal_fields"}:
         return None
     kind = data.get("next_action_kind") or "none"
     resume_work = data.get("execution_scope") == "goal" and issue in {
@@ -142,6 +143,16 @@ def terminal_contract_repair_input(content, state, error, emit):
         correction = (
             f"These terminal fields failed validation: {json.dumps(field_errors, ensure_ascii=False)}. "
             "Correct each of them."
+        )
+    elif issue == "missing_answer":
+        repair_context = content
+        correction = "Keep the other fields if they are right."
+    elif issue == "unknown_node":
+        repair_context = content
+        correction = (
+            f"work_selection names steps that do not exist: {error.details['unknown_node_ids']}. "
+            f"The active step is {error.details['active_node_id']} and the root is {error.details['root_id']}. "
+            "Copy these IDs exactly."
         )
     elif issue == "answer_scope_work":
         correction = (
@@ -310,6 +321,8 @@ def terminal_contract_repair_input(content, state, error, emit):
         if expected is not None:
             correction += f" Focused-root criterion IDs: {expected}."
     answer_instruction = (
+        "You sent no answer, so the user saw nothing. Write the answer for the user. "
+        if not answer else
         "Your delivery claim needs a root completion receipt. "
         if issue == "missing_root_completion" else
         "Your premature final answer was not published. Reassess the remaining work. "
