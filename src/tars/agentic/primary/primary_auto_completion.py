@@ -181,7 +181,7 @@ def answer_only_turn(decision, state) -> bool:
         if entry.get("mutation_paths"):
             return False
         # The model reports that these only looked something up for its explanation.
-        if entry.get("name") in {"Shell", "Task"} and decision.execution_scope == "answer":
+        if entry.get("name") in {"Shell", "Task", "MCPCallTool"} and decision.execution_scope == "answer":
             continue
         if tool_can_mutate(entry.get("name"), json.loads(entry.get("arguments_json") or "{}")):
             return False

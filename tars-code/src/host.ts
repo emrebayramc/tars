@@ -156,7 +156,8 @@ export interface McpTool {
 
 /** The MCP servers of each repository. They start when a repository first uses them. */
 export interface HostMcp {
-  listTools(root: string): Promise<McpTool[]>;
+  /** `unavailable` says why each other server cannot be used. */
+  listTools(root: string): Promise<{ tools: McpTool[]; unavailable: Record<string, string> }>;
   callTool(root: string, name: string, args: Record<string, unknown>): Promise<unknown>;
 }
 

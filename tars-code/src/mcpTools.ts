@@ -3,6 +3,8 @@ import * as path from "path";
 import { host } from "./host";
 import { isMcpRateLimited, MCP_RATE_LIMIT_TERMINAL, mcpToolResultText } from "./mcpResult";
 
+/** Both names are in use for the list of servers. */
+const SERVER_KEYS = ["mcpServers", "servers"];
 const MCP_SERVER_NAME_RE = /^[A-Za-z0-9_.-]{1,80}$/;
 
 function mcpConfigPath(cwd: string): string {
@@ -21,11 +23,11 @@ function readMcpConfig(configPath: string): Record<string, any> {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error("MCP config must be a JSON object");
   }
-  if (!data.mcpServers) {
-    data.mcpServers = {};
-  }
-  if (!data.mcpServers || typeof data.mcpServers !== "object" || Array.isArray(data.mcpServers)) {
-    throw new Error("MCP config mcpServers must be an object");
+  data.mcpServers ||= {};
+  for (const key of SERVER_KEYS) {
+    if (data[key] && (typeof data[key] !== "object" || Array.isArray(data[key]))) {
+      throw new Error(`MCP config ${key} must be an object`);
+    }
   }
   if (!data.version) {
     data.version = 1;
@@ -90,7 +92,7 @@ function redactKeyValues(value: unknown): Record<string, string> {
 
 function redactedMcpConfig(data: Record<string, any>): Record<string, any> {
   const out = JSON.parse(JSON.stringify(data));
-  for (const server of Object.values(out.mcpServers || {})) {
+  for (const server of SERVER_KEYS.flatMap(key => Object.values(out[key] || {}))) {
     if (!server || typeof server !== "object") {
       continue;
     }
@@ -145,7 +147,6 @@ export async function toolManageMcpServers(args: Record<string, any>, cwd: strin
   const operation = String(args.operation || "").trim().toLowerCase();
   const configPath = mcpConfigPath(cwd);
   const data = readMcpConfig(configPath);
-  const servers = data.mcpServers as Record<string, any>;
 
   if (operation === "list") {
     return JSON.stringify({
@@ -156,8 +157,9 @@ export async function toolManageMcpServers(args: Record<string, any>, cwd: strin
 
   const name = requireMcpName(args.name);
   if (operation === "remove") {
-    const removed = Object.prototype.hasOwnProperty.call(servers, name);
-    delete servers[name];
+    const holders = SERVER_KEYS.map(key => data[key]).filter(servers => servers && Object.hasOwn(servers, name));
+    const removed = holders.length > 0;
+    for (const servers of holders) delete servers[name];
     data.updatedAt = new Date().toISOString();
     writeMcpConfig(configPath, data);
     return JSON.stringify(
@@ -169,7 +171,8 @@ export async function toolManageMcpServers(args: Record<string, any>, cwd: strin
 
   if (operation === "add") {
     const server = mcpServerDefinition(args);
-    servers[name] = server;
+    const key = data.servers && Object.hasOwn(data.servers, name) ? "servers" : "mcpServers";
+    data[key][name] = server;
     data.updatedAt = new Date().toISOString();
     writeMcpConfig(configPath, data);
     return JSON.stringify(
@@ -188,9 +191,9 @@ export async function toolMcpListTools(args: Record<string, any>, cwd: string): 
   if (toolName && query) {
     throw new Error("MCPListTools accepts either tool_name or query, not both");
   }
-  const available = await host().mcp.listTools(cwd);
+  const { tools: available, unavailable } = await host().mcp.listTools(cwd);
   if (toolName) {
-    return JSON.stringify({ tools: available.filter(tool => tool.name === toolName) }, null, 2);
+    return JSON.stringify({ tools: available.filter(tool => tool.name === toolName), unavailable }, null, 2);
   }
   const terms = query.split(/\s+/).filter(Boolean);
   const tools = available
@@ -199,7 +202,7 @@ export async function toolMcpListTools(args: Record<string, any>, cwd: string): 
       name: tool.name,
       description: String(tool.description || "").replace(/\s+/g, " ").trim().slice(0, 160),
     }));
-  return JSON.stringify({ tools }, null, 2);
+  return JSON.stringify({ tools, unavailable }, null, 2);
 }
 
 export async function toolMcpCallTool(args: Record<string, any>, cwd: string): Promise<string> {

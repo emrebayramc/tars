@@ -11,7 +11,7 @@
   const FIELDS = {
     connection: [
       { key: 'TARS_CLIENT_SERVER_URL', label: 'Address', placeholder: 'http://127.0.0.1:8787' },
-      { key: 'TARS_CLIENT_API_KEY', label: 'Access key', help: 'Needed if the server requires one. With a key, tools and MCP servers run in this app instead of on the server.', secret: true, saved: '_apiKeyConfigured', remove: 'TARS_CLIENT_CLEAR_API_KEY' },
+      { key: 'TARS_CLIENT_API_KEY', label: 'Access key', help: 'Needed if the server requires one. With a key, tools run in this app instead of on the server.', secret: true, saved: '_apiKeyConfigured', remove: 'TARS_CLIENT_CLEAR_API_KEY' },
     ],
     models: [
       { key: 'TARS_AGENTIC_MODEL', label: 'Default model' },
@@ -132,9 +132,9 @@
   };
 
   function serverRow({ name, id, target, state, signedIn, tools, problem, cancellable, signsIn }) {
-    const status = tools === undefined ? STATES[state] : `Ready with ${tools} ${tools === 1 ? 'tool' : 'tools'}`;
+    const status = state === 'failed' && problem ? `Could not connect: ${problem}` : tools === undefined ? STATES[state] : `Ready with ${tools} ${tools === 1 ? 'tool' : 'tools'}`;
     const row = make('div', { className: `server ${tools === undefined ? state : 'connected'}` }, make('div', {},
-      make('b', { textContent: name }), make('small', { textContent: `${status} · ${target}`, title: problem || target })));
+      make('b', { textContent: name }), make('small', { textContent: [status, target].filter(Boolean).join(' · '), title: target })));
     const send = (type, label) => {
       const button = make('button', { textContent: label, ariaLabel: `${label} ${name}` });
       button.addEventListener('click', () => {
@@ -171,7 +171,7 @@
     const list = servers.some(server => server.name === 'Slack') ? servers : [...servers, { name: 'Slack', target: 'Read public channels', state: 'none', signsIn: true }];
     $('mcpNote').textContent = [
       repository ? `${repository} sets its servers in .tars/mcp.json. You can also ask TARS to add one.` : 'Choose a repository to see its servers.',
-      ...usable ? [] : ['TARS can use them only when it connects to its server with an access key.'],
+      ...usable ? [] : ['TARS can use them only with the server that this app starts, or with an access key.'],
     ].join(' ');
     $('servers').replaceChildren(...list.map(server => {
       const row = serverRow(server);

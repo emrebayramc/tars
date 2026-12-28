@@ -40,11 +40,13 @@ from tars.agentic.model.llm_attempt_telemetry import attribute_stream_usage, con
 from tars.agentic.model.llm_retry import (
     TurnModelCancelledError,
     is_retryable_provider_api_error,
+    wait_for_rate_limit,
     wait_for_turn_retry,
 )
 from tars.agentic.model.llm_runtime import (
     _LLM_STREAM_RETRY_EXCEPTIONS,
     _is_llm_stream_failure,
+    _is_quota_exhausted,
     _is_rate_limit_exception,
     _max_stream_timeouts_per_turn,
     _responses_reasoning_payload,
@@ -303,8 +305,8 @@ def _call_llm_with_retries(
                 if output_limit or turn_timeouts >= _max_stream_timeouts_per_turn():
                     if not output_limit:
                         _log.error("turn stream-timeout budget exhausted (%d)", turn_timeouts)
-                    if _is_rate_limit_exception(exc) and not wait_for_turn_retry(
-                        state, turn_ref, 15 * (2 ** min(_attempt, 2))
+                    if _is_rate_limit_exception(exc) and not wait_for_rate_limit(
+                        state, turn_ref, min(_attempt, 2)
                     ):
                         return None
                     try:
@@ -368,9 +370,7 @@ def _call_llm_with_retries(
                     state["assistant_text"] = model_failure_message(exc)
                     return None
                 if _is_rate_limit_exception(exc):
-                    sleep_sec = 15 * (2 ** _attempt)
-                    _log.info("rate-limited stream failure backoff: sleeping %ds", sleep_sec)
-                    if not wait_for_turn_retry(state, turn_ref, sleep_sec):
+                    if not wait_for_rate_limit(state, turn_ref, _attempt):
                         return None
                 input_snapshot = _build_iteration_input(state, user_text)
                 turn_scratch(state)["_response_chaining_next_input"] = "full_replay"
@@ -387,7 +387,7 @@ def _call_llm_with_retries(
                             "ERROR: LLM capacity limit after 4 attempts. Try again later."
                         )
                         return None
-                    if not wait_for_turn_retry(state, turn_ref, 15 * (2 ** _attempt)):
+                    if not wait_for_rate_limit(state, turn_ref, _attempt):
                         return None
                     input_snapshot = _build_iteration_input(state, user_text)
                     turn_scratch(state)["_response_chaining_next_input"] = "full_replay"
@@ -437,12 +437,10 @@ def _call_llm_with_retries(
                 raise
             except model_provider.exceptions.RateLimitError as exc:
                 _log.warning("LLM rate limit (attempt %d/4): %s", _attempt + 1, exc)
-                if _attempt == 3:
+                if _attempt == 3 or _is_quota_exhausted(exc):
                     state["assistant_text"] = model_failure_message(exc)
                     return None
-                sleep_sec = 15 * (2 ** _attempt)
-                _log.info("rate limit backoff: sleeping %ds", sleep_sec)
-                if not wait_for_turn_retry(state, turn_ref, sleep_sec):
+                if not wait_for_rate_limit(state, turn_ref, _attempt):
                     return None
                 input_snapshot = _build_iteration_input(state, user_text)
                 turn_scratch(state)["_response_chaining_next_input"] = "full_replay"
@@ -489,8 +487,8 @@ def _call_llm_with_retries(
                 if _attempt == 3:
                     state["assistant_text"] = model_failure_message(exc)
                     return None
-                delay = 15 * (2 ** _attempt) if _is_rate_limit_exception(exc) else 2 ** _attempt
-                if not wait_for_turn_retry(state, turn_ref, delay):
+                if not (wait_for_rate_limit(state, turn_ref, _attempt) if _is_rate_limit_exception(exc)
+                        else wait_for_turn_retry(state, turn_ref, 2 ** _attempt)):
                     return None
                 input_snapshot = _build_iteration_input(state, user_text)
                 turn_scratch(state)["_response_chaining_next_input"] = "full_replay"

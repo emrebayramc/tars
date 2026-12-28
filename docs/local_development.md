@@ -202,7 +202,11 @@ app quits. To open the app on its own, run `npm start` in `tars-code/`.
 - **With an API key set** in the app, it sends `X-Tool-Execution: remote` and
   the list of tools it supports (`tars-code/src/extensionConnection.ts`). The
   backend then sends tool calls to the app, which runs them in the session's
-  repository (`src/tars/server/stream_state.py`). MCP servers need this mode.
+  repository (`src/tars/server/stream_state.py`).
+
+MCP servers always run in the app. A backend that the app starts reaches them
+through a private local address (`tars-code/src/mcpBridge.ts`). Any other
+backend needs an API key for them.
 
 To test the app's executor against a local backend, set the same key as
 `TARS_API_KEY` in `.env` and as the access key in the app's settings.
