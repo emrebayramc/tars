@@ -92,6 +92,7 @@ def _prepare_primary_plan(update, tree, source, state, *, focus_hint=None, repai
                     "invalid_operation", "refine unfinished work only",
                 )
             if node.parent_id is None:
+                from tars.agentic.primary.primary_auto_completion import only_answers_can_deliver
                 from tars.runtime_context import turn_scratch
 
                 answer = turn_scratch(state).get("_terminal_answer_evidence")
@@ -100,7 +101,7 @@ def _prepare_primary_plan(update, tree, source, state, *, focus_hint=None, repai
                 answer_retype = (
                     isinstance(answer, dict)
                     and answer.get("turn_uid") == source.turn_id
-                    and node.source.turn_id == source.turn_id
+                    and (node.source.turn_id == source.turn_id or only_answers_can_deliver(node, state))
                     and action.outcome == node.outcome
                     and current.keys() == revised.keys()
                     and any(current[key].evidence_kind != revised[key].evidence_kind
@@ -118,8 +119,8 @@ def _prepare_primary_plan(update, tree, source, state, *, focus_hint=None, repai
                 if not answer_retype:
                     raise ObjectiveContractError(
                         "invalid_operation",
-                        "reconcile changes to an existing goal; only a current-turn "
-                        "root may bind terminal answer evidence",
+                        "reconcile changes to an existing goal; only a root from this turn, or "
+                        "one no work was done for, may bind terminal answer evidence",
                         issue="root_revision_requires_reconciliation", root_id=node.id,
                         root_turn_uid=node.source.turn_id, current_turn_uid=source.turn_id,
                         expected_criterion_ids=sorted(current), received_criterion_ids=sorted(revised),
