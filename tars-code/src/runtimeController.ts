@@ -8,11 +8,12 @@ import { closeExtensionBrowserSessions } from "./browserSession";
 
 import { createCancellationCoordinator } from "./cancellationCoordinator";
 import { cancelQueuedChatForSession } from "./chatRetryQueue";
-import { assertValidStartupPolicy, executionPolicyStartupEnvelope } from "./executionPolicy";
+import { assertValidStartupPolicy, executionPolicyStartupEnvelope, startupExecutionPolicy } from "./executionPolicy";
 import type { SessionStatePayload, SessionSummary } from "./sessionMessages";
 import { loadSessionHistoryCache, reconcileHistoryPayload, saveSessionHistoryCache } from "./sessionHistoryCache";
 import { markWatchTerminalsDeliveredFromHistory, type SurfaceState } from "./watchState";
 import { configuredModel, localBackend, spawnBackend } from "./localBackend";
+import { mcpBridgeEnv } from "./mcpBridge";
 
 const NEEDS_CONNECTION = "TARS needs a server address and access key. Enter them in Settings.";
 
@@ -425,7 +426,11 @@ export function createRuntimeController(opts: RuntimeControllerOptions): Runtime
     // Its stdin closes when this app is gone, even after a crash. The server then stops by itself.
     const child = spawnBackend(
       backend, ["serve", "--stop-with-parent", "--prefer-env-file", "--port", new URL(opts.serverUrl()).port || "80"],
-      { TARS_EXECUTION_POLICY_STARTUP: executionPolicyStartupEnvelope() },
+      {
+        TARS_EXECUTION_POLICY_STARTUP: executionPolicyStartupEnvelope(),
+        // A restrictive policy has no way to approve one MCP call.
+        ...startupExecutionPolicy.configured ? {} : await mcpBridgeEnv(),
+      },
     );
     opts.setBackendProcess(child);
     let lastLine = "";

@@ -293,7 +293,9 @@ def execute_tool(
     if name == "ReadLints":
         return _exec_lint_check(args["paths"], cwd)
     if name in {"MCPListTools", "MCPCallTool"}:
-        return f"ERROR: {name} requires remote tool execution in the TARS app."
+        from tars.agentic.integrations.app_mcp import call_app_mcp
+
+        return call_app_mcp(name, args, cwd, state, turn_ref)
     if name == "ManageMCPServers":
         from tars.agentic.integrations.mcp_config import manage_mcp_servers
 

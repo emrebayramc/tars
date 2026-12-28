@@ -5,7 +5,11 @@ import time
 from typing import Any
 
 from tars import model_provider
-from tars.agentic.model.llm_runtime import _is_rate_limit_exception
+from tars.agentic.model.llm_runtime import (
+    _emit_progress_if_possible,
+    _is_quota_exhausted,
+    _is_rate_limit_exception,
+)
 from tars.agentic.tools.remote_tool_bridge import _turn_was_invalidated
 
 
@@ -21,6 +25,15 @@ def wait_for_turn_retry(state: dict[str, Any], turn_ref: object, seconds: float)
             return True
         time.sleep(min(0.1, remaining))
     return False
+
+
+def wait_for_rate_limit(state: dict[str, Any], turn_ref: object, attempt: int) -> bool:
+    seconds = 15 * (2 ** attempt)
+    _emit_progress_if_possible(
+        state, f"The model provider's usage limit was reached. Trying again in {seconds} seconds…",
+    )
+    return wait_for_turn_retry(state, turn_ref, seconds)
+
 
 __all__ = ["is_retryable_provider_api_error", "retry_backoff_seconds"]
 
@@ -41,6 +54,8 @@ def retry_backoff_seconds(
 def is_retryable_provider_api_error(exc: BaseException) -> bool:
     """Treat transient provider failures (429/5xx/network) as retryable."""
 
+    if _is_quota_exhausted(exc):
+        return False
     if _is_rate_limit_exception(exc):
         return True
     if isinstance(exc, (model_provider.APIConnectionError, model_provider.InternalServerError)):

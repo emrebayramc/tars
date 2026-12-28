@@ -161,6 +161,11 @@ def model_failure_message(exc: BaseException) -> str:
         )
     elif status == 404:
         text = f"The model provider doesn't have {model}. Check the model name in Settings."
+    elif _is_quota_exhausted(exc):
+        text = (
+            f"Your account with the model provider has no usage left for {model}. Check its plan and billing, "
+            "or choose another model."
+        )
     elif isinstance(exc, model_provider.RateLimitError):
         text = f"The model provider's usage limit for {model} was reached. Wait a little, then try again."
     elif isinstance(exc, (model_provider.APIConnectionError, OSError, httpx.TransportError)):
@@ -175,7 +180,14 @@ def model_failure_message(exc: BaseException) -> str:
     return f"ERROR: {text}\n\nDetails: {_short_exception_for_user(exc)}"
 
 
+def _is_quota_exhausted(exc: BaseException) -> bool:
+    """The account has nothing left to spend. Unlike a rate limit, waiting does not help."""
+    return any(getattr(item, "code", None) == "insufficient_quota" for item in _iter_exception_chain(exc))
+
+
 def _is_rate_limit_exception(exc: BaseException) -> bool:
+    if _is_quota_exhausted(exc):
+        return False
     for item in _iter_exception_chain(exc):
         if isinstance(item, model_provider.exceptions.RateLimitError):
             return True

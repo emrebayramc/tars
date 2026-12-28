@@ -41,7 +41,7 @@ type Repository = Map<string, Running>;
 
 class NotAllowedError extends Error {
   constructor(server: string) {
-    super(`${server} is not allowed to run. Connect it in Settings to allow it.`);
+    super(`The user did not allow ${server} to run. They can connect it in Settings.`);
   }
 }
 
@@ -118,6 +118,9 @@ async function connect(root: string, server: McpServer, services: SignInServices
     return { client, tools };
   } catch (error) {
     await client.close();
+    if (server.kind === "stdio" && (error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`TARS could not find the program "${server.command}" or its folder.`);
+    }
     if (attempt && error instanceof ClientNeededError) {
       await error.enter();
       return connect(root, server, services, attempt);
@@ -255,12 +258,12 @@ export function createMcp(services: SignInServices, state: KeyValueStore, notify
       return typeof settled === "symbol" ? { ...shown, state: "connecting" } : { ...shown, state: "connected", tools: settled.tools.length };
     } catch (error) {
       if (error instanceof SignInNeededError) return { ...shown, state: "sign-in" };
-      return { ...shown, state: error instanceof NotAllowedError ? "blocked" : "failed", problem: String(error) };
+      return { ...shown, state: error instanceof NotAllowedError ? "blocked" : "failed", problem: describeError(error, UNREACHABLE) };
     }
   }
 
   /** Start what this repository is missing, stop what it no longer has, and wait for the rest. */
-  async function connections(root: string): Promise<[string, Connection][]> {
+  async function connections(root: string): Promise<{ found: [string, Connection][]; unavailable: Record<string, string> }> {
     const repository = repositoryAt(root);
     const servers = serversFor(root);
     for (const [name, running] of repository) {
@@ -283,21 +286,25 @@ export function createMcp(services: SignInServices, state: KeyValueStore, notify
       connection.catch(error => report(root, server, error));
     }
     const found: [string, Connection][] = [];
+    const unavailable: Record<string, string> = {};
     for (const [name, { connection }] of [...repository]) {
       try {
         found.push([name, await connection]);
-      } catch {
-        // Reported once when it failed.
+      } catch (error) {
+        // The user saw this once, when it failed.
+        unavailable[name] = describeError(error, UNREACHABLE);
       }
     }
-    return found;
+    return { found, unavailable };
   }
 
   const hostMcp: HostMcp = {
-    listTools: async root => (await connections(path.resolve(root))).flatMap(([server, { tools }]) =>
-      tools.map(tool => ({ ...tool, name: `${server}_${tool.name}` }))),
+    listTools: async root => {
+      const { found, unavailable } = await connections(path.resolve(root));
+      return { tools: found.flatMap(([server, { tools }]) => tools.map(tool => ({ ...tool, name: `${server}_${tool.name}` }))), unavailable };
+    },
     callTool: async (root, name, args) => {
-      for (const [server, { client, tools }] of await connections(path.resolve(root))) {
+      for (const [server, { client, tools }] of (await connections(path.resolve(root))).found) {
         const tool = tools.find(candidate => `${server}_${candidate.name}` === name);
         if (!tool) continue;
         try {

@@ -58,24 +58,32 @@ export function headerFiles(headers: Record<string, string>): string[] {
   return Object.values(headers).flatMap(raw => [...raw.matchAll(HEADER_FILE_REFERENCE_RE)].map(match => match[1].trim()));
 }
 
-function readServers(root: string): Record<string, unknown> {
-  const filePath = path.join(root, ".tars", "mcp.json");
-  if (!fs.existsSync(filePath)) {
-    return {};
-  }
-  try {
-    const parsed = JSON.parse(fs.readFileSync(filePath, "utf-8"));
-    return parsed?.servers || parsed?.mcpServers || {};
-  } catch {
-    return {};
-  }
+/** Both names are in use for the list of servers. */
+function readServers(text: string): Record<string, unknown> {
+  const parsed = JSON.parse(text);
+  return { ...parsed?.mcpServers, ...parsed?.servers };
 }
 
 const isText = (value: unknown): value is string | undefined => value === undefined || value === null || typeof value === "string";
 
 /** The MCP servers in this repository's `.tars/mcp.json`. */
 export function repositoryMcpServers(root: string): McpServer[] {
-  return Object.entries(readServers(root)).map(([name, entry]) => {
+  const filePath = path.join(root, ".tars", "mcp.json");
+  if (!fs.existsSync(filePath)) return [];
+  const text = fs.readFileSync(filePath, "utf-8");
+  let servers: Record<string, unknown>;
+  try {
+    servers = readServers(text);
+  } catch (error) {
+    // The rest of the message can quote the file, which can hold keys.
+    const place = /line \d+ column \d+/.exec(String(error));
+    // Listed like a server, so that the user and the model see why the others are missing.
+    return [{
+      name: ".tars/mcp.json", version: text, kind: "stdio", command: "", args: [], env: {}, cwd: root,
+      problem: `This file is not valid JSON${place ? ` (${place[0]})` : ""}, so none of its servers work.`,
+    }];
+  }
+  return Object.entries(servers).map(([name, entry]) => {
     const version = JSON.stringify(entry);
     const { url, command, cwd, transport, args, env, headers } = (entry ?? {}) as Record<string, unknown>;
     if (url && typeof url === "string") {

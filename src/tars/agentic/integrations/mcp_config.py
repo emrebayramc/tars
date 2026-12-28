@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+# Both names are in use for the list of servers.
+_SERVER_KEYS = ("mcpServers", "servers")
 _SERVER_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
 
 
@@ -23,9 +25,10 @@ def _load_config(path: Path) -> dict[str, Any]:
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError("MCP config must be a JSON object")
-    servers = data.setdefault("mcpServers", {})
-    if not isinstance(servers, dict):
-        raise ValueError("MCP config mcpServers must be an object")
+    data.setdefault("mcpServers", {})
+    for key in _SERVER_KEYS:
+        if not isinstance(data.get(key, {}), dict):
+            raise ValueError(f"MCP config {key} must be an object")
     data.setdefault("version", 1)
     return data
 
@@ -43,7 +46,7 @@ def _redact(value: Any) -> Any:
 
 def _redacted_config(data: dict[str, Any]) -> dict[str, Any]:
     out = json.loads(json.dumps(data))
-    for server in (out.get("mcpServers") or {}).values():
+    for server in (server for key in _SERVER_KEYS for server in out.get(key, {}).values()):
         if isinstance(server, dict):
             if "env" in server:
                 server["env"] = _redact(server["env"])
@@ -137,7 +140,6 @@ def manage_mcp_servers(
     """List/add/remove MCP server definitions in `<workspace>/.tars/mcp.json`."""
     path = _config_path(cwd)
     data = _load_config(path)
-    servers = data["mcpServers"]
     op = (operation or "").strip().lower()
 
     if op == "list":
@@ -152,8 +154,10 @@ def manage_mcp_servers(
 
     server_name = _require_name(name)
     if op == "remove":
-        existed = server_name in servers
-        servers.pop(server_name, None)
+        holders = [data[key] for key in _SERVER_KEYS if server_name in data.get(key, {})]
+        existed = bool(holders)
+        for servers in holders:
+            del servers[server_name]
         data["updatedAt"] = datetime.now(UTC).isoformat()
         _write_config(path, data)
         return json.dumps(
@@ -179,7 +183,8 @@ def manage_mcp_servers(
             url=url,
             headers=headers,
         )
-        servers[server_name] = server
+        key = "servers" if server_name in data.get("servers", {}) else "mcpServers"
+        data[key][server_name] = server
         data["updatedAt"] = datetime.now(UTC).isoformat()
         _write_config(path, data)
         return json.dumps(

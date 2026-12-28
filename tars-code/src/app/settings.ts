@@ -37,7 +37,7 @@ export function createSettingsPage({ shell, tars, host, mcp, version, openLogs }
   async function sendServers(): Promise<void> {
     const folder = listed = shell.folder();
     void page?.postMessage({
-      type: "mcpServers", servers: await mcp.list(folder), repository: folder && path.basename(folder), usable: !!resolveApiKey(),
+      type: "mcpServers", servers: await mcp.list(folder), repository: folder && path.basename(folder), usable: tars.runsBackend() || !!resolveApiKey(),
     });
   }
 

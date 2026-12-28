@@ -180,7 +180,10 @@ def _serve_impl(
 
     working_dir = _resolve_project_working_dir(project)
 
+    from tars.agentic.integrations.app_mcp import adopt_app_connection
     from tars.server.server import run
+
+    adopt_app_connection()
 
     run(host=host, port=port, working_dir=working_dir, reload=reload, stop_with_parent=stop_with_parent)
 
