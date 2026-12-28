@@ -17,6 +17,7 @@ _EXPORT_RUNTIME_KEYS = frozenset(
         "_tool_result_inbox",
         "_tool_outbox_turn_id",
         "_tool_outbox_dispatched_at",
+        "_started_local_calls",
         "_signal_sse",
         "_sse_loop",
         "_sse_wake",

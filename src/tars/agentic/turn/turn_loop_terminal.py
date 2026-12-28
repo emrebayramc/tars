@@ -85,7 +85,6 @@ def reject_model_terminal(
     *, stage: str = "terminal",
 ) -> None:
     """Preserve the answer, but never admit actions from a rejected terminal decision."""
-    from tars.agentic.objective.objective_runtime import ObjectiveRuntimeError
     from tars.agentic.terminal.terminal_diagnostics import record_terminal_failure
     from tars.agentic.terminal.terminal_rendering import format_terminal_response
     from tars.agentic.turn.turn_outcome import record_execution_event
@@ -96,15 +95,8 @@ def reject_model_terminal(
         error_type=type(error).__name__, error_detail=str(error),
     )
     details = getattr(error, "details", None) or {}
-    reason = (
-        "FinishTurn missing or malformed" if stage == "terminal_transport"
-        else error.status if isinstance(error, ObjectiveRuntimeError)
-        else type(error).__name__
-    )
     diagnostic = (
-        "TARS rejected this turn's terminal decision "
-        f"({stage}: {reason}). The answer above was preserved, "
-        "but no continuation or approval was admitted."
+        "TARS could not confirm that this is finished, so it stays open. Nothing else was started."
     ) if details.get("issue") not in {"unfinished_authorized_work", "missing_root_completion"} else (
         "TARS left this task open because some of its steps have no recorded result."
     )

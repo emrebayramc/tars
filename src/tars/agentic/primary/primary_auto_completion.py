@@ -1,8 +1,9 @@
 """Record a delivered goal on the model's behalf.
 
 A finished change whose last check passed needs no hand-written completion
-record: TARS cites the turn's own successful edits and that check. Anything
-less certain (no edit, no passing check after the last edit, other open steps,
+record: TARS cites the turn's own successful edits and that check. The edits
+alone are enough when the user told TARS to stop there, whatever a check shows.
+Anything less certain (no edit, no passing check after the last edit, other open steps,
 required follow-up, a blocker) is left for the model to record in full.
 
 A request that changed nothing is delivered by its answer, so the answer
@@ -23,7 +24,7 @@ _EDIT_TOOLS = {"Write", "MultiFileBulkStrReplace", "Delete"}
 _MAX_REFS = 16
 
 
-def _verified_change_refs(state) -> list[str]:
+def _verified_change_refs(state, user_stopped=False) -> list[str]:
     from tars.agentic.evidence.tool_evidence_ref import tool_evidence_ref
     from tars.agentic.objective.objective_evidence_tool import _successful_shell_status
 
@@ -34,22 +35,22 @@ def _verified_change_refs(state) -> list[str]:
         and isinstance(entry.get("call_id"), str)
         and not entry.get("is_error") and not entry.get("execution_status")
     ]
-    edits = [i for i, entry in enumerate(entries)
-             if entry.get("name") in _EDIT_TOOLS and entry.get("mutation_paths")]
+    edits = [i for i, entry in enumerate(entries) if entry.get("name") in _EDIT_TOOLS]
     if not edits:
         return []
     checks = [i for i, entry in enumerate(entries)
               if i > edits[-1] and entry.get("name") == "Shell"
               and _successful_shell_status(state, entry)]
-    if not checks:
+    if not checks and not user_stopped:
         return []
     # Cite only what completion admission accepts: a failed edit attempt (say,
     # text not found) is not proof, even when a later retry succeeded.
     citable = _citable_call_ids(state, [entries[i]["call_id"] for i in edits + checks[-1:]])
     edits = [i for i in edits if entries[i]["call_id"] in citable]
-    if not edits or entries[checks[-1]]["call_id"] not in citable:
+    checked = [entries[i]["call_id"] for i in checks[-1:] if entries[i]["call_id"] in citable]
+    if not edits or not checked and not user_stopped:
         return []
-    picked = [entries[i]["call_id"] for i in edits][-(_MAX_REFS - 1):] + [entries[checks[-1]]["call_id"]]
+    picked = [entries[i]["call_id"] for i in edits][-(_MAX_REFS - 1):] + checked
     return [tool_evidence_ref(call_id) for call_id in picked]
 
 
@@ -92,13 +93,24 @@ def final_goal_completion(decision) -> bool:
         decision.next_action_scope == "new_goal"
         and decision.next_action_kind in {"execute", "wait", "input"}
     )
+    user_stopped = decision.no_next_action_scope == "user_limit"
     return not (
-        decision.status != "completed" or decision.execution_scope != "goal"
+        decision.status != "completed"
+        # "Do only this" is often called a step; it still finishes a request this turn opened.
+        or not (decision.execution_scope == "goal" or decision.execution_scope == "step" and user_stopped)
         or not (decision.next_action_kind == "none" or _requested_offer(decision) or separate_goal)
         or decision.work_selection is not None or decision.constraint_selection is not None
         or decision.review_scope_action != "none" or decision.blocker_call_id
         # "You asked for only this" explains a finished goal; any other reason may be a blocker.
-        or decision.no_next_action_reason.strip() and decision.no_next_action_scope != "user_limit"
+        or decision.no_next_action_reason.strip() and not user_stopped
+    )
+
+
+def stopped_change(decision, state) -> bool:
+    """The requested change was made, and the user told TARS to stop there."""
+    return (
+        decision.no_next_action_scope == "user_limit" and final_goal_completion(decision)
+        and bool(_verified_change_refs(state, user_stopped=True))
     )
 
 
@@ -145,6 +157,9 @@ def fill_delivered_completion(decision, state) -> bool:
     if root is None or root.status in _TERMINAL or scope.get("root_id") != root.id:
         _log.debug("auto_completion skipped: root not open")
         return False
+    if decision.execution_scope == "step" and root.source.turn_id != state.get("_current_turn_uid"):
+        _log.debug("auto_completion skipped: step of an earlier request")
+        return False
     if not root.criteria:
         _log.debug("auto_completion skipped: root has no criteria")
         return False
@@ -157,7 +172,8 @@ def fill_delivered_completion(decision, state) -> bool:
                                or not active.criteria):
         _log.debug("auto_completion skipped: active step shape")
         return False
-    refs = _verified_change_refs(state)
+    user_stopped = decision.no_next_action_scope == "user_limit"
+    refs = _verified_change_refs(state, user_stopped)
     if not refs:
         _log.debug("auto_completion skipped: no verified change")
         return False
@@ -170,7 +186,8 @@ def fill_delivered_completion(decision, state) -> bool:
             for c in node.criteria
         ]
 
-    reason = "Changed as requested; the check run after the last edit passed."
+    outcome = "the user asked TARS to stop there." if user_stopped else "the check run after the last edit passed."
+    reason = "Changed as requested; " + outcome
     completions = []
     if active is not None:
         completions.append(WorkCompletion(node_id=active.id, reason=reason, observations=observations(active)))
@@ -181,7 +198,7 @@ def fill_delivered_completion(decision, state) -> bool:
     if decision.delivery_assessment is None:
         decision.delivery_assessment = DeliveryAssessment(
             deliverable=_short(root.outcome), status="delivered", remaining="",
-            current_decision="Delivered; the check run after the last edit passed.",
+            current_decision="Delivered; " + outcome,
             next_action_impact=None,
         )
     if requested_offer:

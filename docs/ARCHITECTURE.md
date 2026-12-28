@@ -176,7 +176,11 @@ remote-tool crash windows, with snapshot generations to avoid replaying
 stale journal records. `turn_journal.py` records turn status. On startup,
 `session_recovery.py` reconciles in-flight persisted sessions before loads or
 tool-result delivery treat them as finished; it can resume viable work or
-mark an unresumable turn interrupted. Session exports, turn exports and logs
+mark an unresumable turn interrupted. A local command that was running when the
+server stopped is recorded with an unknown outcome (`interrupted_local_calls.py`),
+so the resumed turn checks before repeating it, and a normal shutdown ends
+running commands. Resumed turns do not count toward `TARS_MAX_CONCURRENT_TURNS`.
+Session exports, turn exports and logs
 are exposed by `routes_session_portability.py`. These exports are useful for
 debugging, but are not the Objective Tree's authoritative store.
 

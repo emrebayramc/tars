@@ -453,9 +453,12 @@ def execute_fenced_batch(execute, batch, cwd, on_progress, state=None, turn_ref=
         return promote_results(state, batch, execute_step_blocked_batch(
             step_block, execute, batch, cwd, on_progress, state, turn_ref,
         ))
-    if state is not None and storage_for_state(state) is not None:
+    if state is not None:
+        from tars.agentic.tools.interrupted_local_calls import note_started_calls
+
+        started = note_started_calls(state, batch)
         journal = state.get("_session_journal")
-        if callable(journal):
+        if callable(journal) and (started or storage_for_state(state) is not None):
             journal({"kind": "objective_result_dispatch", "call_ids": [call[0] for call in batch]})
     if state is not None:
         state["_objective_serial_batch"] = all(

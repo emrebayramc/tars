@@ -14,6 +14,9 @@ import uuid
 
 _lock = threading.Lock()
 _active_slots: set[str] = set()
+# Turns continued after a restart. They do not use up the limit: someone who
+# reopens TARS can send a message while interrupted chats finish.
+_resumed_slots: set[str] = set()
 
 
 def max_concurrent_agent_turns() -> int:
@@ -28,11 +31,11 @@ def format_server_busy_message(active_turns: int, max_turns: int | None = None) 
     )
 
 
-def active_agent_turn_begin() -> str:
-    """Unconditionally acquire a slot. Returns the slot id."""
+def resumed_agent_turn_begin() -> str:
+    """Track a turn that continues after a restart. Returns the slot id."""
     slot = uuid.uuid4().hex
     with _lock:
-        _active_slots.add(slot)
+        _resumed_slots.add(slot)
     return slot
 
 
@@ -52,6 +55,7 @@ def active_agent_turn_end(slot: str | None) -> None:
         return
     with _lock:
         _active_slots.discard(slot)
+        _resumed_slots.discard(slot)
 
 
 def release_session_slots(slot_ids: list[str] | None) -> int:
@@ -60,13 +64,13 @@ def release_session_slots(slot_ids: list[str] | None) -> int:
         return 0
     released = 0
     with _lock:
-        for slot in slot_ids:
-            if slot in _active_slots:
-                _active_slots.discard(slot)
-                released += 1
+        for slots in (_active_slots, _resumed_slots):
+            ended = slots.intersection(slot_ids)
+            slots -= ended
+            released += len(ended)
     return released
 
 
 def snapshot_active_agent_turns() -> int:
     with _lock:
-        return len(_active_slots)
+        return len(_active_slots) + len(_resumed_slots)
