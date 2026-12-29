@@ -59,12 +59,26 @@ export class Shell {
   recentChat: Page | undefined;
   private runningSessions = new Set<string>();
   private updateQueued = false;
+  /** The user chose a chat, which opens once the server has sent it. */
+  private openingChat = false;
+  /** The user searched again before that chat opened, so it must not take the keyboard. */
+  private searching = false;
   /** What is typed on the "What's next?" screen. It outlives the window. */
   private draft: { text?: string; files?: unknown[] } = {};
 
   constructor(private readonly mediaPath: string) {
     this.sidebar = this.addPage("sidebar", "Sessions");
     this.sidebar.onPost(message => this.trackSessions(message));
+    this.sidebar.onDidReceiveMessage(message => {
+      const { type } = message as { type?: string };
+      if (type === "selectSession") {
+        this.openingChat = true;
+        this.searching = false;
+      } else if (type === "desktop.searching") {
+        this.searching = this.openingChat;
+        this.active?.cancelFocus();
+      }
+    });
     this.tasks = this.addPage("tasks", "Tasks");
     this.listenToFrames();
   }
@@ -171,6 +185,8 @@ export class Shell {
     this.active = page;
     if (page?.kind !== "other") this.recentChat = page;
     if (page) page.lastActive = Date.now();
+    if (changed && !(page && this.openingChat)) this.searching = false;
+    this.openingChat = false;
     this.changed();
     if (changed) {
       this.events.emit("shown");
@@ -219,6 +235,7 @@ export class Shell {
       this.emit("state", {
         active: active?.id,
         folder: this.folder(),
+        searching: this.searching,
         home: { repository: home.repository?.name, model: home.model, effort: home.effort && effortLabel(home.effort), backend: home.backend },
         pages: [...this.pages.values()].filter(page => page.html).map(page => ({
           id: page.id, kind: page.kind, title: page.title.replace(/^TARS · /, ""),
@@ -409,7 +426,6 @@ export class Shell {
   }
 
   focusMessage(): void {
-    if (this.active) void this.active.postMessage({ type: "focusInput" });
     this.emit("focus");
   }
 }

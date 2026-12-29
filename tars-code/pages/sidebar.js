@@ -34,13 +34,18 @@
     else if (!results.children.length) drawResults([], 'Searching…');
     if (query()) searchTimer = setTimeout(() => api.postMessage({ type: 'searchSessions', query: query() }), 200);
   }
-  search.addEventListener('input', updateSearch);
+  const searching = () => api.postMessage({ type: 'desktop.searching' });
+  search.addEventListener('focus', searching);
+  search.addEventListener('input', () => { searching(); updateSearch(); });
   search.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.isComposing && shownQuery === query()) results.querySelector('button')?.click();
   });
 
   window.addEventListener('message', ({ data }) => {
-    if (data?.type === 'desktop.search') search.select();
+    if (data?.type === 'desktop.search') {
+      search.select();
+      searching();
+    }
     if (data?.type === 'sessionSearchResults' && data.query === query()) {
       const sessions = data.sessions ?? [];
       shownQuery = data.query;

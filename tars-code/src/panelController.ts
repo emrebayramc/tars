@@ -4,7 +4,7 @@ import { host, type ChatPanel, type ChatSurface, type PageResources } from "./ho
 import type { SessionStatePayload, SessionSummary } from "./sessionMessages";
 import type { SurfaceState } from "./watchState";
 import { RETAIN_HIDDEN_CHAT_CONTEXT } from "./webviewLifecyclePolicy";
-import { executorPanelOpenOptions, shouldRequestPanelInputFocus } from "./executorPanelOptions";
+import { executorPanelOpenOptions } from "./executorPanelOptions";
 import { backendContextMessage } from "./backendSessionScope";
 
 export interface OpenTarsPanelOptions {
@@ -209,9 +209,6 @@ export function createPanelController(opts: PanelControllerOptions): PanelContro
     void syncDashboardSessionFromChatWebview(panel.webview).catch(err => {
       opts.tarsDiagLine(`panel session sync failed: ${String(err)}`);
     });
-    if (shouldRequestPanelInputFocus(openOpts)) {
-      panel.webview.postMessage({ type: "focusInput" });
-    }
   }
 
   async function ensureExecutorPanelForSession(

@@ -42,7 +42,7 @@ dragToResize($('resizer'), event => setWidth(event.clientX));
 const frames = new Map();
 let shown;
 
-function render({ active, home, pages }) {
+function render({ active, home, pages, searching }) {
   const ids = new Set(pages.map(page => page.id));
   for (const [id, frame] of frames) {
     if (ids.has(id)) continue;
@@ -83,7 +83,7 @@ function render({ active, home, pages }) {
   if (shown === active && shown !== undefined) return;
   const first = shown === undefined && !page && document.activeElement !== document.body;
   shown = active;
-  if (!first) focusMessage();
+  if (!first && !searching) focusMessage();
 }
 
 function focusMessage() {
