@@ -70,6 +70,7 @@ function createMenu(shell: Shell, panel: Panel, actions: {
     {
       label: "View",
       submenu: [
+        { label: "Search Chats", accelerator: "CmdOrCtrl+K", click: inWindow(() => shell.searchChats()) },
         { label: "Toggle Sidebar", accelerator: "CmdOrCtrl+B", click: inWindow(() => shell.toggleSidebar()) },
         { label: "Toggle Side Panel", accelerator: "CmdOrCtrl+Alt+B", click: inWindow(() => panel.toggle()) },
         { type: "separator" },
