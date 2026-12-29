@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
 import time
 import uuid
@@ -19,6 +20,7 @@ from tars.server.repository_context import (
     resolved_workspace_path,
 )
 from tars.server.repository_identities import identity_generation
+from tars.server.session_view import project_attachments
 from tars.server.turn_journal import ensure_turn_uids
 
 _log = logging.getLogger(__name__)
@@ -47,6 +49,9 @@ _LIST_CACHE_TTL = 2.0
 
 _meta_cache_lock = threading.Lock()
 _meta_cache: dict[str, tuple[float, int, dict[str, str] | None]] = {}
+
+# What was said in each chat, read when it is first searched.
+_messages_cache: dict[str, tuple[float, int, list[str]]] = {}
 
 _LISTING_SIDECAR_VERSION = 2
 _LISTING_SIDECAR_UNAVAILABLE: Any = object()
@@ -155,6 +160,7 @@ def remove_session_listing_sidecar(session_file: Path) -> None:
     session_listing_sidecar_path(session_file).unlink(missing_ok=True)
     with _meta_cache_lock:
         _meta_cache.pop(str(session_file), None)
+        _messages_cache.pop(str(session_file), None)
 
 
 def _session_listing_base(p: Path) -> dict[str, str] | None:
@@ -383,3 +389,49 @@ def _list_sessions_uncached(
     # Sort by updated_at (descending) then title
     items.sort(key=lambda x: (x.get("updated_at") or ""), reverse=True)
     return items
+
+
+def _session_messages(session_file: Path) -> list[str]:
+    st = session_file.stat()
+    key = str(session_file)
+    with _meta_cache_lock:
+        cached = _messages_cache.get(key)
+    if cached is not None and cached[:2] == (st.st_mtime, st.st_size):
+        return cached[2]
+    history = json.loads(session_file.read_text(encoding="utf-8")).get("history") or []
+    messages = [
+        content
+        for message in history
+        if message.get("role") in ("user", "assistant")
+        and isinstance(content := project_attachments(message).get("content"), str)
+    ]
+    with _meta_cache_lock:
+        _messages_cache[key] = (st.st_mtime, st.st_size, messages)
+    return messages
+
+
+def _excerpt(text: str, match: re.Match[str]) -> str:
+    start = max(0, match.start() - 30)
+    return ("…" if start else "") + " ".join(text[start : start + 160].split())
+
+
+def search_sessions(
+    *, working_dir: str, user_id: str, query: str, limit: int = 50
+) -> list[dict[str, str]]:
+    """Chats with every word of the query in the title or in one message, title matches first."""
+    words = [re.compile(re.escape(word), re.IGNORECASE) for word in query.split()]
+    if not words:
+        return []
+    by_title: list[dict[str, str]] = []
+    by_message: list[dict[str, str]] = []
+    folder = _sessions_dir(working_dir=working_dir)
+    for session in list_sessions(working_dir=working_dir, user_id=user_id, per_repository_limit=0):
+        if all(word.search(session["title"]) for word in words):
+            by_title.append({**session, "excerpt": ""})
+        elif len(by_message) < limit:
+            for text in _session_messages(folder / f"{session['id']}.json"):
+                matches = [word.search(text) for word in words]
+                if all(matches):
+                    by_message.append({**session, "excerpt": _excerpt(text, matches[0])})
+                    break
+    return (by_title + by_message)[:limit]

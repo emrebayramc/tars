@@ -319,6 +319,11 @@ onEvent((name, value) => {
     files = value.files ?? [];
     renderComposer();
   } else if (name === 'toggle-sidebar') toggleSidebar();
+  else if (name === 'search-chats') {
+    if (classList.contains('no-sidebar')) toggleSidebar();
+    frames.get('sidebar')?.focus();
+    send('focus-search');
+  }
   else if (name === 'focus') focusMessage();
   else if (name === 'withdraw') finish(value);
   else if (name === 'invalid') {

@@ -47,6 +47,9 @@ its key, a model and a project folder, and starts and stops its backend itself.
 You need git; on a Mac, `xcode-select --install` adds it. Packages that are not
 signed yet show a warning from the system the first time.
 
+Search your chats from the sidebar, or press Cmd+K (Ctrl+K on Windows and
+Linux). It looks through titles and messages in every project.
+
 To build the package for your own system, see
 [distribution](docs/DISTRIBUTION.md#artifacts).
 

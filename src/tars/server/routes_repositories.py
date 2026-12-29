@@ -17,7 +17,7 @@ from tars.server.repository_context import (
 from tars.server.repository_groups import build_repository_groups, repository_entry
 from tars.server.server_context import ServerContext, request_user_id
 from tars.server.session_deletion import delete_session_data
-from tars.server.session_listing import invalidate_session_list_cache
+from tars.server.session_listing import invalidate_session_list_cache, search_sessions
 from tars.server.session_route_helpers import (
     list_sessions_for_user,
     load_session_state_for_owner_check,
@@ -134,6 +134,18 @@ def register_repository_routes(app: FastAPI, ctx: ServerContext) -> None:
                 limit=limit,
             )
         )
+
+    @app.post("/api/sessions/search")
+    async def api_search_sessions(request: Request) -> JSONResponse:
+        # The query is in the body because request addresses are logged.
+        body = _body_dict(await request.json())
+        query = body.get("query") if body is not None else None
+        if not isinstance(query, str):
+            return JSONResponse({"error": "query must be text"}, status_code=400)
+        sessions = await asyncio.to_thread(
+            search_sessions, working_dir=ctx.working_dir, user_id=_user_id(ctx, request), query=query
+        )
+        return JSONResponse({"sessions": sessions})
 
     @app.post("/api/repositories/identities")
     async def api_repository_identities(request: Request) -> JSONResponse:

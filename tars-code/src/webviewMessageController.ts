@@ -299,6 +299,26 @@ export function createWebviewMessageController(
       }
       return;
     }
+    if (typed.type === "searchSessions") {
+      const query = String(typed.query || "");
+      const base = opts.serverUrl();
+      const scope = backendScopeId(base);
+      const answer = (result: { sessions?: unknown; error?: string }) => {
+        if (scope === backendScopeId(opts.serverUrl())) webview.postMessage({ type: "sessionSearchResults", query, ...result });
+      };
+      try {
+        const response = await opts.nodeFetch(new URL("/api/sessions/search", base), {
+          method: "POST",
+          headers: { ...opts.requestHeaders(webview), "Content-Type": "application/json" },
+          body: JSON.stringify({ query }),
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        answer(await response.json() as { sessions?: unknown });
+      } catch (error) {
+        answer({ error: `Could not search your chats: ${describeError(error)}` });
+      }
+      return;
+    }
     if (typed.type === "addRepository") {
       await opts.addRepository(webview);
       return;
