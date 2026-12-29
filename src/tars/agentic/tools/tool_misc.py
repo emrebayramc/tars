@@ -21,7 +21,6 @@ _log = logging.getLogger("tars.agentic")
 
 TODO_UNCHANGED_PREFIX = "Tasks unchanged."
 _QUESTION_SCOPE_LABELS = {
-    "continuation": "Continue current work",
     "correction": "Change current goal",
     "new_goal": "Start a new goal",
 }

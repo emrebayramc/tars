@@ -284,7 +284,7 @@ def register_runtime_routes(app: FastAPI, ctx: ServerContext) -> None:
                     state["_turn_completion_pending"] = True
                     if not staged_admission:
                         _record_interrupted_turn(
-                            state, assistant_text="Turn cancelled by user.",
+                            state, assistant_text="You stopped TARS before it finished.",
                             reason="cancelled", detail="api_cancel",
                         )
                     state[CANCELLATION_COMMIT] = CancellationCommit(turn_id, current_turn[0], saved, drained)

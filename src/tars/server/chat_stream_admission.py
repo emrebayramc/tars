@@ -59,7 +59,7 @@ def start_chat_admission(
                         raise RuntimeError(cancellation_error)
                     return JSONResponse({
                         "error": "admission_cancelled",
-                        "message": "Turn cancelled by user.",
+                        "message": "You stopped TARS before it finished.",
                     }, status_code=409)
                 if error is not None:
                     signal_session_update(ctx, session_id)

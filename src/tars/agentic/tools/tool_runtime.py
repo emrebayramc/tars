@@ -100,7 +100,7 @@ def _progress_label(fn_name: str, fn_args: dict[str, Any], cwd: str | None = Non
         return f"Running: {cmd}"
     if fn_name == "Read":
         p = fn_args.get("path", "") or ""
-        base = f"Reading {p}"
+        base = f"Reading {_grep_progress_scope(p, cwd)}"
         if cwd and p:
             base += _file_large_progress_suffix(p, cwd)
         return base
@@ -130,22 +130,22 @@ def _progress_label(fn_name: str, fn_args: dict[str, Any], cwd: str | None = Non
             return f"Editing {len(files)} file(s): {shown}{extra}"
         return f"Editing {len(files)} file(s)"
     if fn_name == "Write":
-        return f"Writing {fn_args.get('path', '')}"
+        return f"Writing {_grep_progress_scope(fn_args.get('path') or '', cwd)}"
     if fn_name == "Delete":
-        return f"Deleting {fn_args.get('path', '')}"
+        return f"Deleting {_grep_progress_scope(fn_args.get('path') or '', cwd)}"
     if fn_name == "Grep":
         pattern = fn_args.get("pattern", "") or ""
         include = (fn_args.get("include") or "").strip()
         scope = _grep_progress_scope(fn_args.get("path") or "", cwd)
         pat = _clip_progress_text(pattern, 88)
-        line = f"Grep (ripgrep) in {scope}: {pat!r}"
+        line = f"Searching {scope} for {pat!r}"
         if include:
-            line += f" — file glob: {include}"
+            line += f" ({include})"
         return line
     if fn_name == "Glob":
         gpat = fn_args.get("pattern", "") or ""
         gscope = _grep_progress_scope(fn_args.get("path") or "", cwd)
-        return f"Glob file paths under {gscope}: {gpat}"
+        return f"Finding files in {gscope}: {gpat}"
     if fn_name == "SemanticSearch":
         q = fn_args.get("query", "") or ""
         try:
@@ -186,7 +186,7 @@ def _progress_label(fn_name: str, fn_args: dict[str, Any], cwd: str | None = Non
         if wait_ms is not None:
             return f"Checking background sub-agent {tid} (up to {wait_ms}ms)"
         return f"Awaiting background sub-agent {tid}"
-    if fn_name == "TodoWrite":
+    if fn_name in ("TodoWrite", "UpdateObjectiveTree"):
         return "Updating tasks…"
     if fn_name == "SaveRule":
         return f"Saving rule: {(fn_args.get('rule') or '')[:80]}"

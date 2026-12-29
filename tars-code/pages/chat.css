@@ -35,9 +35,9 @@
     .action-row.running .action-icon{color:var(--running)}
     .completed-cmd{align-self:stretch;padding:2px 0;font-size:13px;opacity:1;color:var(--muted)}
     .completed-cmd code{padding:3px 8px;border-radius:7px;font-size:12px}
-    .turn-evidence,.reasoning-stream{align-self:stretch;max-width:100%;margin:0;padding:0;border:0;font-size:13px}
-    .turn-evidence summary,.reasoning-stream summary{padding:3px 0;font-size:13px;font-weight:450}
-    .turn-evidence-pre,.reasoning-stream-body{padding:10px 12px;border-radius:10px;background:var(--code);font-size:12px}
+    .reasoning-stream{align-self:stretch;max-width:100%;margin:0;padding:0;border:0;font-size:13px}
+    .reasoning-stream summary{padding:3px 0;font-size:13px;font-weight:450}
+    .reasoning-stream-body{padding:10px 12px;border-radius:10px;background:var(--code);font-size:12px}
     .server-load-hint{border:0;font-size:12px}
 
     .tool-approval-control,.question-card,.pr-review-actions,.stale-turn-hint{align-self:stretch;max-width:100%;margin-top:12px;padding:14px;border:1px solid var(--border-strong);border-radius:14px;background:var(--raised);box-shadow:var(--shadow)}

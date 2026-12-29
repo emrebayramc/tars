@@ -561,9 +561,9 @@ export function toolProgressLabel(name: string, args: Record<string, any>): stri
 			const inc = (args.include || "").trim();
 			const scope = p || ".";
 			const pat = clipProgressText(pattern, 88);
-			let line = `Grep (ripgrep) in ${scope}: '${pat}'`;
+			let line = `Searching ${scope} for '${pat}'`;
 			if (inc) {
-				line += ` — file glob: ${inc}`;
+				line += ` (${inc})`;
 			}
 			return line;
 		}
@@ -571,7 +571,7 @@ export function toolProgressLabel(name: string, args: Record<string, any>): stri
 			const pat = args.pattern || args.glob || "";
 			const p = (args.path || "").trim();
 			const scope = p || ".";
-			return `Glob file paths under ${scope}: ${pat}`;
+			return `Finding files in ${scope}: ${pat}`;
 		}
 		case "SemanticSearch": {
 			const q = clipProgressText(args.query || "", 100);
