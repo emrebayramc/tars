@@ -35,6 +35,9 @@ async function git(folder: string, ...args: string[]): Promise<string> {
     return stdout;
   } catch (error) {
     if ((error as { code?: unknown }).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") throw new Error("This is too large to show here.");
+    if ((error as { code?: unknown }).code === "ENOENT" && fs.existsSync(folder)) {
+      throw new Error("TARS needs Git to show changes. Install it from git-scm.com, then restart TARS.");
+    }
     throw error;
   }
 }
