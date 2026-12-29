@@ -30,7 +30,7 @@ async function git(folder: string, ...args: string[]): Promise<string> {
   // Without optional locks this never gets in the way of Git commands TARS runs.
   try {
     const { stdout } = await run("git", ["--no-optional-locks", "--literal-pathspecs", ...args], {
-      cwd: folder, env: enrichedEnv(), maxBuffer: MAX_DIFF_BYTES,
+      cwd: folder, env: enrichedEnv(), maxBuffer: MAX_DIFF_BYTES, windowsHide: true,
     });
     return stdout;
   } catch (error) {

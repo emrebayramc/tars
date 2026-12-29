@@ -27,6 +27,7 @@ function fromGit(workspaceDir: string): Promise<string[] | null> {
       proc = spawn("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
         cwd: workspaceDir,
         stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
       });
     } catch {
       resolve(null);

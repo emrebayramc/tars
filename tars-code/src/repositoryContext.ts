@@ -120,6 +120,7 @@ function gitRepositoryRoot(repositoryPath: string): string | undefined {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 1000,
+      windowsHide: true,
     }).trim();
     return existingDirectoryPath(root);
   } catch {
@@ -153,6 +154,7 @@ function gitRemoteUrl(repositoryPath: string): string | undefined {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 2000,
+      windowsHide: true,
     }).trim();
     return remote || undefined;
   } catch {

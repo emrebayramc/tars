@@ -1,4 +1,5 @@
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 
 /**
@@ -42,21 +43,16 @@ export function enrichedEnv(): NodeJS.ProcessEnv {
     return cachedEnv;
   }
 
-  const home = process.env.HOME || "";
-  const homeBins = home
-    ? [
-        path.join(home, ".local/bin"),
-        path.join(home, "bin"),
-        path.join(home, ".pyenv/shims"),
-        path.join(home, ".asdf/shims"),
-        path.join(home, ".cargo/bin"),
-      ]
-    : [];
+  // An app on Windows gets the same PATH as a terminal.
+  const added = process.platform === "win32" ? [] : [
+    ...COMMON_BIN_DIRS,
+    ...[".local/bin", "bin", ".pyenv/shims", ".asdf/shims", ".cargo/bin"].map(dir => path.join(os.homedir(), dir)),
+  ];
 
   const existing = (process.env.PATH || "").split(path.delimiter).filter(Boolean);
   const merged: string[] = [];
   const seen = new Set<string>();
-  for (const dir of [...COMMON_BIN_DIRS, ...homeBins, ...existing]) {
+  for (const dir of [...added, ...existing]) {
     if (!seen.has(dir)) {
       seen.add(dir);
       merged.push(dir);
@@ -64,7 +60,8 @@ export function enrichedEnv(): NodeJS.ProcessEnv {
   }
 
   cachedEnv = {
-    ...process.env,
+    // Windows names it Path, and a program must not get both.
+    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== "PATH")),
     PATH: merged.join(path.delimiter),
     GIT_TERMINAL_PROMPT: "0",
     GIT_ASKPASS: process.env.GIT_ASKPASS || "/usr/bin/false",
@@ -83,8 +80,9 @@ export function enrichedEnv(): NodeJS.ProcessEnv {
 export function resolveExecutable(name: string): string | null {
   const env = enrichedEnv();
   const dirs = (env.PATH || "").split(path.delimiter).filter(Boolean);
+  const file = process.platform === "win32" && !path.extname(name) ? `${name}.exe` : name;
   for (const dir of dirs) {
-    const candidate = path.join(dir, name);
+    const candidate = path.join(dir, file);
     try {
       const stat = fs.statSync(candidate);
       if (stat.isFile() && (stat.mode & 0o111) !== 0) {
@@ -98,13 +96,14 @@ export function resolveExecutable(name: string): string | null {
 }
 
 /**
- * Absolute path to bash. POSIX guarantees `/bin/bash` on macOS and most
- * Linux distros — falling back to PATH only if the canonical location is
- * absent (e.g., NixOS, Alpine without bash).
+ * Program and arguments that run a command line: bash, or PowerShell on
+ * Windows, as the backend tells the model (`shell_argv` in local_processes.py).
  */
-export function bashExecutable(): string {
-  if (fs.existsSync("/bin/bash")) {
-    return "/bin/bash";
+export function shellArgv(command: string): [string, ...string[]] {
+  if (process.platform === "win32") {
+    const shell = resolveExecutable("pwsh") || resolveExecutable("powershell") || "powershell.exe";
+    return [shell, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command];
   }
-  return resolveExecutable("bash") || "bash";
+  const bash = fs.existsSync("/bin/bash") ? "/bin/bash" : resolveExecutable("bash") || "bash";
+  return [bash, "-c", command];
 }

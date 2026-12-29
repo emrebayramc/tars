@@ -28,7 +28,7 @@ export function pullRequestGh(
 		authorization?.assertCurrent?.();
 		execFile(
 			gh, command,
-			{ cwd, encoding: "utf-8", env, timeout: remaining, maxBuffer: 32 * 1024 * 1024 },
+			{ cwd, encoding: "utf-8", env, timeout: remaining, maxBuffer: 32 * 1024 * 1024, windowsHide: true },
 			(error, stdout, stderr) => {
 				if (error) {
 					reject(new Error(stderr.trim() || error.message));

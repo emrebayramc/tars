@@ -19,7 +19,7 @@ const WORKING_FILES = [
 export async function ignoreWorkingFiles(folder: string): Promise<void> {
   let excludeFile: string;
   try {
-    const { stdout } = await promisify(execFile)("git", ["rev-parse", "--git-path", "info/exclude"], { cwd: folder, env: enrichedEnv() });
+    const { stdout } = await promisify(execFile)("git", ["rev-parse", "--git-path", "info/exclude"], { cwd: folder, env: enrichedEnv(), windowsHide: true });
     excludeFile = path.resolve(folder, stdout.trim());
   } catch (error) {
     // Git exits with a number when the folder is not in a repository.

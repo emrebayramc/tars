@@ -39,4 +39,6 @@ module.exports = {
     target: ["tar.gz", "deb", "rpm"].map(target => ({ target, arch: "x64" })),
     artifactName: "tars-linux-x64.${ext}",
   },
+  // Otherwise removing the package leaves empty folders behind.
+  rpm: { fpm: ["--directories=/opt/TARS"] },
 };

@@ -1,7 +1,7 @@
 import { spawn } from "child_process";
 import * as path from "path";
 import { enrichedEnv, resolveExecutable } from "./shellEnv";
-import { registerShellProcess, unregisterShellProcess, ShellExecutionMetadata } from "./shellProcessRegistry";
+import { PROCESS_TREE_OPTIONS, registerShellProcess, signalProcessTree, unregisterShellProcess, ShellExecutionMetadata } from "./shellProcessRegistry";
 import { acceptOperation, appendOperationJournal, operationIdentity } from "./operationJournal";
 import { startupExecutionPolicy, validateExecutionAuthorization, executionEnvironment } from './executionPolicy';
 
@@ -37,7 +37,7 @@ export function toolCheckoutCommand(
 	return new Promise(resolve => {
 		if (auth) validateExecutionAuthorization(auth, { call_id: metadata.callId || '', name: 'CheckoutCommand', args }, auth.context.local_root);
 		const proc = spawn(executable, argv.slice(1), {
-			cwd, env: auth ? { ...executionEnvironment } : enrichedEnv(), detached: true, stdio: ["ignore", "pipe", "pipe"],
+			cwd, env: auth ? { ...executionEnvironment } : enrichedEnv(), ...PROCESS_TREE_OPTIONS, stdio: ["ignore", "pipe", "pipe"],
 		});
 		journal("launch", { pid: proc.pid, pgid: proc.pid });
 		registerShellProcess(proc, `${argv[0]} [checkout operation]`, cwd, seconds * 1000, metadata, identity);
@@ -51,7 +51,7 @@ export function toolCheckoutCommand(
 			journal("signal", { timeoutOrigin: reason === "Checkout command timed out" ? "local_execution_timeout" : undefined, reason: reason === "Checkout command timed out" ? "execution_timeout" : reason, signal: "SIGKILL", pid: proc.pid, pgid: proc.pid, outcome: "attempted" });
 			let outcome = "signaled";
 			try {
-				if (proc.pid !== undefined) { process.kill(-proc.pid, "SIGKILL"); }
+				signalProcessTree(proc, "SIGKILL");
 			} catch (error) {
 				outcome = (error as NodeJS.ErrnoException).code === "ESRCH" ? "gone" : "failed";
 				if (outcome === "failed") { failure += `; kill failed: ${String(error)}`; }

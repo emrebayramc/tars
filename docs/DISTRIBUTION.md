@@ -79,6 +79,13 @@ and every package carries that folder. The app runs this backend with its data
 in `storage/backend` in the app's data folder, or in the TARS folder chosen in
 Settings.
 
+Ubuntu 23.10 and newer block the app's sandbox unless a package set it up. The
+`.deb` does; for the portable archive, do it once in the extracted folder:
+
+```bash
+sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox
+```
+
 The Linux terminal module is compiled on the Ubuntu 22.04 runner, so Linux
 packages need glibc 2.35 or newer. Linux packages are not signed. Every release
 also carries `SHA256SUMS.txt` and `releases.json`

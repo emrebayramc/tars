@@ -1,5 +1,6 @@
 /* eslint-disable local/code-no-unexternalized-strings */
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import { startupExecutionPolicy, validateExecutionAuthorization, canonicalOperand, type ExecutionAuthorization } from './executionPolicy';
 import { acceptOperation, appendOperationJournal, operationIdentity } from './operationJournal';
@@ -307,6 +308,38 @@ function wrapGrepOutput(cwd: string, body: string): string {
 	return `<workspace_result workspace_path="${cwd}">\n${body}\n</workspace_result>`;
 }
 
+/**
+ * Search for computers without ripgrep or grep, which is usual on Windows.
+ * Skips binary files, hidden folders and installed packages.
+ */
+async function searchFiles(pattern: string, searchPath: string, include: string, cwd: string): Promise<string> {
+	const expression = new RegExp(pattern, "g");
+	const deadline = Date.now() + 30000;
+	const sections: string[] = [];
+	let found = 0;
+	const search = async (file: string): Promise<void> => {
+		const relative = path.relative(cwd, file).replaceAll(path.sep, "/");
+		if (include && !path.posix.matchesGlob(include.includes("/") ? relative : path.basename(file), include)) return;
+		const text = await fs.promises.readFile(file, "utf8");
+		if (text.includes("\0")) return;
+		const matches = text.split(/\r?\n/).flatMap((line, index) => [...line.matchAll(expression)].map(match => `${index + 1}:${match[0] || line}`));
+		if (!matches.length) return;
+		found += matches.length;
+		sections.push([relative, ...matches.slice(0, 50)].join("\n"));
+	};
+	const walk = async (folder: string): Promise<void> => {
+		for (const entry of await fs.promises.readdir(folder, { withFileTypes: true })) {
+			if (found > 200) return;
+			if (Date.now() > deadline) throw new Error("The search took longer than 30 seconds. Use a narrower path or include.");
+			const full = path.join(folder, entry.name);
+			if (entry.isFile()) await search(full);
+			else if (entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "node_modules") await walk(full);
+		}
+	};
+	await ((await fs.promises.stat(searchPath)).isDirectory() ? walk(searchPath) : search(searchPath));
+	return sections.join("\n\n");
+}
+
 async function toolGrep(args: Record<string, any>, cwd: string, restrictive = false): Promise<string> {
 	if (restrictive) throw new Error('BLOCKED: Grep has no pinned subprocess execution profile');
 	const pattern = args.pattern || "";
@@ -346,7 +379,11 @@ async function toolGrep(args: Record<string, any>, cwd: string, restrictive = fa
 		return body ? wrapGrepOutput(cwd, body) : "No matches found.";
 	}
 
-	const grepPath = resolveExecutable("grep") || "/usr/bin/grep";
+	const grepPath = resolveExecutable("grep");
+	if (!grepPath) {
+		const body = clipGrepOutput(await searchFiles(pattern, searchPath, include, cwd));
+		return body ? wrapGrepOutput(cwd, body) : "No matches found.";
+	}
 	const grepArgs = ["-rEno", "--max-count=50"];
 	if (include) {
 		grepArgs.push(`--include=${include}`);
@@ -375,8 +412,8 @@ const GLOB_RESULT_CAP = 200;
 async function toolGlob(args: Record<string, any>, cwd: string): Promise<string> {
 	const pattern = args.pattern || args.glob || "";
 	const searchPath = args.path ? resolvePath(args.path, cwd) : cwd;
-	const home = process.env.HOME || "";
-	if (home && searchPath === home) {
+	const home = os.homedir();
+	if (searchPath === home) {
 		return (
 			`BLOCKED: glob rooted at home directory (${home}) would scan your entire filesystem. ` +
 			`Narrow the path to the workspace or a specific subdirectory. ` +
