@@ -276,7 +276,10 @@ export class Shell {
       }
       else if (action === "draft") Object.assign(this.draft, value);
       else if (action === "focus-message") this.activePage?.focusMessage();
-      else if (action === "focus-search") void this.sidebar.postMessage({ type: "desktop.search" });
+      else if (action === "focus-search") {
+        this.active?.cancelFocus();
+        void this.sidebar.postMessage({ type: "desktop.search" });
+      }
       else if (action === "answer") this.answer(value as { id: string; value: unknown });
       else if (action === "close-page") {
         if (this.active) this.closePage(this.active);

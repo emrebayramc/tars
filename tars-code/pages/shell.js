@@ -86,11 +86,10 @@ function render({ active, home, pages, searching }) {
   if (!first && !searching) focusMessage();
 }
 
+// Only the pages move the keyboard to themselves. They run in another process, and focusing their frame here can overtake them.
 function focusMessage() {
-  if (shown) {
-    frames.get(shown)?.focus();
-    send('focus-message');
-  } else if (!$('dialog').open) $('message').focus();
+  if (shown) send('focus-message');
+  else if (!$('dialog').open) $('message').focus();
 }
 
 $('sessionMenu').addEventListener('click', () => send('session-menu'));
@@ -321,7 +320,6 @@ onEvent((name, value) => {
   } else if (name === 'toggle-sidebar') toggleSidebar();
   else if (name === 'search-chats') {
     if (classList.contains('no-sidebar')) toggleSidebar();
-    frames.get('sidebar')?.focus();
     send('focus-search');
   }
   else if (name === 'focus') focusMessage();

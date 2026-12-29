@@ -56,9 +56,10 @@ export class Page implements ChatSurface, ChatPanel {
     this.send("page:focus-message", undefined);
   }
 
-  /** The user went somewhere else before the page loaded. */
+  /** The user went somewhere else before the page was drawn. */
   cancelFocus(): void {
     this.focusWhenLoaded = false;
+    this.send("page:cancel-focus", undefined);
   }
 
   private send(channel: string, value: unknown): void {
