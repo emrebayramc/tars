@@ -15,9 +15,22 @@ from tars.agentic.integrations.chrome_pairing_config import (
 from tars.execution_policy import startup_environment
 
 
-def _stop_when_stdin_closes() -> None:
+def _take_stdin() -> int:
+    """Move stdin out of reach of the processes the server starts.
+
+    On Windows a process that inherits an input someone is reading waits for that
+    read before it runs, so no model request would ever start.
+    """
+    stdin = os.dup(0)
+    null = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(null, 0)
+    os.close(null)
+    return stdin
+
+
+def _stop_when_stdin_closes(stdin: int) -> None:
     # A raw read holds no lock on sys.stdin, so it cannot block interpreter exit.
-    while os.read(0, 1024):
+    while os.read(stdin, 1024):
         pass
     # The same stop as when the app quits normally, also in the middle of a turn.
     os.kill(os.getpid(), signal.SIGTERM)
@@ -62,7 +75,7 @@ def run_server(
         listener.listen(config.backlog)
         with local_backend_binding(listener):
             if stop_with_parent:
-                threading.Thread(target=_stop_when_stdin_closes, daemon=True).start()
+                threading.Thread(target=_stop_when_stdin_closes, args=(_take_stdin(),), daemon=True).start()
             uvicorn.Server(config).run(sockets=[listener])
     finally:
         listener.close()
