@@ -15,7 +15,7 @@ the parent's tree or register its acceptance records. The parent verifies
 their delivered artifacts before claiming completion.
 
 - Basic plan edits are available through `UpdateObjectiveTree`; the `planning`
-  pack adds goal reconciliation and advanced controls.
+  pack adds advanced controls.
   Use the projected revision for mutations. In a mixed batch, objective updates
   commit first and the remaining tools are admitted under the resulting state.
   Update at meaningful milestones, not after every read. A revision
