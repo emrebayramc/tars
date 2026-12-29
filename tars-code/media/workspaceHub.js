@@ -193,6 +193,7 @@
     visibility.type = 'button';
     visibility.className = 'repository-visibility';
     visibility.textContent = showHiddenSessions ? 'Hide other projects' : 'Show other projects';
+    visibility.title = 'Projects you removed from the sidebar, and projects whose folder was moved or deleted';
     visibility.setAttribute('aria-pressed', showHiddenSessions ? 'true' : 'false');
     visibility.addEventListener('click', function() {
       showHiddenSessions = !showHiddenSessions;
@@ -240,10 +241,11 @@
       selectRepository.className = 'repository-select';
       selectRepository.type = 'button';
       selectRepository.title = group.name;
-      if (group.unavailable) selectRepository.title = 'Checkout unavailable: ' + group.path;
+      if (group.unavailable) selectRepository.title = 'Folder not found: ' + group.path;
       const repository = lastRepositories.find(function(entry) { return String(entry.id) === group.id; });
       selectRepository.textContent = group.name + ' (' +
-        Math.max(group.sessions.length, Number(repository && repository.session_count || 0)) + ')';
+        Math.max(group.sessions.length, Number(repository && repository.session_count || 0)) + ')' +
+        (group.unavailable ? ' \u00B7 folder not found' : '');
       selectRepository.addEventListener('click', function() {
         setExpanded(group.id, !isExpanded(group.id));
         renderRepositoryList(sessions, selectedSessionId, selectedRepositoryId);
@@ -259,7 +261,7 @@
       const newSession = document.createElement('button');
       newSession.className = 'repository-new-session';
       newSession.type = 'button';
-      newSession.title = group.unavailable ? 'Checkout unavailable on this machine' : 'Start a TARS session in ' + group.name;
+      newSession.title = group.unavailable ? 'Folder not found: ' + group.path : 'Start a TARS session in ' + group.name;
       newSession.setAttribute('aria-label', newSession.title);
       newSession.textContent = '+';
       newSession.disabled = group.unavailable;

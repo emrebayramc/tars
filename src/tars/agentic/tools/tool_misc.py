@@ -93,7 +93,7 @@ def _write_file_content(path, content, cwd, state):
             return large_file_block
         large_file_notice = _large_file_growth_notice(path, original_content, content)
         orig = tempfile.NamedTemporaryFile(
-            prefix="tars_orig_", suffix=p.suffix, delete=False, mode="w", encoding="utf-8",
+            prefix="tars_orig_", suffix=p.suffix, delete=False, mode="w", encoding=snapshot.encoding,
         )
         orig.write(original_content)
         orig.close()

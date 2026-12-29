@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { describeError } from "../backendConfig";
 import { resolveRepositoryFilePath } from "../repositoryFileAccess";
 import { listRepositoryFiles } from "../repositoryFileLister";
+import { decodeText } from "../textEncoding";
 import { trackRecentlyViewed } from "../workspaceContext";
 import { readChanges, readDiff, type ChangedFile, type ChangeScope } from "./changes";
 import type { Shell } from "./shell";
@@ -26,7 +27,7 @@ async function readForViewing(filePath: string): Promise<{ text?: string; image?
   const content = await fs.promises.readFile(filePath);
   if (imageType) return { image: `data:${imageType};base64,${content.toString("base64")}` };
   if (content.includes(0)) return { note: "This file isn’t text, so it can’t be shown here." };
-  return { text: content.toString("utf8") };
+  return { text: decodeText(content).text };
 }
 
 /** The panel on the right: changes, files, terminals, and the session's tasks. */
@@ -36,7 +37,7 @@ export function createPanel(shell: Shell, openInEditor: (filePath: string, line?
   function currentFolder(): string {
     const folder = shell.folder();
     if (!folder) throw new Error("Choose a repository first.");
-    if (!fs.existsSync(folder)) throw new Error(`${folder} no longer exists.`);
+    if (!fs.existsSync(folder)) throw new Error(`Can’t find ${folder}. It may have been moved, renamed or deleted.`);
     return folder;
   }
 
@@ -69,7 +70,7 @@ export function createPanel(shell: Shell, openInEditor: (filePath: string, line?
   async function view(filePath: string, line?: number): Promise<void> {
     const folder = shell.folder();
     trackRecentlyViewed(await fs.promises.realpath(filePath));
-    const relative = folder ? path.relative(await fs.promises.realpath(folder), filePath) : filePath;
+    const relative = folder && fs.existsSync(folder) ? path.relative(await fs.promises.realpath(folder), filePath) : filePath;
     const version = await versionOf(filePath);
     const content = await readForViewing(filePath);
     viewed = { path: filePath, version };

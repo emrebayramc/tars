@@ -121,7 +121,8 @@ async function start(): Promise<void> {
     buildChatSurfaceHtml(page, surface, skinFor(surface)));
   tars.setDashboard(shell.sidebar);
   shell.folder = () => shell.recentChat
-    ? tars.repositoryPathForSession(shell.recentChat.sessionId) : shell.home.repository?.path;
+    ? tars.repositoryPathForSession(shell.recentChat.sessionId) ?? tars.recordedRepositoryPathForSession(shell.recentChat.sessionId)
+    : shell.home.repository?.path;
   connectTasks(shell, tars.handleWebviewMessage);
   const home = connectHome(shell, tars, host.ui, context.globalState);
   shell.events.on("action", action => { if (action === "session-menu") showSessionMenu(shell); });

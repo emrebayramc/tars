@@ -5,6 +5,7 @@ import * as path from "path";
 import { host } from "./host";
 export { resolveRepositoryFilePath as resolvePath } from "./repositoryFileAccess";
 import { resolveRepositoryFilePath as resolvePath } from "./repositoryFileAccess";
+import { decodeText } from "./textEncoding";
 
 const DEFAULT_MAX_MODULAR_FILE_LINES = 600;
 const DEFAULT_MODULARITY_GUARD_LINES = 600;
@@ -227,7 +228,7 @@ export async function toolReadFile(args: Record<string, any>, cwd: string): Prom
 		return `ERROR: Binary file (${ext}, ${stat.size} bytes). Cannot display as text: ${filePath}`;
 	}
 
-	const content = await fs.promises.readFile(filePath, "utf-8");
+	const { text: content } = decodeText(await fs.promises.readFile(filePath));
 	const lines = content.split("\n");
 	const guardNotice = modularityGuardNoticeForRead(filePath, lineCount(content), content);
 
@@ -291,7 +292,7 @@ export async function toolFileOutline(args: Record<string, any>, cwd: string): P
 		return `ERROR: Binary file (${ext}, ${stat.size} bytes). Cannot outline: ${filePath}`;
 	}
 
-	const content = await fs.promises.readFile(filePath, "utf-8");
+	const { text: content } = decodeText(await fs.promises.readFile(filePath));
 	const lines = content.split("\n");
 	return `${filePath} (${lines.length} lines)\n\n${quickOutline(lines)}`;
 }
@@ -304,7 +305,7 @@ export async function toolWriteFile(
 	const filePath = resolvePath(args.path || args.file_path || "", cwd);
 	const content = args.content || "";
 	const isEdit = name === "Write" && fs.existsSync(filePath);
-	const originalContent = isEdit ? await fs.promises.readFile(filePath, "utf-8") : null;
+	const originalContent = isEdit ? decodeText(await fs.promises.readFile(filePath)).text : null;
 	const guardBlock = originalContent === null
 		? null
 		: modularityGuardEditBlock(filePath, originalContent, args);

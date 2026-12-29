@@ -226,7 +226,7 @@ def _apply_bulk_edits(files, cwd, state):
             suffix=path.suffix,
             delete=False,
             mode="w",
-            encoding="utf-8",
+            encoding=snapshot.encoding,
             newline="",
         )
         original.write(before)
