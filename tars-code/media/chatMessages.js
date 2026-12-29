@@ -507,8 +507,4 @@ window.addEventListener('message', function(e) {
     if (window.tarsPlayTurnSound) window.tarsPlayTurnSound('error'); setBusy(false);
     releaseSendingQueue(m.sessionId || queueSessionId(), true);
   }
-
-  if (m.type === 'focusInput') {
-    inp.focus();
-  }
 });

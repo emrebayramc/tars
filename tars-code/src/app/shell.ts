@@ -59,12 +59,23 @@ export class Shell {
   recentChat: Page | undefined;
   private runningSessions = new Set<string>();
   private updateQueued = false;
+  /** The user chose a chat, which opens once the server has sent it. */
+  private openingChat = false;
+  /** The user searched again before that chat opened, so it must not take the keyboard. */
+  private searching = false;
   /** What is typed on the "What's next?" screen. It outlives the window. */
   private draft: { text?: string; files?: unknown[] } = {};
 
   constructor(private readonly mediaPath: string) {
     this.sidebar = this.addPage("sidebar", "Sessions");
     this.sidebar.onPost(message => this.trackSessions(message));
+    this.sidebar.onDidReceiveMessage(message => {
+      const { type } = message as { type?: string };
+      if (type === "selectSession") {
+        this.openingChat = true;
+        this.searching = false;
+      } else if (type === "desktop.searching") this.searchStarted();
+    });
     this.tasks = this.addPage("tasks", "Tasks");
     this.listenToFrames();
   }
@@ -171,6 +182,8 @@ export class Shell {
     this.active = page;
     if (page?.kind !== "other") this.recentChat = page;
     if (page) page.lastActive = Date.now();
+    if (changed && !(page && this.openingChat)) this.searching = false;
+    this.openingChat = false;
     this.changed();
     if (changed) {
       this.events.emit("shown");
@@ -219,6 +232,7 @@ export class Shell {
       this.emit("state", {
         active: active?.id,
         folder: this.folder(),
+        searching: this.searching,
         home: { repository: home.repository?.name, model: home.model, effort: home.effort && effortLabel(home.effort), backend: home.backend },
         pages: [...this.pages.values()].filter(page => page.html).map(page => ({
           id: page.id, kind: page.kind, title: page.title.replace(/^TARS · /, ""),
@@ -262,7 +276,10 @@ export class Shell {
       }
       else if (action === "draft") Object.assign(this.draft, value);
       else if (action === "focus-message") this.activePage?.focusMessage();
-      else if (action === "focus-search") void this.sidebar.postMessage({ type: "desktop.search" });
+      else if (action === "focus-search") {
+        this.active?.cancelFocus();
+        void this.sidebar.postMessage({ type: "desktop.search" });
+      }
       else if (action === "answer") this.answer(value as { id: string; value: unknown });
       else if (action === "close-page") {
         if (this.active) this.closePage(this.active);
@@ -404,12 +421,18 @@ export class Shell {
     this.emit("toggle-sidebar");
   }
 
+  /** Also covers a chat that opened just now, which the window has not shown yet. */
+  private searchStarted(): void {
+    this.searching = this.openingChat || this.updateQueued;
+    this.active?.cancelFocus();
+  }
+
   searchChats(): void {
+    this.searchStarted();
     this.emit("search-chats");
   }
 
   focusMessage(): void {
-    if (this.active) void this.active.postMessage({ type: "focusInput" });
     this.emit("focus");
   }
 }

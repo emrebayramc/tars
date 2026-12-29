@@ -22,6 +22,7 @@ export class Page implements ChatSurface, ChatPanel {
   /** Messages to deliver once the page has loaded. A page closed with its window has none: it reloads its session later. */
   private waiting: unknown[] | undefined = [];
   private closed = false;
+  private focusWhenLoaded = false;
 
   constructor(
     readonly id: string, readonly kind: "sidebar" | "tasks" | "chat" | "other", private currentTitle: string,
@@ -51,7 +52,14 @@ export class Page implements ChatSurface, ChatPanel {
   }
 
   focusMessage(): void {
+    this.focusWhenLoaded = !this.frame;
     this.send("page:focus-message", undefined);
+  }
+
+  /** The user went somewhere else before the page was drawn. */
+  cancelFocus(): void {
+    this.focusWhenLoaded = false;
+    this.send("page:cancel-focus", undefined);
   }
 
   private send(channel: string, value: unknown): void {
@@ -63,6 +71,7 @@ export class Page implements ChatSurface, ChatPanel {
     const waiting = this.waiting ?? [];
     this.waiting = undefined;
     for (const message of waiting) this.send("page:post", message);
+    if (this.focusWhenLoaded) this.focusMessage();
   }
 
   detach(): void {

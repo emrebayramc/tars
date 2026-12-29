@@ -23,6 +23,12 @@ if (location.origin === "tars://shell") {
   }));
   ipcRenderer.on("page:post", (_event, message: unknown) => window.postMessage(message, location.origin));
   ipcRenderer.on("page:click", (_event, id: string) => document.getElementById(id)?.click());
-  ipcRenderer.on("page:focus-message", () => document.getElementById("input")?.focus());
+  // A page can take the keyboard only once it is drawn.
+  let focusFrame = 0;
+  ipcRenderer.on("page:cancel-focus", () => cancelAnimationFrame(focusFrame));
+  ipcRenderer.on("page:focus-message", () => {
+    cancelAnimationFrame(focusFrame);
+    focusFrame = requestAnimationFrame(() => (document.getElementById("input") ?? window).focus());
+  });
   window.addEventListener("DOMContentLoaded", () => ipcRenderer.send("page:ready"));
 }
