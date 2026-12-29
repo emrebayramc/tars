@@ -74,10 +74,7 @@ export class Shell {
       if (type === "selectSession") {
         this.openingChat = true;
         this.searching = false;
-      } else if (type === "desktop.searching") {
-        this.searching = this.openingChat;
-        this.active?.cancelFocus();
-      }
+      } else if (type === "desktop.searching") this.searchStarted();
     });
     this.tasks = this.addPage("tasks", "Tasks");
     this.listenToFrames();
@@ -421,7 +418,14 @@ export class Shell {
     this.emit("toggle-sidebar");
   }
 
+  /** Also covers a chat that opened just now, which the window has not shown yet. */
+  private searchStarted(): void {
+    this.searching = this.openingChat || this.updateQueued;
+    this.active?.cancelFocus();
+  }
+
   searchChats(): void {
+    this.searchStarted();
     this.emit("search-chats");
   }
 
