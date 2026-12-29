@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from tars.agentic.workspace.file_edit_state import decode_text
 from tars.agentic.workspace.file_safety import (
     _DEFAULT_READ_MAX_LINES,
     _OUTLINE_GATE_THRESHOLD,
@@ -169,7 +170,11 @@ def _exec_read_file(
         size = p.stat().st_size
         return f"ERROR: Binary file ({p.suffix}, {size} bytes). Cannot display as text: {resolved}"
 
-    content = p.read_text(encoding="utf-8", errors="replace")
+    data = p.read_bytes()
+    try:
+        content, _ = decode_text(data)
+    except UnicodeDecodeError:
+        content = data.decode("utf-8", errors="replace")
     stat = p.stat()
     content_revision = _read_content_revision(
         content, mtime_ns=stat.st_mtime_ns, size=stat.st_size

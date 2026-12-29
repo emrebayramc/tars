@@ -65,6 +65,7 @@ interface ChatStreamControllerOptions {
   gatherLocalProjectSkills: (wsFolder: string) => string | undefined;
   collectIdeContext: (repositoryPath: string) => string | undefined;
   repositoryPathForSession: (sessionId: string | undefined) => string | undefined;
+  recordedRepositoryPathForSession: (sessionId: string | undefined) => string | undefined;
   prepareExecutionContext?: (webview: ChatSurface, sessionId: string, workspaceDir: string) => Promise<void>;
 }
 
@@ -123,10 +124,13 @@ export function createChatStreamController(opts: ChatStreamControllerOptions): C
 
     const wsFolder = opts.repositoryPathForSession(chatSessionId);
     if (!wsFolder) {
+      const missing = opts.recordedRepositoryPathForSession(chatSessionId);
       webview.postMessage({
         type: "chatError",
         sessionId: chatSessionId,
-        text: "TARS could not find the repository pinned to this session. Select an available repository before starting a turn.",
+        text: missing
+          ? `TARS can’t find this chat’s folder: ${missing}\nMove it back to continue here, or choose “+ Add repository” to add its new location and start a new chat.`
+          : "TARS doesn’t know which folder this chat belongs to. Start a new chat in the repository you want.",
       });
       opts.startWatchStream(webview);
       return;

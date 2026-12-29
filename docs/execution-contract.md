@@ -90,7 +90,9 @@ replacing, and remember what they wrote. Bulk rollback restores only files that
 still match TARS's written version. Creates do not overwrite a file that
 appeared concurrently; deletes keep an original copy. Conflict checks compare
 bytes, so non-UTF-8 replacements take the same path, and encoding failures roll
-back earlier writes.
+back earlier writes. Text that is not UTF-8 is read as Windows-1252 and written
+back the same way, so its other bytes stay as they were. An edit with a character
+that the encoding lacks is refused.
 
 Overlapping TARS file tools share process-local path locks. External editors
 and other processes do not take those locks. The checks are optimistic: not

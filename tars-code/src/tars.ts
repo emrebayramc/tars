@@ -20,6 +20,7 @@ import {
   createRepositoryContextRegistry,
   hydrateSessionRepository,
   knownRepositoryRemotes,
+  recordedRepositoryPathForSession,
   registerBackendRepository,
   repositoryIdentityForSession,
   repositoryPathForId,
@@ -212,6 +213,7 @@ const chatStreamController = createChatStreamController({
   gatherLocalProjectSkills,
   collectIdeContext,
   repositoryPathForSession,
+  recordedRepositoryPathForSession,
 });
 
 const backendScopeLifecycle = createBackendScopeLifecycle({
@@ -530,6 +532,7 @@ export async function startTars(
 
   return {
     repositoryPathForSession,
+    recordedRepositoryPathForSession,
     getRuntimeController,
     startSession: webviewMessageController.startSession,
     addRepository: repositoryDirectoryController.addRepository,

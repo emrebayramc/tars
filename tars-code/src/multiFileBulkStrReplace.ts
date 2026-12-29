@@ -8,6 +8,7 @@ import {
 	modularityGuardEditBlock,
 	resolvePath,
 } from "./fileTools";
+import { decodeText } from "./textEncoding";
 
 type Replacement = { oldStr: string; newStr: string };
 type StagedFile = { filePath: string; before: string; after: string; replacements: Replacement[]; notice: string | null };
@@ -54,7 +55,7 @@ async function stageFile(file: Record<string, any>, cwd: string, args: Record<st
 	const filePath = resolvePath(file.path || file.file_path || "", cwd);
 	if (!file.path && !file.file_path) { return `ERROR: files[${index}] requires path.`; }
 	if (!fs.existsSync(filePath)) { return `ERROR: File not found: ${filePath}. No files were written.`; }
-	const before = await fs.promises.readFile(filePath, "utf-8");
+	const { text: before } = decodeText(await fs.promises.readFile(filePath));
 	const guardBlock = modularityGuardEditBlock(filePath, before, args);
 	if (guardBlock) {
 		const match = guardBlock.match(/^BLOCKED: TARS_MODULARITY_GUARD_REQUIRED: (\d+)$/);

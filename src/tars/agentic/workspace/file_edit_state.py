@@ -27,6 +27,7 @@ class FileSnapshot:
     mode: int
     uid: int
     gid: int
+    encoding: str = "utf-8"
 
 
 _LOCKS = WeakValueDictionary()
@@ -49,17 +50,33 @@ def lock_edit_paths(paths):
         yield
 
 
+def decode_text(data: bytes) -> tuple[str, str]:
+    """Decode text and name its encoding. Text that isn't UTF-8 is read as
+    Windows-1252, or as Latin-1 if it has bytes that Windows-1252 leaves out."""
+    try:
+        return data.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError:
+        if b"\0" in data:
+            raise
+    try:
+        return data.decode("cp1252"), "cp1252"
+    except UnicodeDecodeError:
+        return data.decode("latin-1"), "latin-1"
+
+
 def read_snapshot(path, *, binary=False):
     path = Path(path)
-    options = {} if binary else {"encoding": "utf-8", "newline": ""}
-    with path.open("rb" if binary else "r", **options) as source:
+    with path.open("rb") as source:
         before = os.fstat(source.fileno())
         content = source.read()
         after = os.fstat(source.fileno())
     if _version(before) != _version(after):
         raise FileChangedError(f"File changed while reading: {path}")
+    encoding = "utf-8"
+    if not binary:
+        content, encoding = decode_text(content)
     return FileSnapshot(
-        path, content, _version(after), after.st_mode, after.st_uid, after.st_gid,
+        path, content, _version(after), after.st_mode, after.st_uid, after.st_gid, encoding,
     )
 
 
@@ -67,7 +84,7 @@ def require_unchanged(snapshot):
     current = read_snapshot(snapshot.path, binary=True)
     expected = snapshot.content
     if isinstance(expected, str):
-        expected = expected.encode("utf-8")
+        expected = expected.encode(snapshot.encoding)
     if current.version != snapshot.version or current.content != expected:
         raise FileChangedError(f"File changed since preparation; newer content preserved: {snapshot.path}")
 
@@ -79,11 +96,16 @@ def replace_snapshot(snapshot, content):
     conflict check, not a filesystem compare-and-swap or a multi-file transaction.
     """
     path = snapshot.path
+    try:
+        content.encode(snapshot.encoding)
+    except UnicodeEncodeError as exc:
+        missing = exc.object[exc.start]
+        raise OSError(f"{path} is saved as {snapshot.encoding}, which has no {missing!r}") from exc
     staged_path = None
     try:
         with tempfile.NamedTemporaryFile(
             dir=path.parent, prefix=".tars_bulk_", suffix=path.suffix, delete=False,
-            mode="w", encoding="utf-8", newline="",
+            mode="w", encoding=snapshot.encoding, newline="",
         ) as staged:
             staged_path = Path(staged.name)
             staged.write(content)
@@ -103,7 +125,9 @@ def replace_snapshot(snapshot, content):
             else:
                 os.replace(staged_path, path)
                 version = _version(os.fstat(staged.fileno()))
-        return FileSnapshot(path, content, version, snapshot.mode, snapshot.uid, snapshot.gid)
+        return FileSnapshot(
+            path, content, version, snapshot.mode, snapshot.uid, snapshot.gid, snapshot.encoding,
+        )
     finally:
         if staged_path is not None:
             staged_path.unlink(missing_ok=True)

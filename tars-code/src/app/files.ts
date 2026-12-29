@@ -5,6 +5,7 @@ import * as path from "node:path";
 
 import type { HostFiles, HostSettings } from "../host";
 import { enrichedEnv } from "../shellEnv";
+import { decodeText, encodeText, type TextEncoding } from "../textEncoding";
 
 const BOM = "\uFEFF";
 /** Types the system opens. Everything else shows in the side panel, because opening a script can run it. */
@@ -12,8 +13,8 @@ const SYSTEM_TYPES = new Set([".bmp", ".tiff", ".heic", ".pdf", ".mp4", ".mov", 
 
 interface Edit {
   filePath: string;
-  before: string;
-  after: string;
+  before: Buffer;
+  after: Buffer;
   temporary: string;
   mode: number;
   written: boolean;
@@ -26,13 +27,13 @@ function matchFormat(original: string, content: string): string {
   return original.startsWith(BOM) ? BOM + text : text;
 }
 
-/** Other encodings would lose characters when the file is written back. */
-async function readText(filePath: string): Promise<string> {
-  const content = await fs.promises.readFile(filePath);
+/** The new content in the encoding of the original file. */
+function encodeEdit(filePath: string, text: string, encoding: TextEncoding | undefined): Buffer {
+  if (!encoding) throw new Error(`${filePath} is not text, so this edit would damage it. No edits applied.`);
   try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(content);
-  } catch {
-    throw new Error(`${filePath} is not UTF-8 text, so this edit would damage it. No edits applied. Use a command that keeps its encoding.`);
+    return encodeText(text, encoding);
+  } catch (error) {
+    throw new Error(`Could not edit ${filePath}. ${(error as Error).message} No edits applied.`);
   }
 }
 
@@ -53,19 +54,20 @@ async function applyEdits(
     for (const [requestedPath, content] of replacements) {
       // Write through links instead of replacing them.
       const filePath = await fs.promises.realpath(requestedPath);
-      const before = await readText(filePath);
-      if (expectedOriginals?.has(requestedPath) && expectedOriginals.get(requestedPath) !== before) {
+      const before = await fs.promises.readFile(filePath);
+      const { text, encoding } = decodeText(before);
+      if (expectedOriginals?.has(requestedPath) && expectedOriginals.get(requestedPath) !== text) {
         throw new Error(`File changed while preparing the edit: ${requestedPath}. No edits applied.`);
       }
       const { mode } = await fs.promises.stat(filePath);
       const temporary = path.join(path.dirname(filePath), `.${path.basename(filePath)}.tars-${process.pid}-${edits.length}`);
-      const edit = { filePath, before, after: matchFormat(before, content), temporary, mode, written: false };
+      const edit = { filePath, before, after: encodeEdit(filePath, matchFormat(text, content), encoding), temporary, mode, written: false };
       edits.push(edit);
-      await fs.promises.writeFile(temporary, edit.after, { encoding: "utf8", mode });
+      await fs.promises.writeFile(temporary, edit.after, { mode });
       await fs.promises.chmod(temporary, mode);
     }
     for (const edit of edits) {
-      if (await fs.promises.readFile(edit.filePath, "utf8") !== edit.before) {
+      if (!edit.before.equals(await fs.promises.readFile(edit.filePath))) {
         throw new Error(`File changed before applying the edit: ${edit.filePath}.`);
       }
       await fs.promises.rename(edit.temporary, edit.filePath);
@@ -76,10 +78,10 @@ async function applyEdits(
     const failures: string[] = [];
     for (const edit of written) {
       try {
-        if (await fs.promises.readFile(edit.filePath, "utf8") !== edit.after) {
+        if (!edit.after.equals(await fs.promises.readFile(edit.filePath))) {
           throw new Error("changed after the TARS edit; preserved");
         }
-        await fs.promises.writeFile(edit.temporary, edit.before, { encoding: "utf8", mode: edit.mode });
+        await fs.promises.writeFile(edit.temporary, edit.before, { mode: edit.mode });
         await fs.promises.rename(edit.temporary, edit.filePath);
       } catch (rollbackError) {
         failures.push(`${edit.filePath}: ${String(rollbackError)}`);

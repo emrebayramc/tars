@@ -32,6 +32,7 @@ export interface RepositoryRemoteReport {
 
 export interface RepositoryContextRegistry {
   repositoryPathForSession(sessionId: string | undefined): string | undefined;
+  recordedRepositoryPathForSession(sessionId: string | undefined): string | undefined;
   repositoryIdentityForSession(sessionId: string | undefined): RepositoryIdentity | undefined;
   repositoryPathForId(repositoryId: string | undefined): string | undefined;
   hydrateSessionRepository(sessionId: string | undefined, repositoryPath: string | undefined): void;
@@ -72,6 +73,11 @@ export function forgetBackendRepository(repositoryId: string, sessionIds: string
 
 export function repositoryPathForSession(sessionId: string | undefined): string | undefined {
   return repositoryContext().repositoryPathForSession(sessionId);
+}
+
+/** The session's folder even if it no longer exists. */
+export function recordedRepositoryPathForSession(sessionId: string | undefined): string | undefined {
+  return repositoryContext().recordedRepositoryPathForSession(sessionId);
 }
 
 export function repositoryIdentityForSession(sessionId: string | undefined): RepositoryIdentity | undefined {
@@ -284,6 +290,11 @@ export function createRepositoryContextRegistry(
     return repositoryIdentityForSession(sessionId)?.path;
   };
 
+  const recordedRepositoryPathForSession = (sessionId: string | undefined): string | undefined => {
+    const id = sessionId && state.sessionRepositories[sessionId];
+    return id ? state.repositories[id]?.path ?? state.backendRepositories![id] : undefined;
+  };
+
   const hydrateSessionRepository = (sessionId: string | undefined, candidate: string | undefined): void => {
     if (!sessionId) {
       return;
@@ -322,6 +333,7 @@ export function createRepositoryContextRegistry(
 
   return {
     repositoryPathForSession,
+    recordedRepositoryPathForSession,
     repositoryIdentityForSession,
     repositoryPathForId: (repositoryId) => repositoryIdentityForId(repositoryId)?.path,
     hydrateSessionRepository,
