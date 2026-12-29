@@ -2,7 +2,7 @@
   "name": "tars",
   "productName": "TARS",
   "private": true,
-  "version": "0.3.22",
+  "version": "0.3.23",
   "description": "The TARS desktop app",
   "license": "MIT",
   "author": "TARS Contributors",
