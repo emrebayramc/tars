@@ -13,7 +13,7 @@ function runGitLsFiles(repositoryPath: string, ...which: string[]): Promise<{ st
 		const proc = spawn(
 			"git",
 			["ls-files", "-z", ...which],
-			{ cwd: repositoryPath, stdio: ["ignore", "pipe", "ignore"] },
+			{ cwd: repositoryPath, stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
 		);
 		const chunks: Buffer[] = [];
 		let bytes = 0;

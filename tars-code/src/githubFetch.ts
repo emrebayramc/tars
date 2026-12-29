@@ -68,6 +68,7 @@ function discoverGhToken(): string | null {
     out = execFileSync("gh", ["auth", "token"], {
       encoding: "utf-8",
       timeout: 5000,
+      windowsHide: true,
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
   } catch (err: any) {
@@ -119,6 +120,7 @@ export async function listOpenPullRequests(repositoryPath: string): Promise<Acti
         encoding: "utf-8",
         env: enrichedEnv(),
         timeout: 15_000,
+        windowsHide: true,
         maxBuffer: 1024 * 1024,
       },
       (error, stdout, stderr) => {

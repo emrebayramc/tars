@@ -1,5 +1,5 @@
 /* eslint-disable local/code-no-unexternalized-strings */
-import { ChildProcessByStdio } from "child_process";
+import { ChildProcessByStdio, spawn } from "child_process";
 import { Readable } from "stream";
 import { appendOperationJournal, operationIdentity, OperationIdentity } from "./operationJournal";
 import type { ExecutionAuthorization } from './executionPolicy';
@@ -52,7 +52,22 @@ const activeShellProcesses = new Map<TarsChildProcess, ActiveShellProcess>();
 const cancellationTimers = new Map<TarsChildProcess, NodeJS.Timeout>();
 const CANCELLATION_GRACE_MS = 1000;
 
-function signalProcessTree(proc: TarsChildProcess, signal: NodeJS.Signals | 0): void {
+/** Own process group, so that one signal reaches everything a command started; Windows has no such groups. */
+export const PROCESS_TREE_OPTIONS = { detached: process.platform !== "win32", windowsHide: true };
+
+export function signalProcessTree(proc: TarsChildProcess, signal: NodeJS.Signals | 0): void {
+	if (process.platform === "win32") {
+		// Nothing asks a windowless program to stop, so every signal ends the tree.
+		// Only a running command still leads to the programs it started.
+		if (proc.pid === undefined || proc.exitCode !== null || proc.signalCode !== null) {
+			throw Object.assign(new Error("The command has ended"), { code: "ESRCH" });
+		}
+		if (signal !== 0) {
+			spawn("taskkill", ["/T", "/F", "/PID", String(proc.pid)], { stdio: "ignore", windowsHide: true })
+				.on("error", error => console.error(`Could not stop a command: ${String(error)}`));
+		}
+		return;
+	}
 	if (proc.pid !== undefined) {
 		process.kill(-proc.pid, signal);
 		return;

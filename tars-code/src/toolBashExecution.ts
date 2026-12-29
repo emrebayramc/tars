@@ -4,9 +4,9 @@ import * as os from "os";
 import * as path from "path";
 import { spawn } from "child_process";
 
-import { bashExecutable, enrichedEnv } from "./shellEnv";
+import { enrichedEnv, shellArgv } from "./shellEnv";
 import { acceptOperation, appendOperationJournal, operationIdentity, OperationIdentity, recoverOperation } from "./operationJournal";
-import { recordShellOutput, registerShellProcess, ShellExecutionMetadata, TarsChildProcess, unregisterShellProcess } from "./shellProcessRegistry";
+import { PROCESS_TREE_OPTIONS, recordShellOutput, registerShellProcess, ShellExecutionMetadata, signalProcessTree, TarsChildProcess, unregisterShellProcess } from "./shellProcessRegistry";
 import { shellTimeoutMsFromArgs } from "./shellTimeout";
 import { startupExecutionPolicy, validateExecutionAuthorization, executionEnvironment } from './executionPolicy';
 import { prepareExecutionStorage, storedOutputLimit } from "./executionStorage";
@@ -75,11 +75,7 @@ function signalProcessGroup(
 	journalAfterSpawn(cwd, identity, "signal_intent", details, pty);
 	let outcome = "signaled";
 	try {
-		if (proc.pid !== undefined) {
-			process.kill(-proc.pid, signal);
-		} else {
-			proc.kill(signal);
-		}
+		signalProcessTree(proc, signal);
 	} catch (err: any) {
 		outcome = err?.code === "ESRCH" ? "gone" : "failed";
 		if (outcome === "failed") {
@@ -105,7 +101,9 @@ export function executeBash(
 	const timeoutMs = auth ? auth.descriptor.execution.timeout_seconds * 1000 : shellTimeoutMsFromArgs(args);
 	const timeoutSource = timeoutOrigin(args);
 	const identity = operationIdentity(metadata);
-	const bash = auth?.descriptor.execution.executable ?? bashExecutable();
+	const [defaultShell, ...defaultArgs] = shellArgv(command);
+	const shell = auth?.descriptor.execution.executable ?? defaultShell;
+	const shellArgs = auth ? auth.descriptor.execution.argv.slice(1) : defaultArgs;
 	let outputLogPath: string;
 	let outputLimit: number;
 	let priorOperationChecked = false;
@@ -139,11 +137,11 @@ export function executeBash(
 
 	return new Promise((resolve) => {
 		if (auth) validateExecutionAuthorization(auth, { call_id: metadata.callId || '', name: 'Shell', args }, auth.context.local_root);
-		const proc = spawn(bash, auth ? auth.descriptor.execution.argv.slice(1) : ["-c", command], {
+		const proc = spawn(shell, shellArgs, {
 			cwd,
 			env: auth ? { ...executionEnvironment } : enrichedEnv(),
 			stdio: ["ignore", "pipe", "pipe"],
-			detached: true,
+			...PROCESS_TREE_OPTIONS,
 		});
 		journalAfterSpawn(cwd, identity, "launch", { pid: proc.pid, pgid: proc.pid, outputPath: outputLogPath, timeoutMs, timeoutOrigin: timeoutSource }, pty);
 		registerShellProcess(proc, command, cwd, timeoutMs, metadata, identity);

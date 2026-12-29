@@ -14,6 +14,7 @@ export function spawnCapture(
 			cwd: options.cwd,
 			env: options.env ?? enrichedEnv(),
 			stdio: ["ignore", "pipe", "pipe"],
+			windowsHide: true,
 		});
 		const maxOutputBytes = options.maxOutputBytes ?? MAX_CAPTURE_BYTES;
 		let stdout = "";
