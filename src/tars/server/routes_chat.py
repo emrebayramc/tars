@@ -23,7 +23,7 @@ from tars.server.chat_state import (
     approve_pending_plan,
     pending_plan_approval_error,
 )
-from tars.server.chat_turn_input import prepare_chat_turn
+from tars.server.chat_turn_input import MessageText, prepare_chat_turn
 from tars.server.client_model_recovery import bind_client_model_connection
 from tars.server.confirmation import approval_command_message, parse_approval_decision, resolve_approval
 from tars.server.objective_recovery_route import persist_chat_admission, recovery_preflight_error
@@ -81,7 +81,7 @@ def register_chat_routes(app: FastAPI, ctx: ServerContext) -> None:
     @app.post("/api/chat")
     async def api_chat(
         request: Request,
-        message: str = Form(""),
+        message: MessageText = "",
         workspace_dir: str = Form(""),
         workspace_id: str = Form(""),
         workspace_context: str = Form(""),

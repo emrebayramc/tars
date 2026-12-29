@@ -202,7 +202,7 @@ const CHAT_SURFACE_STYLES = `
     .assistant a{color:var(--accent);text-decoration:none}.assistant a:hover{text-decoration:underline}
     .assistant blockquote{border-left:3px solid var(--border-strong);margin:6px 0;padding:4px 12px;opacity:.85}
     .assistant hr{border:none;border-top:1px solid var(--border-strong);margin:10px 0}
-    .assistant table{border-collapse:collapse;margin:8px 0;font-size:12px}.assistant th,.assistant td{border:1px solid var(--border-strong);padding:4px 8px}.assistant th{background:var(--code);font-weight:600}
+    .assistant table{display:block;overflow-x:auto;border-collapse:collapse;margin:8px 0;font-size:12px;word-break:normal}.assistant th,.assistant td{border:1px solid var(--border-strong);padding:4px 8px}.assistant th{background:var(--code);font-weight:600}
     .action-row{display:flex;align-items:center;gap:6px;padding:3px 8px;font-size:12px;color:var(--muted);align-self:flex-start;cursor:pointer;border-radius:4px;transition:background .1s}
     .action-row:hover{background:var(--hover)}
     .action-row .action-icon{font-size:13px;flex-shrink:0;width:16px;text-align:center}
