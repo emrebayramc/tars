@@ -80,12 +80,14 @@ export function enrichedEnv(): NodeJS.ProcessEnv {
 export function resolveExecutable(name: string): string | null {
   const env = enrichedEnv();
   const dirs = (env.PATH || "").split(path.delimiter).filter(Boolean);
-  const file = process.platform === "win32" && !path.extname(name) ? `${name}.exe` : name;
+  // On Windows the extension, not the file mode, makes a file executable.
+  const windows = process.platform === "win32";
+  const file = windows && !path.extname(name) ? `${name}.exe` : name;
   for (const dir of dirs) {
     const candidate = path.join(dir, file);
     try {
       const stat = fs.statSync(candidate);
-      if (stat.isFile() && (stat.mode & 0o111) !== 0) {
+      if (stat.isFile() && (windows || (stat.mode & 0o111) !== 0)) {
         return candidate;
       }
     } catch {
