@@ -16,6 +16,8 @@ def core_planning_tools(tools, *, settled_root=False):
             "The focused root is settled. Use create_root, create_node, and change_focus "
             "in that order to select newly authorized work. "
         )
+    else:
+        allowed.add("reconcile_root")
     result = []
     for original in tools:
         if original.get("name") != "UpdateObjectiveTree":
@@ -30,8 +32,10 @@ def core_planning_tools(tools, *, settled_root=False):
         tool["description"] = (
             f"Maintain the current plan at the projected revision. {selected_work}"
             "Refine the placeholder child "
-            "with revise_node (not the root), add concrete steps with create_node, and select work with "
-            "change_focus. Combine related changes in one call, and start the work in the same "
+            "with revise_node, add concrete steps with create_node, and select work with "
+            "change_focus. revise_node cannot change the root: when its outcome or criteria need it, "
+            "put one reconcile_root with a reason first. "
+            "Combine related changes in one call, and start the work in the same "
             "response: Read, Grep, Glob, FileOutline, Write and MultiFileBulkStrReplace sent with a "
             "plan update run under it once it is committed. Shell (even ls, cat or git status), "
             "Delete and deliveries sent with a plan update are blocked and cost a step, so send "
@@ -39,8 +43,7 @@ def core_planning_tools(tools, *, settled_root=False):
             "complete_node cites original tool-result source_call_ids by criterion; "
             "terminal work_selection can commit the same completion without another call. "
             "set_user_constraints records changed source-quoted restrictions only; "
-            "no empty declaration is required. The planning pack adds goal reconciliation "
-            "and other advanced controls."
+            "no empty declaration is required. The planning pack adds advanced controls."
         )
         result.append(tool)
     return result

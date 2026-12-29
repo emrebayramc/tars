@@ -231,7 +231,7 @@ def terminal_contract_repair_input(content, state, error, emit):
             "Do not revise a root through work_selection or change its criteria to make evidence fit. "
             "Only an unchanged current-turn root may bind final-answer evidence. Withdraw unsupported "
             "completions; preserve the root and narrow the delivery assessment if needed. "
-            "Actual goal changes require reconcile_root from the planning pack with a correction reason "
+            "Actual goal changes require UpdateObjectiveTree reconcile_root with a correction reason "
             "or direct user source_quote, not a terminal metadata edit."
         )
     elif issue == "invalid_constraint_retirement":
