@@ -282,7 +282,7 @@ def execute_objective_batch(batch, cwd, on_progress, state):
     results = []
     for call_id, name, args in batch:
         if on_progress:
-            on_progress("Updating Objective Tree")
+            on_progress("Updating tasks…")
         result = _execute_single_tool(call_id, name, args, cwd, state)
         results.append(result)
     return results

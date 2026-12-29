@@ -146,28 +146,18 @@ function pendingQuestionIndex(history) {
   return -1;
 }
 
-function addInterruptedTurnHint(lastTurn) {
+function addInterruptedTurnHint() {
 	var box = document.createElement('div');
 	box.className = 'stale-turn-hint';
 	var copy = document.createElement('div');
-	if (lastTurn && lastTurn.assistant_text) {
-		copy.textContent = (
-			'The previous turn was interrupted before TARS finished replying. '
-			+ 'Type your next message and TARS will pick up from the saved session state.'
-		);
-	} else {
-		copy.textContent = (
-			'The previous turn ended without a final reply '
-			+ '(reload, restart, or disconnect). Send a new message to continue.'
-		);
-	}
+	copy.textContent = 'TARS did not finish. Send a message to go on from here.';
 	box.appendChild(copy);
 
 	var actions = document.createElement('div');
 	actions.className = 'stale-turn-actions';
 	var btn = document.createElement('button');
 	btn.className = 'stale-turn-btn';
-	btn.textContent = 'Prefill "Please continue"';
+	btn.textContent = 'Write "Please continue"';
 	btn.addEventListener('click', function() {
 		box.remove();
 		if (typeof input !== 'undefined' && input) {

@@ -105,9 +105,10 @@ function handleChatCancelled(message) {
     resumeDrainedQueue(sessionId);
     return;
   }
+  keepProgressSteps();
   clearLiveTurnUi();
-  if (draining) addMsg('cancelled', 'Cancelled. The previous worker is still stopping.');
-  else if (message.confirmed === true) addMsg('cancelled', '\u2014 cancelled \u2014');
+  // The turn's own closing message replaces this note.
+  if (message.confirmed === true) thinking = addMsg('cancelled', draining ? 'Stopping\u2026' : 'Stopped.');
   else addMsg('error', 'Cancellation was not confirmed. Check the session before retrying.');
   setBusy(false);
   resumeDrainedQueue(sessionId);

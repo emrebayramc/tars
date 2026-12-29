@@ -33,8 +33,7 @@
   function render(id, text, replace, afterUserTurnUid) {
     if (!id || !text) return;
     if (thinking) { thinking.remove(); thinking = null; }
-    finalizeProgressBlock();
-    progressBlock = null;
+    keepProgressSteps();
     var node = bubble(id);
     if (afterUserTurnUid) node.dataset.afterUserTurnUid = afterUserTurnUid;
     node.dataset.text = replace ? text : node.dataset.text + text;

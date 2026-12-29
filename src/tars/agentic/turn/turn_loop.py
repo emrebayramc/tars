@@ -160,7 +160,7 @@ def run_agentic_turn(
     reasoning_chunks: list[str] = state.setdefault("_reasoning_stream_chunks", [])
 
     if on_progress:
-        on_progress("Running agentic turn (LLM + tools)…")
+        on_progress("Thinking…")
 
     emit = make_turn_event_emitter(
         state=state,
@@ -214,7 +214,7 @@ def run_agentic_turn(
             user_text=user_text,
         )
         if on_progress:
-            on_progress("Thinking — model step…")
+            on_progress("Thinking…")
 
     input_items = _iteration_input._build_iteration_input(state, user_text)
     input_items = _turn_state._apply_replay_pressure_budget_if_needed(
@@ -463,7 +463,7 @@ def run_agentic_turn(
                 user_text=user_text,
             )
             if on_progress:
-                on_progress("Thinking — model step…")
+                on_progress("Thinking…")
             input_items = next_tool_input(
                 state, batch, evidence_block_results, user_text=user_text,
                 model=model, instructions=instructions, chain_mode=chain_mode,
@@ -571,7 +571,7 @@ def run_agentic_turn(
             user_text=user_text,
         )
         if on_progress:
-            on_progress("Thinking — model step…")
+            on_progress("Thinking…")
 
         input_items = next_tool_input(
             state, request_batch,

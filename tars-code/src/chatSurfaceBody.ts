@@ -53,11 +53,6 @@ const CHAT_SURFACE_STYLES = `
     .next-action-button:disabled{opacity:.55;cursor:default}
     .progress-block{background:transparent;align-self:flex-start;padding:4px 6px;max-width:92%;display:flex;flex-direction:column;gap:2px}
     .server-load-hint{font-size:11px;line-height:1.35;color:var(--muted);opacity:.92;padding:2px 6px 4px;border-bottom:1px dashed var(--border);margin-bottom:2px;max-width:100%;word-break:break-word}
-    .turn-evidence{align-self:stretch;max-width:96%;margin:6px 0;font-size:11.5px;border:1px solid var(--border);border-radius:6px;padding:6px 8px;background:transparent}
-    .turn-evidence summary{cursor:pointer;font-weight:600;color:var(--muted)}
-    .turn-evidence-round{margin-top:8px}
-    .turn-evidence-label{opacity:.85;margin-bottom:2px}
-    .turn-evidence-pre{white-space:pre-wrap;word-break:break-word;margin:0;max-height:240px;overflow:auto;font-family:var(--mono);font-size:11px}
     .thinking{opacity:.8;font-style:italic;animation:pulse 1.5s ease-in-out infinite}
     .reasoning-stream{align-self:flex-start;max-width:96%;margin:4px 0;font-size:11.5px;border:1px solid var(--border);border-radius:6px;padding:4px 8px;background:transparent}
     .reasoning-stream summary{cursor:pointer;font-weight:600;color:var(--muted);font-size:11px}

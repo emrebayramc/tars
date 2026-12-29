@@ -22,7 +22,7 @@
       var tool = document.createElement('div'); tool.className = 'approval-tool'; tool.textContent = operation.tool;
       list.appendChild(tool);
       Object.keys(operation.arguments || {}).forEach(function(name) {
-        if (name !== 'approval_required' && name !== 'changes_outside_project') add(name, operation.arguments[name]);
+        if (['approval_required', 'changes_outside_project', 'timeout_class'].indexOf(name) < 0) add(name, operation.arguments[name]);
       });
     });
     add('in', preview.working_directory);

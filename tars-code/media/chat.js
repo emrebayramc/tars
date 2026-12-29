@@ -283,9 +283,7 @@ function progressIcon(text) {
   if (text.startsWith('Editing ')) return '\u270f\ufe0f';
   if (text.startsWith('Creating ')) return '\u2795';
   if (text.startsWith('Running:')) return '\u25b6';
-  if (text.startsWith('Grep (ripgrep)')) return '\ud83d\udd0d';
   if (text.startsWith('Semantic search')) return '\ud83e\udde0';
-  if (text.startsWith('Glob file paths')) return '\ud83d\udcc2';
   if (text.startsWith('Searching')) return '\ud83d\udd0d';
   if (text.startsWith('Finding files')) return '\ud83d\udcc2';
   if (text.startsWith('update_objectives')) return '\ud83c\udfaf';
@@ -295,9 +293,16 @@ function progressIcon(text) {
 var CODE_REF_RE = /^(\d+):(\d+):(.+)$/;
 
 if (typeof marked !== 'undefined') {
-  marked.setOptions({ breaks: false, gfm: true });
+  marked.setOptions({ breaks: true, gfm: true });
   if (typeof marked.use === 'function') {
     marked.use({
+      tokenizer: {
+        // Names such as __init__.py are not bold text. Answers mark that with **.
+        emStrong: function(src) {
+          var run = /^__+/.exec(src);
+          return run ? { type: 'text', raw: run[0], text: run[0] } : false;
+        }
+      },
       renderer: {
         code: function(code, infostring) {
           var raw = (typeof code === 'string') ? code : (code && code.text) || '';
@@ -499,6 +504,13 @@ function finalizeProgressBlock() {
     });
     progressBlock.insertBefore(toggle, allRows[allRows.length - 3]);
   }
+}
+
+/** Leaves the steps so far in the chat; the next step starts a new block. */
+function keepProgressSteps() {
+  finalizeProgressBlock();
+  if (progressBlock && !progressBlock.children.length) progressBlock.remove();
+  progressBlock = null;
 }
 
 function clearLiveTurnUi() {

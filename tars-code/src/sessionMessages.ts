@@ -74,7 +74,7 @@ export interface SessionStatePayload {
   history_mode?: "append" | "replace";
   history_length?: number;
   history_fingerprint?: string;
-  turn_evidence_rounds?: Array<{ iteration: number; summary: string; output_excerpt: string }>;
+  turn_evidence_rounds?: Array<{ iteration: number; tool_calls: Array<{ label: string }> }>;
   turn_active?: boolean;
   session_draining?: boolean;
   pending?: string | null;

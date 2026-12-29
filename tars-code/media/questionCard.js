@@ -128,7 +128,6 @@
         button.type = 'button';
         button.textContent = option.label;
         var scopeLabels = {
-          continuation: 'Continue current work',
           correction: 'Change current goal',
           new_goal: 'Start a new goal',
         };

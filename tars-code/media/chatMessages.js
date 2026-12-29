@@ -309,46 +309,24 @@ window.addEventListener('message', function(e) {
     if (lastTurn && lastTurn.status === 'pending') {
       showDeliveryProgress(log, (lastTurn.extras || {}).delivery_assessment);
     }
-    if (evRounds.length) {
-      var wrap = document.createElement('details');
-      wrap.className = 'turn-evidence';
-      wrap.open = true;
-      var sum = document.createElement('summary');
-      sum.textContent = 'Saved tool output (' + evRounds.length + ' rounds — survives interrupt/reload)';
-      wrap.appendChild(sum);
-      for (var ei = 0; ei < evRounds.length; ei++) {
-        var r = evRounds[ei];
-        var h = document.createElement('div');
-        h.className = 'turn-evidence-round';
-        var lab = document.createElement('div');
-        lab.className = 'turn-evidence-label';
-        lab.textContent = 'Iteration ' + (r.iteration != null ? r.iteration : '?');
-        var pre = document.createElement('pre');
-        pre.className = 'turn-evidence-pre';
-        var body = (r.output_excerpt || r.summary || '');
-        pre.textContent = body.length > 120000 ? body.slice(0, 120000) + '\n…' : body;
-        h.appendChild(lab);
-        h.appendChild(pre);
-        wrap.appendChild(h);
-      }
-      log.appendChild(wrap);
-    }
     var lastHistMsg = history.length ? history[history.length - 1] : null;
     var turnActive = m.turnActive === true;
     if (turnActive && hasLiveRestore) {
       restoreLiveStream(liveStream);
+    } else if (lastTurn && lastTurn.status !== 'completed') {
+      showSavedSteps(evRounds);
     }
     if (lastHistMsg && lastHistMsg.role === 'user' && evRounds.length > 0) {
       if (turnActive) {
         if (!hasLiveRestore) {
-          thinking = addMsg('assistant thinking', 'Working\u2026 ' + evRounds.length + ' iteration' + (evRounds.length === 1 ? '' : 's') + ' complete, still in progress');
+          thinking = addMsg('assistant thinking', 'Working\u2026');
           setBusy(true);
         }
       } else {
-        addInterruptedTurnHint(lastTurn);
+        addInterruptedTurnHint();
       }
     } else if (!turnActive && lastTurn && lastTurn.status === 'interrupted') {
-      addInterruptedTurnHint(lastTurn);
+      addInterruptedTurnHint();
     }
     userAtBottom = true;
     scrollToBottom();

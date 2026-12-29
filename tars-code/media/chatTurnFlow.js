@@ -75,6 +75,7 @@ function sendMessage(text, files, silent, approval, questionAnswers, queuedMessa
     addMsg('user', display).dataset.queuedMessageId = queuedMessageId;
   }
   updateSendButton();
+  if (thinking) thinking.remove();
   thinking = addMsg('assistant thinking', 'Sending\u2026');
   progressBlock = null;
   setBusy(true);
@@ -396,6 +397,19 @@ function applyProgressLines(lines) {
     progressBlock.appendChild(row);
   }
   scrollToBottom();
+}
+
+/** The steps of an unfinished turn, as the server saved them. They go above the note that ends it. */
+function showSavedSteps(rounds) {
+  var steps = [];
+  rounds.forEach(function(round) {
+    round.tool_calls.forEach(function(call) { steps.push(call.label); });
+  });
+  if (!steps.length) return;
+  var last = log.lastElementChild;
+  applyProgressLines(steps);
+  if (last && last.classList.contains('assistant') && !last.classList.contains('commentary')) log.insertBefore(progressBlock, last);
+  keepProgressSteps();
 }
 
 function applyTextDelta(delta, replace) {
