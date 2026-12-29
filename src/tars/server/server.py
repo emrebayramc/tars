@@ -46,7 +46,7 @@ from tars.server.chat_stream_admission import (
     admission_progress,
     start_chat_admission,
 )
-from tars.server.chat_turn_input import prepare_chat_turn
+from tars.server.chat_turn_input import MessageText, prepare_chat_turn
 from tars.server.confirmation import (
     approval_command_message,
     parse_approval_decision,
@@ -104,7 +104,7 @@ def make_app(*, working_dir: str) -> FastAPI:
     @app.post("/api/chat/stream")
     async def api_chat_stream(
         request: Request,
-        message: str = Form(""),
+        message: MessageText = "",
         workspace_dir: str = Form(""),
         workspace_context: str = Form(""),
         local_project_skills: str = Form(""),

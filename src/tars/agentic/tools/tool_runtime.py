@@ -138,7 +138,7 @@ def _progress_label(fn_name: str, fn_args: dict[str, Any], cwd: str | None = Non
         include = (fn_args.get("include") or "").strip()
         scope = _grep_progress_scope(fn_args.get("path") or "", cwd)
         pat = _clip_progress_text(pattern, 88)
-        line = f"Searching {scope} for {pat!r}"
+        line = f"Searching {scope} for '{pat}'"
         if include:
             line += f" ({include})"
         return line

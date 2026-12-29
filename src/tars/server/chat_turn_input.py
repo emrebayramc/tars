@@ -2,12 +2,18 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Annotated, Any
+
+from fastapi import Form
+from pydantic import AfterValidator
 
 from tars.execution_approval import bind_approval_transition, capture_approval_transition
 from tars.server.chat_state import _apply_user_message
 from tars.server.client_model_recovery import bind_client_model_connection
 from tars.server.staged_approval_turn import StagedApprovalTurn
+
+# Browsers and Node change every line break in a form field to \r\n.
+MessageText = Annotated[str, Form(), AfterValidator(lambda text: text.replace("\r\n", "\n"))]
 
 
 def prepare_chat_turn(
