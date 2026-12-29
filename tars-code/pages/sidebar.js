@@ -43,8 +43,9 @@
 
   window.addEventListener('message', ({ data }) => {
     if (data?.type === 'desktop.search') {
-      search.select();
       searching();
+      // A hidden sidebar can take the keyboard only once it is drawn.
+      requestAnimationFrame(() => search.select());
     }
     if (data?.type === 'sessionSearchResults' && data.query === query()) {
       const sessions = data.sessions ?? [];
