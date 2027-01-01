@@ -41,6 +41,10 @@ from tars.llm_request_capture import RequestCapture
 
 PROVIDER = "anthropic"
 _CACHE = {"type": "ephemeral"}
+# A breakpoint checks 20 blocks, itself included, and a replayed call is two blocks.
+_CACHE_RESULT_SPACING = 10
+# The API allows four breakpoints; the system prompt uses one.
+_CACHE_RESULT_BREAKPOINTS = 3
 _EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 # Messages API thinking is always adaptive on current Claude models; effort is the control.
 _THINKING = {"type": "adaptive", "display": "summarized"}
@@ -213,6 +217,22 @@ def _effort(value: Any) -> str | None:
     return value if value in _EFFORTS else None
 
 
+def _mark_tool_results_cached(messages: list[dict[str, Any]]) -> bool:
+    """Put cache breakpoints on the newest tool result and at steps behind it.
+
+    TARS appends per-call context after the results. Anthropic writes cache entries only
+    at breakpoints, so one on that changing tail would never match the next call. The
+    earlier ones reach the previous call's entry after a large parallel batch.
+    """
+    results = [
+        block for message in messages for block in message["content"]
+        if block["type"] == "tool_result" and block["content"]  # Empty text cannot be cached.
+    ]
+    for block in results[::-_CACHE_RESULT_SPACING][:_CACHE_RESULT_BREAKPOINTS]:
+        block["cache_control"] = _CACHE
+    return bool(results)
+
+
 def messages_request(request: dict[str, Any], model: str) -> dict[str, Any]:
     """Translate Responses keyword arguments to Messages API parameters."""
     request = dict(request)
@@ -225,9 +245,10 @@ def messages_request(request: dict[str, Any], model: str) -> dict[str, Any]:
         "max_tokens": int(request.pop("max_output_tokens", None) or 32000),
         "messages": _messages(request.pop("input", []), model),
         "thinking": _THINKING,
-        # Automatic caching moves the breakpoint to the end of the growing transcript.
-        "cache_control": _CACHE,
     }
+    if not _mark_tool_results_cached(params["messages"]):
+        # Without tool results, automatic caching marks the last block.
+        params["cache_control"] = _CACHE
     instructions = request.pop("instructions", None)
     if instructions:
         params["system"] = [{"type": "text", "text": instructions, "cache_control": _CACHE}]

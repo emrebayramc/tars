@@ -55,6 +55,11 @@ def supports_response_chaining(configured_model: str) -> bool:
     return not configured_model.startswith(("anthropic/", "local/"))
 
 
+def bills_cache_writes_on_replay(configured_model: str) -> bool:
+    """Whether full replays make an edited prompt prefix a billed cache write."""
+    return configured_model.startswith("anthropic/")
+
+
 def connection_kwargs(configured_model: str, supplied: dict[str, Any] | None = None) -> dict:
     """One provider configuration path for parent calls and worker readiness."""
     values = supplied or {}

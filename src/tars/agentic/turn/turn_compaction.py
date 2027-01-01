@@ -7,6 +7,7 @@ import os
 from datetime import UTC, datetime
 from typing import Any
 
+from tars import model_provider
 from tars.runtime_context import turn_scratch
 
 _TURN_COMPACTION_MIN_ENTRIES = int(os.environ.get("TARS_TURN_COMPACTION_MIN_ENTRIES") or "24")
@@ -104,6 +105,42 @@ def compact_replay_prefix(state: dict[str, Any], before_index: int) -> None:
     }
 
 
+def _rewrites_billed_cache(state: dict[str, Any]) -> bool:
+    from tars.agentic.model.session_model import session_model_for_state
+
+    # A model switch or reload clears the active model until the turn selects one.
+    model = str(state.get("_agentic_model") or "") or session_model_for_state(state)
+    return model_provider.bills_cache_writes_on_replay(model)
+
+
+def _foldable_entries(
+    state: dict[str, Any], entries: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Leave out results a fold barely shrinks: pinned, already stubs, or stale reads."""
+    import tars.agentic.evidence.tool_evidence as _tool_evidence
+    from tars.agentic.workspace.read_evidence import current_read_call_ids, stale_read_output
+
+    excluded = {
+        *_tool_evidence._requested_tool_result_call_ids(state),
+        *_tool_evidence._manual_pinned_tool_result_call_ids(state),
+        *_tool_evidence._auto_pinned_tool_result_call_ids(state),
+        *(turn_scratch(state).get("_replay_demoted_call_ids") or ()),
+    }
+    current_reads = current_read_call_ids(state)
+    return [
+        entry for entry in entries
+        if entry.get("call_id") and str(entry["call_id"]) not in excluded
+        and stale_read_output(state, entry, current_ids=current_reads) is None
+    ]
+
+
+def _source_chars(entries: list[dict[str, Any]]) -> int:
+    return sum(
+        len(str(entry.get("output") or "")) + len(str(entry.get("arguments_json") or ""))
+        for entry in entries if entry.get("call_id")
+    )
+
+
 def _maybe_update_turn_compaction(state: dict[str, Any], *, force: bool = False) -> None:
     if state.get("_replay_probe"):
         return
@@ -119,12 +156,13 @@ def _maybe_update_turn_compaction(state: dict[str, Any], *, force: bool = False)
         not force and eligible_until - last_index < _TURN_COMPACTION_MIN_NEW_ENTRIES
     ):
         return
-    entries = chain[:eligible_until]
-    chars = sum(
-        len(str(entry.get("output") or "")) + len(str(entry.get("arguments_json") or ""))
-        for entry in entries if entry.get("call_id")
-    )
-    if not force and chars < _TURN_COMPACTION_MIN_CHARS and not existing:
-        return
+    if not force:
+        if _rewrites_billed_cache(state):
+            # Every fold pays for a cache rewrite, so each must remove enough new text.
+            foldable = _foldable_entries(state, chain[last_index:eligible_until])
+            if _source_chars(foldable) < _TURN_COMPACTION_MIN_CHARS:
+                return
+        elif not existing and _source_chars(chain[:eligible_until]) < _TURN_COMPACTION_MIN_CHARS:
+            return
     # Always derive from the original ledger; never compound an earlier interpretation.
     compact_replay_prefix(state, eligible_until)
