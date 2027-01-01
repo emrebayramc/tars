@@ -179,8 +179,14 @@ def prepare_steering_input(state, *, chained):
             for image in images if image.get("data_url")
         ]] if images else text
         result.append({"role": "user", "content": content})
+        # These items end the request, and current Claude models reject a trailing
+        # assistant message, so the reply is replayed as a note about what was sent.
         result.extend(
-            {"role": "assistant", "content": reply["text"]}
+            {"role": "developer", "content": (
+                "You already sent the user this reply to their in-turn messages so far, while "
+                "a tool call was still running. Results above may be newer than the reply:\n"
+                + reply["text"]
+            )}
             for reply in replies
             if reply.get("through_message_id") == message["steering_message_id"]
         )
