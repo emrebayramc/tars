@@ -28,11 +28,12 @@ What works:
 
 Experimental:
 
-- Anthropic models (`anthropic/<model>`, `anthropic` extra). The adapter is
-  tested only against recorded API events and has not had a live end-to-end
-  run yet; reports welcome. Known limitation: TARS rebuilds the conversation
-  from its own compacted history, so Claude's thinking blocks are not sent back
-  between tool steps.
+- Anthropic models (`anthropic/<model>`, `anthropic` extra). Live testing so
+  far is a few manual runs with Claude Sonnet 5.6 on 0.3.25: multi-step tool
+  use, prompt caching and messages sent during a turn. Automated tests use
+  recorded API events only; reports welcome. Known limitation: TARS rebuilds
+  the conversation from its own compacted history, so Claude's thinking blocks
+  are not sent back between tool steps.
 - Local models (`local/<model>` with Ollama, LM Studio or vLLM). Tool calls
   work, but small models (around 4B parameters) often fail TARS's final
   answer checks; use a larger model. See
