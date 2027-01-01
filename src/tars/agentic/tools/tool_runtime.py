@@ -339,12 +339,12 @@ def _truncate_tool_result_for_model(
             if isinstance(execution, dict) and key in execution
         }
         prefix = "Shell execution: " + json.dumps(status or {"state": "unknown"}) + "\n"
-        suffix = f"\n(Head/tail projection of {total} returned chars; {retrieval})"
-        marker = "\n[... middle output omitted; see archive ...]\n"
-        available = max(0, limit - len(prefix) - len(marker) - len(suffix))
+        # The note sits at the cut, so the text still ends with the command's own last lines.
+        marker = f"\n[... middle of {total} returned chars omitted. {retrieval} ...]\n"
+        available = max(0, limit - len(prefix) - len(marker))
         head = available // 4
         tail = available - head
-        return prefix + result[:head] + marker + (result[-tail:] if tail else "") + suffix
+        return prefix + result[:head] + marker + (result[-tail:] if tail else "")
     if fn_name == "WebFetch" and artifact_path and state is not None:
         from tars.agentic.integrations.web_document_projection import project_web_document
 

@@ -41,6 +41,14 @@ def compaction_for_state(state: dict[str, Any]) -> dict[str, Any]:
     return saved
 
 
+def _output_excerpt(tool: Any, text: str, limit: int) -> str:
+    """Keep both ends of shell output: commands usually report their failure last."""
+    if tool != "Shell" or len(text) <= limit or limit < 2:
+        return text[:limit]
+    tail = limit // 2
+    return text[:limit - tail] + "\n[...]\n" + text[-tail:]
+
+
 def _receipt_summary(entries: list[dict[str, Any]]) -> str:
     selected = entries if len(entries) <= 600 else [*entries[:300], *entries[-300:]]
     hashes = {
@@ -59,7 +67,7 @@ def _receipt_summary(entries: list[dict[str, Any]]) -> str:
                 "iteration": entry.get("iteration"),
                 "tool": entry.get("name"),
                 "arguments_excerpt": str(entry.get("arguments_json") or "")[:preview_chars],
-                "output_excerpt": output[:preview_chars],
+                "output_excerpt": _output_excerpt(entry.get("name"), output, preview_chars),
                 "output_chars": len(output),
                 "output_sha256": hashes[id(entry)],
                 "omitted_output_chars": max(0, len(output) - preview_chars),
@@ -158,9 +166,13 @@ def _maybe_update_turn_compaction(state: dict[str, Any], *, force: bool = False)
         return
     if not force:
         if _rewrites_billed_cache(state):
-            # Every fold pays for a cache rewrite, so each must remove enough new text.
-            foldable = _foldable_entries(state, chain[last_index:eligible_until])
-            if _source_chars(foldable) < _TURN_COMPACTION_MIN_CHARS:
+            # Every fold pays for a cache rewrite, so each must remove enough new text,
+            # net of the receipts it writes in place of that text and the previous ones.
+            removed = _source_chars(_foldable_entries(state, chain[last_index:eligible_until]))
+            if removed < _TURN_COMPACTION_MIN_CHARS:
+                return
+            added = len(_receipt_summary(chain[:eligible_until])) - len(existing.get("summary", ""))
+            if removed - added < _TURN_COMPACTION_MIN_CHARS:
                 return
         elif not existing and _source_chars(chain[:eligible_until]) < _TURN_COMPACTION_MIN_CHARS:
             return
