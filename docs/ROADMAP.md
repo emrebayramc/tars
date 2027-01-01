@@ -31,8 +31,8 @@ responses. Prompt caching covers the instructions and the growing transcript.
 
 Remaining work:
 
-- Run the live smoke checks against the Anthropic API in CI; the adapter is
-  so far verified only against recorded stream shapes.
+- Run the live smoke checks against the Anthropic API in CI; automated tests
+  cover only recorded stream shapes, and live runs so far were manual.
 - Replay Claude thinking blocks across tool rounds. They are dropped today,
   because the API rejects thinking blocks whose earlier history TARS edited.
 
