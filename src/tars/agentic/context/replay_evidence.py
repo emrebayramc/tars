@@ -301,7 +301,7 @@ def format_function_chain_replay(state: dict[str, Any]) -> list[dict[str, Any]]:
     if update:
         # Full replay lacks the commentary already present in a chained call. It moves every
         # iteration, so it follows the tool results to keep them a stable cached prefix.
-        items.append({"role": "developer", "content": f"Last public progress update: {update}"})
+        items.append({"role": "developer", "content": f"Your last public progress update: {update}"})
     if not state.get("_replay_probe"):
         _tool_evidence._release_dedup_for_compacted_reads(state, chain, visible_full_ids)
     return items

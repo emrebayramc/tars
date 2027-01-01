@@ -41,6 +41,10 @@ from tars.llm_request_capture import RequestCapture
 
 PROVIDER = "anthropic"
 _CACHE = {"type": "ephemeral"}
+# A breakpoint checks 20 blocks, itself included, and a replayed call is two blocks.
+_CACHE_RESULT_SPACING = 10
+# The API allows four breakpoints; the system prompt uses one.
+_CACHE_RESULT_BREAKPOINTS = 3
 _EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 # Messages API thinking is always adaptive on current Claude models; effort is the control.
 _THINKING = {"type": "adaptive", "display": "summarized"}
@@ -214,17 +218,19 @@ def _effort(value: Any) -> str | None:
 
 
 def _mark_tool_results_cached(messages: list[dict[str, Any]]) -> bool:
-    """Put the cache breakpoint on the newest tool result.
+    """Put cache breakpoints on the newest tool result and at steps behind it.
 
-    TARS appends per-call context after it. Anthropic writes cache entries only at
-    breakpoints, so one on that changing tail would never match the next call.
+    TARS appends per-call context after the results. Anthropic writes cache entries only
+    at breakpoints, so one on that changing tail would never match the next call. The
+    earlier ones reach the previous call's entry after a large parallel batch.
     """
-    for message in reversed(messages):
-        for block in reversed(message["content"]):
-            if block["type"] == "tool_result":
-                block["cache_control"] = _CACHE
-                return True
-    return False
+    results = [
+        block for message in messages for block in message["content"]
+        if block["type"] == "tool_result" and block["content"]  # Empty text cannot be cached.
+    ]
+    for block in results[::-_CACHE_RESULT_SPACING][:_CACHE_RESULT_BREAKPOINTS]:
+        block["cache_control"] = _CACHE
+    return bool(results)
 
 
 def messages_request(request: dict[str, Any], model: str) -> dict[str, Any]:
