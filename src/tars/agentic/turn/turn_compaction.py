@@ -41,9 +41,9 @@ def compaction_for_state(state: dict[str, Any]) -> dict[str, Any]:
     return saved
 
 
-def _output_excerpt(text: str, limit: int) -> str:
-    """Keep both ends: commands and logs usually report their failure last."""
-    if len(text) <= limit or limit < 2:
+def _output_excerpt(tool: Any, text: str, limit: int) -> str:
+    """Keep both ends of shell output: commands usually report their failure last."""
+    if tool != "Shell" or len(text) <= limit or limit < 2:
         return text[:limit]
     tail = limit // 2
     return text[:limit - tail] + "\n[...]\n" + text[-tail:]
@@ -67,7 +67,7 @@ def _receipt_summary(entries: list[dict[str, Any]]) -> str:
                 "iteration": entry.get("iteration"),
                 "tool": entry.get("name"),
                 "arguments_excerpt": str(entry.get("arguments_json") or "")[:preview_chars],
-                "output_excerpt": _output_excerpt(output, preview_chars),
+                "output_excerpt": _output_excerpt(entry.get("name"), output, preview_chars),
                 "output_chars": len(output),
                 "output_sha256": hashes[id(entry)],
                 "omitted_output_chars": max(0, len(output) - preview_chars),
