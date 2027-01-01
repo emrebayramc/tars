@@ -213,6 +213,20 @@ def _effort(value: Any) -> str | None:
     return value if value in _EFFORTS else None
 
 
+def _mark_tool_results_cached(messages: list[dict[str, Any]]) -> bool:
+    """Put the cache breakpoint on the newest tool result.
+
+    TARS appends per-call context after it. Anthropic writes cache entries only at
+    breakpoints, so one on that changing tail would never match the next call.
+    """
+    for message in reversed(messages):
+        for block in reversed(message["content"]):
+            if block["type"] == "tool_result":
+                block["cache_control"] = _CACHE
+                return True
+    return False
+
+
 def messages_request(request: dict[str, Any], model: str) -> dict[str, Any]:
     """Translate Responses keyword arguments to Messages API parameters."""
     request = dict(request)
@@ -225,9 +239,10 @@ def messages_request(request: dict[str, Any], model: str) -> dict[str, Any]:
         "max_tokens": int(request.pop("max_output_tokens", None) or 32000),
         "messages": _messages(request.pop("input", []), model),
         "thinking": _THINKING,
-        # Automatic caching moves the breakpoint to the end of the growing transcript.
-        "cache_control": _CACHE,
     }
+    if not _mark_tool_results_cached(params["messages"]):
+        # Without tool results, automatic caching marks the last block.
+        params["cache_control"] = _CACHE
     instructions = request.pop("instructions", None)
     if instructions:
         params["system"] = [{"type": "text", "text": instructions, "cache_control": _CACHE}]

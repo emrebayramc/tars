@@ -7,6 +7,7 @@ import os
 from datetime import UTC, datetime
 from typing import Any
 
+from tars import model_provider
 from tars.runtime_context import turn_scratch
 
 _TURN_COMPACTION_MIN_ENTRIES = int(os.environ.get("TARS_TURN_COMPACTION_MIN_ENTRIES") or "24")
@@ -14,6 +15,10 @@ _TURN_COMPACTION_MIN_CHARS = int(os.environ.get("TARS_TURN_COMPACTION_MIN_CHARS"
 _TURN_COMPACTION_KEEP_RECENT = int(os.environ.get("TARS_TURN_COMPACTION_KEEP_RECENT") or "18")
 _TURN_COMPACTION_MIN_NEW_ENTRIES = int(
     os.environ.get("TARS_TURN_COMPACTION_MIN_NEW_ENTRIES") or "8"
+)
+# A cached prefix is cheap to keep and costly to rewrite, so each fold must remove more.
+_TURN_COMPACTION_CACHED_MIN_NEW_CHARS = int(
+    os.environ.get("TARS_TURN_COMPACTION_CACHED_MIN_NEW_CHARS") or "160000"
 )
 _TURN_COMPACTION_SUMMARY_MAX_CHARS = 60000
 _RECEIPT_FORMAT = "receipt-excerpts-v1"
@@ -104,6 +109,13 @@ def compact_replay_prefix(state: dict[str, Any], before_index: int) -> None:
     }
 
 
+def _source_chars(entries: list[dict[str, Any]]) -> int:
+    return sum(
+        len(str(entry.get("output") or "")) + len(str(entry.get("arguments_json") or ""))
+        for entry in entries if entry.get("call_id")
+    )
+
+
 def _maybe_update_turn_compaction(state: dict[str, Any], *, force: bool = False) -> None:
     if state.get("_replay_probe"):
         return
@@ -119,12 +131,12 @@ def _maybe_update_turn_compaction(state: dict[str, Any], *, force: bool = False)
         not force and eligible_until - last_index < _TURN_COMPACTION_MIN_NEW_ENTRIES
     ):
         return
-    entries = chain[:eligible_until]
-    chars = sum(
-        len(str(entry.get("output") or "")) + len(str(entry.get("arguments_json") or ""))
-        for entry in entries if entry.get("call_id")
-    )
-    if not force and chars < _TURN_COMPACTION_MIN_CHARS and not existing:
-        return
+    if not force:
+        if model_provider.bills_cache_writes_on_replay(str(state.get("_agentic_model") or "")):
+            if (_source_chars(chain[last_index:eligible_until])
+                    < _TURN_COMPACTION_CACHED_MIN_NEW_CHARS):
+                return
+        elif not existing and _source_chars(chain[:eligible_until]) < _TURN_COMPACTION_MIN_CHARS:
+            return
     # Always derive from the original ledger; never compound an earlier interpretation.
     compact_replay_prefix(state, eligible_until)
